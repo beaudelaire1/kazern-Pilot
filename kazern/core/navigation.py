@@ -2,9 +2,19 @@
 
 `url` vaut None tant que le module n'est pas livré : l'entrée s'affiche avec
 la mention « à venir » et l'incrément prévu (spec 23).
+
+`roles` borne l'affichage aux profils à qui le module sert (None : tout utilisateur
+connecté). Le contrôle d'accès reste fait par chaque vue : masquer une entrée ne
+protège rien, cela évite seulement d'afficher un module inutile.
 """
 
 from dataclasses import dataclass
+
+from kazern.comptes.models import Role
+
+R = Role
+TERRAIN = (R.AGENT, R.CHEF_AGRES, R.CHEF_GARDE, R.CHEF_CENTRE, R.REFERENT_MATERIEL, R.ENCADREMENT, R.ADMINISTRATEUR)
+PILOTAGE = (R.CHEF_CENTRE, R.ADMINISTRATEUR)
 
 
 @dataclass(frozen=True)
@@ -13,18 +23,49 @@ class Module:
     icone: str
     url: str | None
     increment: int
+    roles: tuple[str, ...] | None = None
 
 
 MODULES = (
     Module("Tableau de bord", "tableau", "core:accueil", 1),
-    Module("Planning des gardes", "calendrier", "planning:calendrier", 3),
-    Module("Confirmations", "coche", "confirmations:suivi", 4),
-    Module("Personnel", "personnes", "personnel:annuaire", 2),
-    Module("Compétences et formation", "diplome", "competences:referentiel", 2),
-    Module("Engins et matériel", "engin", "materiel:parc", 5),
-    Module("Vérifications", "liste", "verifications:a_faire", 5),
-    Module("Registre et rapports", "registre", "registre:registre", 6),
-    Module("Prévisions POJ", "graphique", None, 7),
-    Module("Consignes", "message", None, 8),
-    Module("Activité SPV", "horloge", None, 9),
+    Module("Planning des gardes", "calendrier", "planning:calendrier", 3, (*TERRAIN, R.GESTIONNAIRE_RH)),
+    Module("Confirmations", "coche", "confirmations:suivi", 4, (R.CHEF_GARDE, R.CHEF_CENTRE, R.ADMINISTRATEUR)),
+    Module(
+        "Personnel",
+        "personnes",
+        "personnel:annuaire",
+        2,
+        (R.CHEF_GARDE, R.CHEF_CENTRE, R.GESTIONNAIRE_RH, R.REFERENT_APTITUDE, R.REFERENT_FORMATION, R.ADMINISTRATEUR),
+    ),
+    Module(
+        "Compétences et formation",
+        "diplome",
+        "competences:referentiel",
+        2,
+        (R.CHEF_GARDE, R.CHEF_CENTRE, R.GESTIONNAIRE_RH, R.REFERENT_FORMATION, R.ADMINISTRATEUR),
+    ),
+    Module("Engins et matériel", "engin", "materiel:parc", 5, TERRAIN),
+    Module("Vérifications", "liste", "verifications:a_faire", 5, TERRAIN),
+    Module(
+        "Registre et rapports",
+        "registre",
+        "registre:registre",
+        6,
+        (R.CHEF_AGRES, R.CHEF_GARDE, R.CHEF_CENTRE, R.ENCADREMENT, R.ADMINISTRATEUR),
+    ),
+    Module("Prévisions POJ", "graphique", None, 7, PILOTAGE),
+    Module("Consignes", "message", None, 8, PILOTAGE),
+    Module("Activité SPV", "horloge", None, 9, PILOTAGE),
 )
+
+
+def modules_pour(utilisateur, est_agent: bool = False) -> list[Module]:
+    """Les modules utiles au profil. Un agent sans habilitation garde les modules de terrain."""
+    from kazern.comptes.perimetre import roles_effectifs
+
+    if not getattr(utilisateur, "is_authenticated", False):
+        return []
+    roles = roles_effectifs(utilisateur)
+    if est_agent:
+        roles.add(Role.AGENT)
+    return [m for m in MODULES if m.roles is None or roles & set(m.roles)]

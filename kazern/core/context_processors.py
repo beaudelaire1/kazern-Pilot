@@ -1,6 +1,6 @@
 from django.conf import settings
 
-from .navigation import MODULES
+from .navigation import modules_pour
 
 THEMES = ("auto", "clair", "sombre")
 COOKIE_THEME = "kp_theme"
@@ -17,12 +17,14 @@ def theme_de(request) -> str:
 
 
 def interface(request):
+    utilisateur = getattr(request, "user", None)
+    connecte = utilisateur is not None and utilisateur.is_authenticated
     return {
         "nom_instance": settings.KAZERN_NOM_INSTANCE,
         "version_kazern": settings.KAZERN_VERSION,
         "theme": theme_de(request),
         "themes_disponibles": THEMES_DISPONIBLES,
-        "modules_navigation": MODULES,
+        "modules_navigation": modules_pour(utilisateur, hasattr(utilisateur, "agent")) if connecte else [],
         "notifications_non_lues": (
             request.user.notifications.filter(lue_le__isnull=True).count()
             if getattr(request, "user", None) is not None and request.user.is_authenticated

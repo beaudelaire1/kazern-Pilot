@@ -35,6 +35,14 @@ def roles_effectifs(utilisateur) -> set[str]:
     return roles
 
 
+def roles_directs(utilisateur) -> set[str]:
+    """Rôles accordés tels quels, sans ceux qu'ils incluent : ils disent le profil de l'utilisateur."""
+    roles = {h.role for h in _habilitations(utilisateur)}
+    if getattr(utilisateur, "is_superuser", False):
+        roles.add(Role.ADMINISTRATEUR)
+    return roles
+
+
 def cis_accessibles(utilisateur, roles: Iterable[str] | None = None) -> set[int]:
     """Identifiants des CIS où l'utilisateur détient au moins un des `roles` (tous si None)."""
     from kazern.organisation.models import CIS

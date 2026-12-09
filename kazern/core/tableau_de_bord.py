@@ -1,0 +1,616 @@
+"""Tableau de bord propre à chaque profil (rôles détenus et poste tenu sur la garde en cours).
+
+Chaque profil reçoit des tuiles (indicateurs chiffrés) et des blocs (listes courtes avec un lien
+vers l'écran qui permet d'agir). Les rôles se cumulent : un chef de centre qui est aussi de garde
+voit sa garde puis son centre.
+"""
+
+from dataclasses import dataclass, field
+from datetime import timedelta
+
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.formats import date_format
+
+from kazern.comptes.models import Role
+from kazern.comptes.perimetre import cis_accessibles, roles_directs, roles_effectifs
+
+FENETRE_PEREMPTION = 30
+FENETRE_ECHEANCES = 60
+
+
+@dataclass
+class Ligne:
+    texte: str
+    detail: str = ""
+    url: str = ""
+    etat: str = ""
+    etat_libelle: str = ""
+
+
+@dataclass
+class Bloc:
+    titre: str
+    icone: str
+    lignes: list[Ligne] = field(default_factory=list)
+    vide: str = ""
+    lien: str = ""
+    lien_libelle: str = ""
+
+
+@dataclass
+class Tuile:
+    libelle: str
+    icone: str
+    valeur: object
+    etat: str = "ok"
+    etat_libelle: str = ""
+    url: str = ""
+
+
+@dataclass
+class TableauDeBord:
+    profil: str
+    sous_titre: str = ""
+    tuiles: list[Tuile] = field(default_factory=list)
+    blocs: list[Bloc] = field(default_factory=list)
+
+
+def _quand(instant) -> str:
+    """« dimanche 13/12 à 07:30 », en français quelle que soit la langue du système."""
+    return date_format(timezone.localtime(instant), "l d/m à H:i")
+
+
+def _url(nom: str, *args, cis=None) -> str:
+    url = reverse(nom, args=args)
+    return f"{url}?cis={cis.pk}" if cis is not None else url
+
+
+def _cis_de_travail(request, roles):
+    """Le CIS retenu dans la session s'il est dans le périmètre, sinon le premier."""
+    from kazern.organisation.models import CIS
+
+    ids = cis_accessibles(request.user, roles)
+    if not ids:
+        return None
+    voulu = request.session.get("kp_cis")
+    return CIS.objects.select_related("groupement").get(pk=voulu if voulu in ids else min(ids))
+
+
+def garde_en_cours(agent):
+    """Le poste que l'agent tient en ce moment, sur un planning publié."""
+    from kazern.planning.models import AffectationGarde, Planning
+
+    if agent is None:
+        return None
+    maintenant = timezone.now()
+    return (
+        AffectationGarde.objects.filter(agent=agent, debut__lte=maintenant, fin__gt=maintenant)
+        .exclude(creneau__planning__etat=Planning.Etat.BROUILLON)
+        .select_related("creneau__modele", "creneau__planning__cis", "engin__type", "poste")
+        .order_by("debut")
+        .first()
+    )
+
+
+# --- Garde en cours : conducteur, équipier, chef d'agrès ------------------------------------------
+
+
+def _etat_fiche(fiche, maintenant) -> tuple[str, str]:
+    if fiche.statut == fiche.Statut.SIGNEE:
+        return ("alerte", f"{fiche.nb_non_conformes} NOK") if fiche.nb_non_conformes else ("ok", "Conforme")
+    if fiche.en_retard(maintenant):
+        return "alerte", "En retard"
+    return "a_faire", "À faire"
+
+
+def _ligne_fiche(fiche, maintenant, saisir: bool) -> Ligne:
+    etat, libelle = _etat_fiche(fiche, maintenant)
+    nom = "verifications:saisie" if saisir and fiche.statut == fiche.Statut.A_FAIRE else "verifications:fiche"
+    detail = fiche.poste_libelle + (f" · {fiche.assignee_a}" if fiche.assignee_a else "")
+    return Ligne(fiche.version.gabarit.nom, detail, _url(nom, fiche.uid), etat, libelle)
+
+
+def _fiches_du_creneau(creneau, engin=None):
+    from kazern.verifications.models import Fiche
+
+    fiches = Fiche.objects.filter(creneau=creneau).exclude(statut=Fiche.Statut.ANNULEE)
+    if engin is not None:
+        fiches = fiches.filter(engin=engin)
+    return list(fiches.select_related("version__gabarit", "planification", "assignee_a", "engin"))
+
+
+def _blocs_de_garde(tableau, garde, agent, utilisateur):
+    from kazern.materiel.models import Anomalie, Fonction
+    from kazern.materiel.services import lots_a_surveiller
+    from kazern.verifications import services as verifs
+
+    maintenant = timezone.now()
+    engin, creneau = garde.engin, garde.creneau
+    fonction = garde.poste.fonction if garde.poste else ""
+    cis = creneau.planning.cis
+    fiches = _fiches_du_creneau(creneau, engin)
+    postes = verifs.postes_tenus(agent, [creneau.pk])
+    miennes = [f for f in fiches if verifs.fiche_de_l_agent(f, agent, postes)]
+
+    tableau.blocs.append(
+        Bloc(
+            "Ma vérification" if len(miennes) <= 1 else "Mes vérifications",
+            "liste",
+            [_ligne_fiche(f, maintenant, True) for f in miennes],
+            vide="Aucune partie de vérification ne revient à votre poste sur cette garde.",
+            lien=_url("verifications:a_faire", cis=cis),
+            lien_libelle="Toutes les vérifications",
+        )
+    )
+    if fonction == Fonction.CHEF_AGRES and engin is not None:
+        tableau.blocs.append(
+            Bloc(
+                f"Toutes les parties du {engin}",
+                "engin",
+                [_ligne_fiche(f, maintenant, True) for f in fiches],
+                vide="Aucune vérification planifiée pour cet engin sur la garde.",
+                lien=_url("materiel:engin", engin.pk),
+                lien_libelle="Fiche de l'engin",
+            )
+        )
+        tableau.blocs.append(_rapports_a_rediger(utilisateur, cis))
+    if fonction == Fonction.CONDUCTEUR and engin is not None:
+        anomalies = Anomalie.objects.filter(engin=engin, statut__in=ANOMALIES_OUVERTES).order_by("-cree_le")[:6]
+        tableau.blocs.append(
+            Bloc(
+                f"Anomalies du {engin}",
+                "alerte",
+                [
+                    Ligne(
+                        a.titre,
+                        a.get_statut_display(),
+                        _url("materiel:anomalie", a.pk),
+                        "alerte",
+                        a.get_priorite_display(),
+                    )
+                    for a in anomalies
+                ],
+                vide="Aucune anomalie ouverte sur cet engin.",
+                lien=_url("materiel:anomalies", cis=cis),
+                lien_libelle="Toutes les anomalies",
+            )
+        )
+    if fonction in (Fonction.EQUIPIER, Fonction.CHEF_EQUIPE) and engin is not None:
+        lots = lots_a_surveiller(engin.emplacements.all(), horizon=FENETRE_PEREMPTION)
+        tableau.blocs.append(
+            Bloc(
+                f"Péremptions du {engin}",
+                "horloge",
+                [_ligne_lot(lot) for lot in lots[:8]],
+                vide=f"Rien ne périme dans les {FENETRE_PEREMPTION} prochains jours dans les coffres de l'engin.",
+                lien=_url("materiel:peremptions", cis=cis),
+                lien_libelle="Toutes les péremptions",
+            )
+        )
+
+
+ANOMALIES_OUVERTES = ("ouverte", "transmise", "en_cours")
+
+
+def _ligne_lot(lot) -> Ligne:
+    jours = lot["jours"]
+    etat, libelle = ("alerte", "Périmé") if jours < 0 else ("attente", f"J-{jours}")
+    detail = f"{lot['emplacement']} · {lot['quantite']} · {lot['peremption']:%d/%m/%Y}"
+    return Ligne(lot["article"].libelle, detail, "", etat, libelle)
+
+
+def _rapports_a_rediger(utilisateur, cis) -> Bloc:
+    from kazern.registre.models import Rapport
+    from kazern.registre.services import redacteurs
+
+    rapports = (
+        Rapport.objects.filter(intervention__cis=cis, statut=Rapport.Statut.BROUILLON)
+        .select_related("intervention", "engin")
+        .order_by("intervention__alerte")
+    )
+    lignes = [
+        Ligne(
+            f"{r.intervention.get_nature_display()} · {r.intervention.commune}",
+            f"{r.engin or ''} · {timezone.localtime(r.intervention.alerte):%d/%m %H:%M}",
+            _url("registre:rapport", r.pk),
+            "a_faire",
+            "À rédiger",
+        )
+        for r in rapports
+        if utilisateur in redacteurs(r)
+    ]
+    return Bloc(
+        "Mes rapports d'intervention à rédiger",
+        "registre",
+        lignes[:6],
+        vide="Aucun rapport n'attend votre rédaction.",
+        lien=_url("registre:registre", cis=cis),
+        lien_libelle="Registre",
+    )
+
+
+# --- Chef de garde --------------------------------------------------------------------------------
+
+
+def _chef_de_garde(tableau, cis):
+    from kazern.planning.models import AffectationGarde, Confirmation
+    from kazern.registre.models import Passation
+    from kazern.registre.services import rapports_a_traiter
+    from kazern.verifications import services as verifs
+    from kazern.verifications.models import Fiche
+
+    maintenant = timezone.now()
+    creneau = verifs.creneau_en_cours(cis, maintenant)
+    presents = AffectationGarde.objects.filter(creneau=creneau).count() if creneau else 0
+    tableau.tuiles.append(
+        Tuile(
+            "Garde du jour",
+            "calendrier",
+            presents,
+            "ok" if creneau else "inactif",
+            f"{creneau.modele.code} · {presents} agent{'s' if presents > 1 else ''}"
+            if creneau
+            else "Pas de garde publiée",
+            _url("planning:jour", cis=cis),
+        )
+    )
+    attente = Confirmation.objects.filter(
+        creneau__planning__cis=cis, etat=Confirmation.Etat.ATTENTE, debut__gte=maintenant
+    ).count()
+    tableau.tuiles.append(
+        Tuile(
+            "Confirmations en attente",
+            "coche",
+            attente,
+            "attente" if attente else "ok",
+            "À relancer" if attente else "Toutes reçues",
+            _url("confirmations:suivi", cis=cis),
+        )
+    )
+    a_faire = Fiche.objects.filter(cis=cis, statut=Fiche.Statut.A_FAIRE, prevue_le__lte=timezone.localdate())
+    retard = a_faire.filter(echeance__lt=maintenant).count()
+    tableau.tuiles.append(
+        Tuile(
+            "Vérifications à faire",
+            "liste",
+            a_faire.count(),
+            "alerte" if retard else "ok",
+            f"{retard} en retard" if retard else "Aucun retard",
+            _url("verifications:a_faire", cis=cis),
+        )
+    )
+    a_valider = rapports_a_traiter([cis.pk])["a_valider"]
+    tableau.tuiles.append(
+        Tuile(
+            "Rapports à valider",
+            "registre",
+            a_valider,
+            "a_faire" if a_valider else "ok",
+            "En attente de vous" if a_valider else "Rien à valider",
+            _url("registre:a_valider", cis=cis),
+        )
+    )
+    passation = Passation.objects.filter(cis=cis).select_related("auteur", "recue_par").first()
+    lignes = []
+    if passation:
+        recue = f"reçue par {passation.recue_par}" if passation.recue_par else "pas encore reçue"
+        lignes.append(
+            Ligne(
+                passation.points[:140] + ("…" if len(passation.points) > 140 else ""),
+                f"{timezone.localtime(passation.horodatage):%d/%m %H:%M} · {passation.auteur} · {recue}",
+                _url("registre:passation", cis=cis),
+                "ok" if passation.recue_par else "attente",
+                "Reçue" if passation.recue_par else "À accuser",
+            )
+        )
+    tableau.blocs.append(
+        Bloc(
+            "Dernière passation",
+            "message",
+            lignes,
+            vide="Aucune passation enregistrée.",
+            lien=_url("registre:passation", cis=cis),
+            lien_libelle="Passation de garde",
+        )
+    )
+
+
+# --- Chef de centre -------------------------------------------------------------------------------
+
+
+def _chef_de_centre(tableau, cis):
+    from kazern.personnel import selectors as personnel
+    from kazern.planning.models import Planning
+    from kazern.registre.services import statistiques
+    from kazern.verifications.models import Fiche
+
+    aujourd_hui = timezone.localdate()
+    mois = aujourd_hui.replace(day=1)
+    planning = Planning.objects.filter(cis=cis, mois=mois).first()
+    tableau.tuiles.append(
+        Tuile(
+            "Planning du mois",
+            "calendrier",
+            planning.get_etat_display() if planning else "—",
+            "ok" if planning and planning.etat != Planning.Etat.BROUILLON else "attente",
+            "Publié" if planning and planning.etat != Planning.Etat.BROUILLON else "À publier",
+            _url("planning:calendrier", cis=cis),
+        )
+    )
+    semaine = Fiche.objects.filter(cis=cis, prevue_le__range=(aujourd_hui - timedelta(days=7), aujourd_hui)).exclude(
+        statut=Fiche.Statut.ANNULEE
+    )
+    total = semaine.count()
+    signees = semaine.filter(statut=Fiche.Statut.SIGNEE)
+    taux = round(100 * signees.count() / total) if total else None
+    nok = signees.filter(nb_non_conformes__gt=0).count()
+    tableau.tuiles.append(
+        Tuile(
+            "Vérifications faites (7 j)",
+            "liste",
+            f"{taux} %" if taux is not None else "—",
+            "ok" if taux is not None and taux >= 90 else "attente",
+            f"{nok} fiche{'s' if nok > 1 else ''} avec NOK" if nok else "Conformes",
+            _url("verifications:suivi", cis=cis),
+        )
+    )
+    agents = personnel.agents_du_cis({cis.pk}).prefetch_related("titres__type", "engagements")
+    echeances = [e for e in personnel.echeances(agents, 30)]
+    depassees = sum(e["jours"] < 0 for e in echeances)
+    tableau.tuiles.append(
+        Tuile(
+            "Échéances à 30 jours",
+            "horloge",
+            len(echeances),
+            "alerte" if depassees else ("attente" if echeances else "ok"),
+            f"{depassees} dépassée{'s' if depassees > 1 else ''}" if depassees else "Aucune dépassée",
+            _url("personnel:echeances"),
+        )
+    )
+    stats = statistiques(cis, mois, aujourd_hui)
+    tableau.tuiles.append(
+        Tuile(
+            "Interventions du mois",
+            "registre",
+            stats["total"],
+            "ok",
+            f"{stats['validees']} validée{'s' if stats['validees'] > 1 else ''}"
+            + (f" · {stats['delai_moyen']} min d'arrivée" if stats["delai_moyen"] is not None else ""),
+            _url("registre:statistiques", cis=cis),
+        )
+    )
+
+
+# --- Référent matériel ----------------------------------------------------------------------------
+
+
+def _referent_materiel(tableau, cis):
+    from kazern.materiel.models import Anomalie, Emplacement
+    from kazern.materiel.services import etat_des_stocks, lots_a_surveiller
+
+    anomalies = Anomalie.objects.filter(cis=cis, statut__in=ANOMALIES_OUVERTES).select_related("engin")
+    emplacements = Emplacement.objects.filter(cis=cis)
+    lots = lots_a_surveiller(emplacements, horizon=FENETRE_PEREMPTION)
+    sous_seuil = [ligne for ligne in etat_des_stocks(emplacements) if ligne.sous_seuil]
+    tableau.tuiles += [
+        Tuile(
+            "Anomalies ouvertes",
+            "alerte",
+            anomalies.count(),
+            "alerte" if anomalies.exists() else "ok",
+            "À suivre" if anomalies.exists() else "Aucune",
+            _url("materiel:anomalies", cis=cis),
+        ),
+        Tuile(
+            f"Péremptions à {FENETRE_PEREMPTION} jours",
+            "horloge",
+            len(lots),
+            "alerte" if any(lot["jours"] < 0 for lot in lots) else ("attente" if lots else "ok"),
+            "Dont des lots périmés" if any(lot["jours"] < 0 for lot in lots) else "À anticiper",
+            _url("materiel:peremptions", cis=cis),
+        ),
+        Tuile(
+            "Stocks sous le seuil",
+            "boite",
+            len(sous_seuil),
+            "alerte" if sous_seuil else "ok",
+            "À réapprovisionner" if sous_seuil else "Au-dessus des seuils",
+            _url("materiel:stocks", cis=cis),
+        ),
+    ]
+    tableau.blocs.append(
+        Bloc(
+            "Anomalies ouvertes",
+            "alerte",
+            [
+                Ligne(
+                    a.titre,
+                    f"{a.engin or 'Centre'} · {a.get_statut_display()}",
+                    _url("materiel:anomalie", a.pk),
+                    "alerte" if a.priorite in ("haute", "critique") else "attente",
+                    a.get_priorite_display(),
+                )
+                for a in anomalies.order_by("-cree_le")[:6]
+            ],
+            vide="Aucune anomalie ouverte.",
+            lien=_url("materiel:anomalies", cis=cis),
+            lien_libelle="Toutes les anomalies",
+        )
+    )
+    tableau.blocs.append(
+        Bloc(
+            "Stocks sous le seuil",
+            "boite",
+            [
+                Ligne(
+                    s.article.libelle,
+                    f"{s.emplacement} · {s.quantite} pour {s.minimum} minimum",
+                    "",
+                    "alerte",
+                    "Sous le seuil",
+                )
+                for s in sous_seuil[:6]
+            ],
+            vide="Tous les stocks sont au-dessus de leur seuil.",
+            lien=_url("materiel:stocks", cis=cis),
+            lien_libelle="Stocks",
+        )
+    )
+
+
+# --- RH et aptitude -------------------------------------------------------------------------------
+
+
+def _echeances(tableau, utilisateur, roles, natures=None, titre="Échéances à venir"):
+    from kazern.personnel import selectors as personnel
+
+    agents = personnel.agents_du_cis(cis_accessibles(utilisateur, roles)).prefetch_related(
+        "titres__type", "engagements"
+    )
+    echeances = personnel.echeances(agents, FENETRE_ECHEANCES)
+    if natures:
+        echeances = [e for e in echeances if e["nature"] in natures]
+    echeances.sort(key=lambda e: e["date"])
+    depassees = sum(e["jours"] < 0 for e in echeances)
+    tableau.tuiles.append(
+        Tuile(
+            f"Échéances à {FENETRE_ECHEANCES} jours",
+            "horloge",
+            len(echeances),
+            "alerte" if depassees else ("attente" if echeances else "ok"),
+            f"{depassees} dépassée{'s' if depassees > 1 else ''}" if depassees else "Aucune dépassée",
+            _url("personnel:echeances") if Role.GESTIONNAIRE_RH in roles_effectifs(utilisateur) else "",
+        )
+    )
+    tableau.blocs.append(
+        Bloc(
+            titre,
+            "horloge",
+            [
+                Ligne(
+                    f"{e['agent']}",
+                    f"{e['libelle']} · {e['date']:%d/%m/%Y}",
+                    _url("personnel:fiche", e["agent"].uid),
+                    "alerte" if e["jours"] < 0 else ("attente" if e["jours"] <= 30 else "ok"),
+                    "Dépassée" if e["jours"] < 0 else f"J-{e['jours']}",
+                )
+                for e in echeances[:8]
+            ],
+            vide=f"Aucune échéance dans les {FENETRE_ECHEANCES} prochains jours.",
+        )
+    )
+
+
+# --- Agent : prochaines gardes, confirmations, disponibilités --------------------------------------
+
+
+def _agent(tableau, agent, garde):
+    from kazern.planning.models import Confirmation
+    from kazern.planning.selectors import gardes_de_l_agent
+
+    maintenant = timezone.now()
+    confirmations = Confirmation.objects.filter(
+        agent=agent, etat=Confirmation.Etat.ATTENTE, debut__gt=maintenant
+    ).select_related("creneau__modele", "engin", "poste")
+    if confirmations:
+        tableau.blocs.append(
+            Bloc(
+                "Présences à confirmer",
+                "coche",
+                [
+                    Ligne(
+                        _quand(c.debut),
+                        " · ".join(
+                            str(x) for x in (c.creneau.modele.libelle, c.engin, c.poste and c.poste.libelle) if x
+                        ),
+                        _url("planning:confirmation", c.pk),
+                        "attente",
+                        "À confirmer",
+                    )
+                    for c in confirmations
+                ],
+            )
+        )
+    prochaines = [
+        g
+        for g in gardes_de_l_agent(agent, maintenant, maintenant + timedelta(days=45))
+        if garde is None or g.pk != garde.pk
+    ][:5]
+    tableau.blocs.append(
+        Bloc(
+            "Mes prochaines gardes",
+            "calendrier",
+            [
+                Ligne(
+                    _quand(g.debut),
+                    " · ".join(str(x) for x in (g.creneau.modele.libelle, g.engin, g.poste and g.poste.libelle) if x),
+                    _url("planning:mes_gardes"),
+                )
+                for g in prochaines
+            ],
+            vide="Aucune garde prévue dans les 45 prochains jours.",
+            lien=_url("planning:disponibilites"),
+            lien_libelle="Saisir mes disponibilités",
+        )
+    )
+
+
+# --- Assemblage -----------------------------------------------------------------------------------
+
+
+def construire(request) -> TableauDeBord:
+    from kazern.personnel.models import Agent
+
+    utilisateur = request.user
+    directs = roles_directs(utilisateur)
+    agent = Agent.objects.filter(utilisateur=utilisateur).first()
+    garde = garde_en_cours(agent)
+
+    if garde is not None:
+        poste = garde.poste.libelle if garde.poste else "De garde"
+        tableau = TableauDeBord(
+            profil=poste,
+            sous_titre=" · ".join(
+                str(x) for x in (garde.engin, garde.creneau.planning.cis.nom, f"garde {garde.creneau.modele.code}") if x
+            ),
+        )
+        _blocs_de_garde(tableau, garde, agent, utilisateur)
+    else:
+        principal = next((r for r in ORDRE_PROFILS if r in directs), None)
+        tableau = TableauDeBord(profil=Role(principal).label if principal else "Agent")
+        if agent is not None and not (directs - {Role.AGENT}):
+            tableau.sous_titre = "Pas de garde en ce moment"
+
+    if directs & {Role.CHEF_GARDE, Role.CHEF_CENTRE}:
+        cis = _cis_de_travail(request, [Role.CHEF_GARDE])
+        if cis is not None:
+            _chef_de_garde(tableau, cis)
+            if Role.CHEF_CENTRE in directs:
+                _chef_de_centre(tableau, _cis_de_travail(request, [Role.CHEF_CENTRE]) or cis)
+    if Role.REFERENT_MATERIEL in directs:
+        cis = _cis_de_travail(request, [Role.REFERENT_MATERIEL])
+        if cis is not None:
+            _referent_materiel(tableau, cis)
+    if Role.GESTIONNAIRE_RH in directs:
+        _echeances(tableau, utilisateur, [Role.GESTIONNAIRE_RH])
+    elif Role.REFERENT_APTITUDE in directs:
+        _echeances(tableau, utilisateur, [Role.REFERENT_APTITUDE], {"aptitude", "visite"}, "Aptitudes et visites")
+    if agent is not None:
+        _agent(tableau, agent, garde)
+    return tableau
+
+
+ORDRE_PROFILS = (
+    Role.ADMINISTRATEUR,
+    Role.CHEF_CENTRE,
+    Role.CHEF_GARDE,
+    Role.REFERENT_MATERIEL,
+    Role.GESTIONNAIRE_RH,
+    Role.REFERENT_APTITUDE,
+    Role.REFERENT_FORMATION,
+    Role.CHEF_AGRES,
+    Role.ENCADREMENT,
+    Role.SUPPORT,
+    Role.AGENT,
+)

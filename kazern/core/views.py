@@ -8,23 +8,13 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_POST
 
+from . import tableau_de_bord
 from .context_processors import COOKIE_THEME, THEMES
-
-# Indicateurs du tableau de bord du chef de centre (spec 13.1).
-# Chacun deviendra réel avec son incrément ; d'ici là, l'état vide dit ce qui manque.
-INDICATEURS = [
-    ("Confirmations en attente", "coche", "Les confirmations de présence arrivent avec l'incrément 4."),
-    ("Vérifications en retard", "liste", "Les fiches de vérification arrivent avec l'incrément 5."),
-    ("Anomalies ouvertes", "alerte", "Le suivi des anomalies arrive avec l'incrément 5."),
-    ("Rapports à rédiger", "registre", "Le registre des interventions arrive avec l'incrément 6."),
-    ("Créneaux sous le POJ", "graphique", "Les prévisions d'effectifs arrivent avec l'incrément 7."),
-    ("Échéances RH et formation", "horloge", "Les échéances arrivent avec l'incrément 2."),
-]
 
 
 @login_required
 def accueil(request):
-    return render(request, "core/accueil.html", {"indicateurs": INDICATEURS})
+    return render(request, "core/accueil.html", {"tableau": tableau_de_bord.construire(request)})
 
 
 @require_POST
