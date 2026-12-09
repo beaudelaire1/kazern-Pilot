@@ -1,0 +1,24 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Mes interventions{% endblock %}
+{% block titre_page %}Registre et rapports{% endblock %}
+{% block contenu %}
+<ul class="grille-tuiles grille-tuiles--compacte">
+  <li class="tuile verre"><p class="tuile-aide">Interventions validées en {{ annee }}</p><p class="tuile-valeur">{{ activite.interventions }}</p></li>
+  <li class="tuile verre"><p class="tuile-aide">Heures d'intervention en {{ annee }}</p><p class="tuile-valeur">{{ activite.heures }}</p></li>
+  <li class="tuile verre"><p class="tuile-aide">Rapports à rédiger</p><p class="tuile-valeur">{{ a_rediger|length }}</p>{% if a_rediger %}{% etat "a_faire" "Chef d'agrès" %}{% else %}{% etat "ok" "Aucun" %}{% endif %}</li>
+</ul>
+{% if a_rediger %}
+<section class="verre carte carte--accent">
+  <h3 class="carte-titre">{% icone "crayon" %} Rapports à rédiger</h3>
+  <ul class="liste-lignes">{% for r in a_rediger %}<li class="ligne"><a class="ligne-texte" href="{% url 'registre:rapport' r.pk %}"><strong>{{ r.intervention.numero_systel }} · {{ r.engin.indicatif|default:"centre" }}</strong><span class="texte-doux">{{ r.intervention.get_nature_display }} · {{ r.intervention.commune }} · {{ r.intervention.alerte|date:"d/m H:i" }}</span></a><a class="bouton bouton--principal bouton--petit" href="{% url 'registre:rapport' r.pk %}">Rédiger</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="verre carte">
+  <h3 class="carte-titre">{% icone "registre" %} Mes dernières interventions</h3>
+  <ul class="liste-lignes">
+    {% for p in engagements %}<li class="ligne"><a class="ligne-texte" href="{% url 'registre:intervention' p.intervention_id %}"><strong>{{ p.intervention.alerte|date:"d/m/Y H:i" }} · {{ p.intervention.get_nature_display }}</strong><span class="texte-doux">{{ p.intervention.commune }} · {{ p.engin.indicatif|default:"hors engin" }}{% if p.libelle_poste %} · {{ p.libelle_poste }}{% endif %}</span></a></li>
+    {% empty %}<li class="etat-vide"><span class="etat-vide-icone">{% icone "registre" %}</span><p class="texte-doux">Aucune intervention enregistrée à votre nom.</p></li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

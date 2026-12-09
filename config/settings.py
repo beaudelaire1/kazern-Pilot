@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "kazern.materiel",
     "kazern.planning",
     "kazern.verifications",
+    "kazern.registre",
 ]
 
 MIDDLEWARE = [
@@ -190,6 +191,7 @@ CELERY_BEAT_SCHEDULE = {
     "materiel-echeances": {"task": "kazern.materiel.tasks.alerter_echeances", "schedule": 24 * 3600},
     "verifications-planifier": {"task": "kazern.verifications.tasks.planifier", "schedule": 3600},
     "verifications-relancer": {"task": "kazern.verifications.tasks.relancer", "schedule": 15 * 60},
+    "registre-relancer-rapports": {"task": "kazern.registre.tasks.relancer_rapports", "schedule": 3600},
     "notifications-envois-differes": {"task": "kazern.notifications.tasks.traiter_envois_differes", "schedule": 60},
 }
 

@@ -1,0 +1,65 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Enregistrer une intervention — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Registre et rapports{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'registre:registre' %}?cis={{ cis.pk }}">{% icone "fleche-gauche" %}Registre</a>
+<div class="entete-planning">
+  <div class="entete-planning-texte">
+    <p class="surtitre">{{ cis.nom }} · saisie a posteriori</p>
+    <h2 class="titre-section">Enregistrer une intervention terminée</h2>
+    <p class="texte-doux">Recopiez le compte rendu Systel : engins et personnel sont repris de la feuille de garde à l'heure de l'alerte.</p>
+  </div>
+</div>
+
+<form class="formulaire-saisie-rapide" method="post" novalidate>{% csrf_token %}
+  <input type="hidden" name="cis" value="{{ cis.pk }}">
+  {% if formulaire.non_field_errors %}<div class="etat etat--alerte bloc-erreur" role="alert">{% icone "alerte" %}<span>{{ formulaire.non_field_errors|join:" " }}</span></div>{% endif %}
+  <section class="verre carte">
+    <h3 class="carte-titre"><span class="pastille-etape" aria-hidden="true">1</span>Intervention</h3>
+    <div class="formulaire--grille">
+      {% include "partials/champ.html" with champ=formulaire.numero_systel %}
+      {% include "partials/champ.html" with champ=formulaire.commune %}
+      <datalist id="communes">{% for c in communes %}<option value="{{ c }}">{% endfor %}<option value="Cayenne"><option value="Matoury"><option value="Rémire-Montjoly"><option value="Macouria"><option value="Roura"><option value="Montsinéry-Tonnegrande"></datalist>
+      {% include "partials/champ.html" with champ=formulaire.adresse %}
+    </div>
+    <fieldset class="choix-nature{% if formulaire.nature.errors %} champ--erreur{% endif %}">
+      <legend>Nature<span class="requis" aria-hidden="true"> *</span></legend>
+      {% for radio in formulaire.nature %}
+        <label class="choix-nature-option" for="{{ radio.id_for_label }}">
+          {{ radio.tag }}
+          <span class="choix-nature-carte">{% with code=radio.data.value %}{% if code == "sap" %}{% icone "personnes" %}{% elif code == "incendie" %}{% icone "flamme" %}{% elif code == "avp" %}{% icone "engin" %}{% else %}{% icone "liste" %}{% endif %}{% endwith %}<span>{{ radio.choice_label }}</span></span>
+        </label>
+      {% endfor %}
+      {% for erreur in formulaire.nature.errors %}<p class="champ-erreur">{{ erreur }}</p>{% endfor %}
+    </fieldset>
+  </section>
+
+  <section class="verre carte">
+    <h3 class="carte-titre"><span class="pastille-etape" aria-hidden="true">2</span>Horaires du compte rendu Systel</h3>
+    <div class="grille-horaires">
+      <div class="champ{% if formulaire.alerte.errors %} champ--erreur{% endif %}">
+        <label for="{{ formulaire.alerte.id_for_label }}">Alerte<span class="requis" aria-hidden="true"> *</span></label>
+        <input type="datetime-local" name="alerte" id="{{ formulaire.alerte.id_for_label }}" value="{{ formulaire.alerte.value|date:'Y-m-d\TH:i'|default:formulaire.alerte.value }}" required
+               hx-get="{% url 'registre:engagement' %}" hx-trigger="change delay:300ms" hx-target="#engagement" hx-include="[name=cis]" hx-swap="innerHTML">
+        {% for erreur in formulaire.alerte.errors %}<p class="champ-erreur">{{ erreur }}</p>{% endfor %}
+      </div>
+      {% include "partials/champ.html" with champ=formulaire.depart %}
+      {% include "partials/champ.html" with champ=formulaire.arrivee %}
+      {% include "partials/champ.html" with champ=formulaire.fin %}
+      {% include "partials/champ.html" with champ=formulaire.retour %}
+    </div>
+    <p class="champ-aide">Heures seules : un horaire antérieur au précédent est compté le lendemain. Les durées se calculent toutes seules.</p>
+  </section>
+
+  <section class="verre carte" aria-live="polite">
+    <h3 class="carte-titre"><span class="pastille-etape" aria-hidden="true">3</span>Engins et personnel engagés</h3>
+    <div id="engagement">{% include "registre/_engagement.html" %}</div>
+  </section>
+
+  <div class="actions-formulaire actions-formulaire--collantes verre">
+    <button class="bouton bouton--discret" type="submit" name="suite" value="autre">{% icone "plus" %}Enregistrer et en saisir une autre</button>
+    <button class="bouton bouton--principal" type="submit">{% icone "coche" %}Enregistrer l'intervention</button>
+  </div>
+</form>
+{% endblock %}

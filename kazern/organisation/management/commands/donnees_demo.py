@@ -88,8 +88,8 @@ class Command(BaseCommand):
         aleatoire = random.Random(973)  # noqa: S311 — données fictives reproductibles
         sdis = SDIS.objects.order_by("pk").first()
         groupement, _ = Groupement.objects.get_or_create(sdis=sdis, nom="Groupement Centre")
-        cayenne, _ = CIS.objects.get_or_create(groupement=groupement, code="CAY", defaults={"nom": "Cayenne"})
-        matoury, _ = CIS.objects.get_or_create(groupement=groupement, code="MAT", defaults={"nom": "Matoury"})
+        principal, _ = CIS.objects.get_or_create(groupement=groupement, code="MAT", defaults={"nom": "Matoury"})
+        secondaire, _ = CIS.objects.get_or_create(groupement=groupement, code="CAY", defaults={"nom": "Cayenne"})
         competences = {c.code: c for c in Competence.objects.filter(sdis=sdis)}
         titres = {t.code: t for t in TypeTitre.objects.filter(sdis=sdis)}
         grades = {g.code: g for g in Grade.objects.filter(sdis=sdis)}
@@ -104,7 +104,7 @@ class Command(BaseCommand):
 
         for i in range(agents):
             statut, grade, codes, codes_titres = PROFILS[i % len(PROFILS)]
-            cis = cayenne if i % 4 else matoury
+            cis = principal if i % 4 else secondaire
             agent, cree = Agent.objects.get_or_create(
                 sdis=sdis,
                 matricule=f"973{i:04d}",
@@ -122,7 +122,10 @@ class Command(BaseCommand):
             AffectationCIS.objects.create(agent=agent, cis=cis, principale=True, debut=agent.date_entree)
             if statut == "spv" and i % 3 == 0:
                 AffectationCIS.objects.create(
-                    agent=agent, cis=matoury if cis == cayenne else cayenne, principale=False, debut=agent.date_entree
+                    agent=agent,
+                    cis=secondaire if cis == principal else principal,
+                    principale=False,
+                    debut=agent.date_entree,
                 )
             if statut == "spv":
                 fin = aujourd_hui + timedelta(days=aleatoire.choice([25, 70, 400, 900]))
@@ -156,11 +159,11 @@ class Command(BaseCommand):
                 )
 
         comptes = [
-            ("chef", "Chef", "de centre", Role.CHEF_CENTRE, cayenne, 0),
-            ("garde", "Chef", "de garde", Role.CHEF_GARDE, cayenne, 1),
+            ("chef", "Chef", "de centre", Role.CHEF_CENTRE, principal, 0),
+            ("garde", "Chef", "de garde", Role.CHEF_GARDE, principal, 1),
             ("rh", "Gestion", "RH", Role.GESTIONNAIRE_RH, None, None),
-            ("agent", "Agent", "SPV", Role.AGENT, cayenne, 5),
-            ("materiel", "Référent", "matériel", Role.REFERENT_MATERIEL, cayenne, 3),
+            ("agent", "Agent", "SPV", Role.AGENT, principal, 5),
+            ("materiel", "Référent", "matériel", Role.REFERENT_MATERIEL, principal, 3),
         ]
         for identifiant, prenom, nom, role, cis, indice in comptes:
             utilisateur, _ = Utilisateur.objects.get_or_create(
@@ -175,15 +178,16 @@ class Command(BaseCommand):
                 Agent.objects.filter(matricule=f"973{indice:04d}", utilisateur__isnull=True).update(
                     utilisateur=utilisateur
                 )
-        self._planning(sdis, cayenne, matoury, aleatoire)
-        self._materiel(sdis, cayenne)
+        self._planning(sdis, principal, secondaire, aleatoire)
+        self._materiel(sdis, principal)
+        self._registre(principal)
         self.stdout.write(
             self.style.SUCCESS(
                 f"Démo prête : comptes chef, garde, materiel, rh, agent, aptitude (mot de passe : {mot_de_passe})."
             )
         )
 
-    def _planning(self, sdis, cayenne, matoury, aleatoire):
+    def _planning(self, sdis, principal, secondaire, aleatoire):
         """Engins, créneaux, équipes SPP en 24/48, disponibilités SPV, planning du mois généré et publié."""
         from datetime import time
 
@@ -194,10 +198,10 @@ class Command(BaseCommand):
         from kazern.planning import services
         from kazern.planning.models import Cycle, Disponibilite, Equipe, ModeleCreneau, Planning
 
-        if ModeleCreneau.objects.filter(cis__in=[cayenne, matoury]).exists():
+        if ModeleCreneau.objects.filter(cis__in=[principal, secondaire]).exists():
             return
         types = {t.code: t for t in TypeEngin.objects.filter(sdis=sdis)}
-        for cis, engins in ((cayenne, ["VSAV", "FPT", "VL"]), (matoury, ["VSAV", "CCF"])):
+        for cis, engins in ((principal, ["VSAV", "FPT", "VL"]), (secondaire, ["VSAV", "CCF"])):
             for ordre, code in enumerate(engins):
                 Engin.objects.create(
                     cis=cis,
@@ -207,29 +211,29 @@ class Command(BaseCommand):
                     ordre=ordre,
                 )
         garde = ModeleCreneau.objects.create(
-            cis=cayenne, libelle="Garde 24 h", code="24H", heure_debut=time(7, 30), duree_heures=24
+            cis=principal, libelle="Garde 24 h", code="24H", heure_debut=time(7, 30), duree_heures=24
         )
         ModeleCreneau.objects.create(
-            cis=matoury, libelle="Jour", code="J", heure_debut=time(7), duree_heures=12, ordre=0
+            cis=secondaire, libelle="Jour", code="J", heure_debut=time(7), duree_heures=12, ordre=0
         )
         nuit = ModeleCreneau.objects.create(
-            cis=matoury, libelle="Nuit", code="N", heure_debut=time(19), duree_heures=12, nuit=True, ordre=1
+            cis=secondaire, libelle="Nuit", code="N", heure_debut=time(19), duree_heures=12, nuit=True, ordre=1
         )
         spp = list(
-            Agent.objects.filter(affectations__cis=cayenne, affectations__principale=True, statut="spp").order_by(
+            Agent.objects.filter(affectations__cis=principal, affectations__principale=True, statut="spp").order_by(
                 "matricule"
             )
         )
         equipes = []
         for indice, nom in enumerate("ABC"):
-            equipe = Equipe.objects.create(cis=cayenne, nom=nom)
+            equipe = Equipe.objects.create(cis=principal, nom=nom)
             equipe.membres.set(spp[indice::3])
             equipes.append(equipe.pk)
         aujourd_hui = timezone.localdate()
         mois = aujourd_hui.replace(day=1)
-        Cycle.objects.create(cis=cayenne, libelle="SPP 24/48", modele=garde, date_reference=mois, sequence=equipes)
+        Cycle.objects.create(cis=principal, libelle="SPP 24/48", modele=garde, date_reference=mois, sequence=equipes)
         # Disponibilités prévisionnelles des SPV : environ un créneau sur trois.
-        for cis, modeles in ((cayenne, [garde]), (matoury, list(ModeleCreneau.objects.filter(cis=matoury)))):
+        for cis, modeles in ((principal, [garde]), (secondaire, list(ModeleCreneau.objects.filter(cis=secondaire)))):
             spv = Agent.objects.filter(affectations__cis=cis, statut="spv").distinct()
             for agent in spv:
                 jour = mois
@@ -242,29 +246,31 @@ class Command(BaseCommand):
                             )
                     jour += timedelta(days=1)
         chef = get_user_model().objects.get(username="chef")
-        for cis in (cayenne, matoury):
+        for cis in (principal, secondaire):
             planning = services.creer_planning(cis, mois)
             services.appliquer_proposition(planning, chef)
-            if cis == cayenne:
+            if cis == principal:
                 services.publier(planning, chef)
             services.creer_planning(cis, mois + relativedelta(months=1))
         self.stdout.write(f"Plannings créés : {Planning.objects.count()}")
-        self._confirmations(cayenne)
+        self._confirmations(principal)
 
-    def _confirmations(self, cayenne):
+    def _confirmations(self, principal):
         """Demandes de confirmation des prochains jours, avec quelques réponses déjà reçues."""
         from kazern.planning import confirmations
         from kazern.planning.models import Confirmation
 
         confirmations.traiter_confirmations()
-        for indice, c in enumerate(Confirmation.objects.filter(creneau__planning__cis=cayenne).order_by("debut", "pk")):
+        for indice, c in enumerate(
+            Confirmation.objects.filter(creneau__planning__cis=principal).order_by("debut", "pk")
+        ):
             if indice % 3 == 0:
                 confirmations.repondre(c, True, canal="demo")
             elif indice == 4:
                 confirmations.repondre(c, False, "Contrainte professionnelle", canal="demo")
         self.stdout.write(f"Confirmations demandées : {Confirmation.objects.count()}")
 
-    def _materiel(self, sdis, cayenne):
+    def _materiel(self, sdis, principal):
         """Incrément 5 : articles, dotations, stocks, matériel suivi, gabarits de vérification et fiches."""
         from kazern.materiel import services as materiel
         from kazern.materiel.models import (
@@ -289,7 +295,7 @@ class Command(BaseCommand):
         referent = get_user_model().objects.get(username="materiel")
         aujourd_hui = timezone.localdate()
         types = {t.code: t for t in TypeEngin.objects.filter(sdis=sdis)}
-        engins = {e.type.code: e for e in Engin.objects.filter(cis=cayenne).select_related("type")}
+        engins = {e.type.code: e for e in Engin.objects.filter(cis=principal).select_related("type")}
         vsav, fpt, vl = engins["VSAV"], engins["FPT"], engins["VL"]
         Engin.objects.filter(pk=vsav.pk).update(immatriculation="FD-973-AA", kilometrage=84210, heures_moteur=3120)
         Engin.objects.filter(pk=fpt.pk).update(immatriculation="EZ-512-KP", kilometrage=41850, heures_moteur=2210)
@@ -343,10 +349,10 @@ class Command(BaseCommand):
                     defaults={"quantite": quantite},
                 )
 
-        reserve = Emplacement.objects.create(cis=cayenne, libelle="Réserve pharmacie", ordre=0)
-        magasin = Emplacement.objects.create(cis=cayenne, libelle="Magasin", ordre=1)
-        sac = Emplacement.objects.create(cis=cayenne, engin=vsav, libelle="Sac de premiers secours", ordre=2)
-        cellule = Emplacement.objects.create(cis=cayenne, engin=vsav, libelle="Cellule sanitaire", ordre=3)
+        reserve = Emplacement.objects.create(cis=principal, libelle="Réserve pharmacie", ordre=0)
+        magasin = Emplacement.objects.create(cis=principal, libelle="Magasin", ordre=1)
+        sac = Emplacement.objects.create(cis=principal, engin=vsav, libelle="Sac de premiers secours", ordre=2)
+        cellule = Emplacement.objects.create(cis=principal, engin=vsav, libelle="Cellule sanitaire", ordre=3)
         for cle, minimum in (("compresses", 50), ("pansements", 20), ("gants", 5), ("serum", 30)):
             SeuilStock.objects.create(article=a[cle], emplacement=reserve, minimum=minimum)
 
@@ -397,7 +403,7 @@ class Command(BaseCommand):
             MaterielSerialise.objects.create(
                 article=a[cle],
                 numero_serie=numero,
-                cis=cayenne,
+                cis=principal,
                 engin=engin,
                 emplacement=emplacement,
                 prochain_controle=j(controle),
@@ -491,19 +497,19 @@ class Command(BaseCommand):
         g_fpt = verifs.creer_gabarit(sdis, "Vérification FPT", type_engin=types["FPT"], structure=structure_fpt)
         for g in (g_vsav, g_fpt):
             verifs.publier(g.brouillon(), chef)
-        Planification.objects.create(gabarit=g_vsav, cis=cayenne, periodicite=Periodicite.PRISE_DE_GARDE)
-        Planification.objects.create(gabarit=g_fpt, cis=cayenne, periodicite=Periodicite.PRISE_DE_GARDE)
+        Planification.objects.create(gabarit=g_vsav, cis=principal, periodicite=Periodicite.PRISE_DE_GARDE)
+        Planification.objects.create(gabarit=g_fpt, cis=principal, periodicite=Periodicite.PRISE_DE_GARDE)
         Planification.objects.create(
             gabarit=g_fpt,
-            cis=cayenne,
+            cis=principal,
             periodicite=Periodicite.HEBDOMADAIRE,
             jour_semaine=0,
             fonction="conducteur",
             delai_heures=8,
         )
         hier = aujourd_hui - timedelta(days=1)
-        verifs.planifier(hier, cayenne)
-        verifs.planifier(aujourd_hui, cayenne)
+        verifs.planifier(hier, principal)
+        verifs.planifier(aujourd_hui, principal)
 
         def remplir(fiche, ecarts=(), auteur=None):
             reponses = {}
@@ -533,9 +539,9 @@ class Command(BaseCommand):
                 peut_saisir=lambda _: True,
             )
 
-        for fiche in Fiche.objects.filter(cis=cayenne, prevue_le=hier, engin=vsav):
+        for fiche in Fiche.objects.filter(cis=principal, prevue_le=hier, engin=vsav):
             remplir(fiche, [("Éclairage et clignotants", {"etat": "nok", "commentaire": "Feu arrière droit grillé"})])
-        for fiche in Fiche.objects.filter(cis=cayenne, prevue_le=hier, engin=fpt):
+        for fiche in Fiche.objects.filter(cis=principal, prevue_le=hier, engin=fpt):
             remplir(fiche)
         apres = verifs.fiche_ponctuelle(fpt, gabarit=g_fpt, par=chef)
         remplir(
@@ -550,26 +556,205 @@ class Command(BaseCommand):
             auteur=get_user_model().objects.get(username="garde"),
         )
         clim = materiel.creer_anomalie(
-            cayenne,
-            "VSAV CAY — Climatisation de la cellule faible",
+            principal,
+            "VSAV MAT — Climatisation de la cellule faible",
             engin=vsav,
             par=referent,
             description="Température au-dessus de 30 °C dans la cellule après 20 min.",
         )
         materiel.changer_statut(clim, Anomalie.Statut.TRANSMISE, par=referent, destinataire="Atelier départemental")
         porte = materiel.creer_anomalie(
-            cayenne,
-            "VSAV CAY — Porte latérale dure à fermer",
+            principal,
+            "VSAV MAT — Porte latérale dure à fermer",
             engin=vsav,
             priorite=Anomalie.Priorite.BASSE,
             par=referent,
         )
         materiel.changer_statut(porte, Anomalie.Statut.EN_COURS, par=referent, commentaire="Graissage prévu jeudi")
-        radio = materiel.creer_anomalie(cayenne, "Radio RAD-130 : la batterie ne tient plus la charge", par=referent)
+        radio = materiel.creer_anomalie(principal, "Radio RAD-130 : la batterie ne tient plus la charge", par=referent)
         materiel.changer_statut(radio, Anomalie.Statut.RESOLUE, par=referent, commentaire="Batterie remplacée")
         self.stdout.write(
             f"Matériel et vérifications : {Fiche.objects.count()} fiches, {Anomalie.objects.count()} anomalies"
         )
+
+    def _registre(self, principal):
+        """Interventions du mois saisies a posteriori, rapports à chaque étape, main courante et passation."""
+        from datetime import time
+
+        from kazern.core.temps import instant_local
+        from kazern.materiel.models import Article, Emplacement, Engin
+        from kazern.registre import services as registre
+        from kazern.registre.models import EvenementMainCourante, Intervention, MaterielRapport, Rapport, Victime
+
+        if Intervention.objects.filter(cis=principal).exists():
+            return
+        Utilisateur = get_user_model()
+        chef, garde = Utilisateur.objects.get(username="chef"), Utilisateur.objects.get(username="garde")
+        maintenant = timezone.localtime()
+        compresses = Article.objects.filter(code="COMP").first()
+        couvertures = Article.objects.filter(code="COUV").first()
+        colliers = Article.objects.filter(code="COLL").first()
+        sac = Emplacement.objects.filter(cis=principal, libelle="Sac de premiers secours").first()
+        reserve = Emplacement.objects.filter(cis=principal, libelle="Réserve pharmacie").first()
+        # (jours avant, heure, nature, commune, adresse, engins, minutes départ/arrivée/fin/retour, étape)
+        scenarios = [
+            (8, "03:12", "sap", "Matoury", "Cité Copaya", ["VSAV"], (3, 11, 52, 78), "valide"),
+            (7, "14:40", "incendie", "Matoury", "Route de la Levée", ["FPT"], (2, 9, 74, 96), "valide"),
+            (7, "21:05", "avp", "Matoury", "RN1, rond-point Balata", ["VSAV", "FPT"], (2, 8, 65, 88), "valide"),
+            (6, "09:18", "sap", "Rémire-Montjoly", "Avenue Gustave Charlery", ["VSAV"], (3, 14, 47, 70), "valide"),
+            (5, "11:50", "divers", "Matoury", "Lotissement Concorde", ["VL"], (4, 12, 35, 49), "valide"),
+            (5, "18:22", "sap", "Matoury", "Bourg, place de l'église", ["VSAV"], (2, 7, 41, 66), "corrige"),
+            (4, "06:47", "sap", "Macouria", "Soula", ["VSAV"], (3, 16, 58, 90), "valide"),
+            (3, "16:03", "incendie", "Matoury", "Savane Larivot", ["FPT"], (3, 13, 120, 141), "valide"),
+            (2, "02:31", "sap", "Matoury", "Rue des Palmistes", ["VSAV"], (2, 9, 44, 71), "a_valider"),
+            (1, "13:15", "avp", "Matoury", "RN2, PK 6", ["VSAV", "FPT"], (2, 10, 55, 80), "a_valider"),
+            (1, "20:48", "divers", "Matoury", "Chemin Morthium", ["FPT"], (3, 15, 40, 58), "retard"),
+            (0, "05:10", "sap", "Matoury", "Résidence Les Ibis", ["VSAV"], (2, 8, 37, 59), "brouillon"),
+        ]
+        textes = {
+            "sap": (
+                "Personne consciente au sol, entourage présent.",
+                "Bilan, mise en sécurité, conditionnement, transport après régulation.",
+            ),
+            "incendie": (
+                "Feu déclaré, fumées visibles à l'arrivée, aucun impliqué.",
+                "Reconnaissance, établissement d'une lance, extinction, déblai et surveillance.",
+            ),
+            "avp": (
+                "Deux véhicules impliqués, chaussée partiellement obstruée.",
+                "Balisage, sécurisation des véhicules, prise en charge des impliqués.",
+            ),
+            "divers": ("Demande d'assistance sans urgence vitale.", "Intervention réalisée, situation normalisée."),
+        }
+        details = {
+            "sap": {"lieu": "Domicile", "contexte": "Malaise"},
+            "incendie": {"objet": "Végétation", "surface": 1200.0, "eau": 6.0},
+            "avp": {"vehicules": 2.0, "balisage": True},
+            "divers": {"type": "Nid d'insectes"},
+        }
+        numero = 260_100
+        equipage = list(
+            Agent.objects.filter(affectations__cis=principal, affectations__principale=True).order_by("matricule")
+        )[:10]
+        rang = 0
+        for jours, heure, nature, commune, adresse, codes, minutes, etape in scenarios:
+            jour = maintenant.date() - timedelta(days=jours)
+            h, m = (int(x) for x in heure.split(":"))
+            alerte = instant_local(jour, time(h, m))
+            if alerte + timedelta(minutes=minutes[3]) > maintenant:
+                alerte = maintenant - timedelta(minutes=minutes[3] + 30)
+            pre = registre.pre_remplir(principal, alerte)
+            engins = [e for e in Engin.objects.filter(cis=principal) if e.type.code in codes]
+            personnel = [
+                (a.agent, a.engin, a.poste.fonction if a.poste else "", a.poste.libelle if a.poste else "")
+                for a in pre.personnel
+                if a.engin in engins
+            ]
+            if not personnel:  # garde passée sans feuille de garde dans la démo : équipage type
+                postes = [("chef_agres", "Chef d'agrès"), ("conducteur", "Conducteur"), ("equipier", "Équipier")]
+                for engin in engins:
+                    for fonction, libelle in postes:
+                        personnel.append((equipage[rang % len(equipage)], engin, fonction, libelle))
+                        rang += 1
+            numero += 7
+            intervention = registre.enregistrer_intervention(
+                principal,
+                {
+                    "numero_systel": f"973-{numero}",
+                    "nature": nature,
+                    "commune": commune,
+                    "adresse": adresse,
+                    "alerte": alerte,
+                    "depart": alerte + timedelta(minutes=minutes[0]),
+                    "arrivee": alerte + timedelta(minutes=minutes[1]),
+                    "fin": alerte + timedelta(minutes=minutes[2]),
+                    "retour": alerte + timedelta(minutes=minutes[3]),
+                },
+                engins=engins,
+                personnel=personnel,
+                par=garde,
+            )
+            for rapport in intervention.rapports.all():
+                if etape in ("brouillon", "retard"):
+                    if etape == "retard":
+                        Rapport.objects.filter(pk=rapport.pk).update(relances=1)
+                    continue
+                situation, actions = textes[nature]
+                rapport.situation, rapport.actions, rapport.redacteur = situation, actions, garde
+                rapport.details = details[nature]
+                rapport.partenaires = (
+                    ["SAMU / SMUR"] if nature == "sap" else (["Gendarmerie"] if nature == "avp" else [])
+                )
+                rapport.save()
+                if nature in ("sap", "avp") and rapport.engin and rapport.engin.type.code == "VSAV":
+                    Victime.objects.create(
+                        rapport=rapport,
+                        nombre=1,
+                        tranche_age="65+" if nature == "sap" else "25-64",
+                        sexe="f",
+                        gravite="legere",
+                        devenir="transport",
+                    )
+                    if compresses and sac:
+                        MaterielRapport.objects.create(
+                            rapport=rapport, nature="consomme", article=compresses, emplacement=sac, quantite=2
+                        )
+                    if couvertures and reserve and nature == "avp":
+                        MaterielRapport.objects.create(
+                            rapport=rapport, nature="consomme", article=couvertures, emplacement=reserve, quantite=1
+                        )
+                if etape == "corrige" and colliers:
+                    MaterielRapport.objects.create(
+                        rapport=rapport,
+                        nature="endommage",
+                        article=colliers,
+                        quantite=1,
+                        commentaire="Fermeture cassée",
+                    )
+                registre.soumettre(rapport, garde)
+                if etape == "a_valider":
+                    continue
+                registre.valider(rapport, chef, "RAS")
+                if etape == "corrige":
+                    nouveau = registre.corriger(rapport, chef, "Devenir de la victime rectifié après appel du SAMU")
+                    nouveau.victimes.update(devenir="confie")
+                    registre.soumettre(nouveau, chef)
+                    registre.valider(nouveau, chef, "")
+        hier = maintenant - timedelta(days=1)
+        for decalage, categorie, texte in [
+            (
+                timedelta(days=2, hours=3),
+                "visite",
+                "Visite du maire et de deux élus : présentation du VSAV et des locaux.",
+            ),
+            (
+                timedelta(days=1, hours=5),
+                "livraison",
+                "Livraison pharmacie : 2 cartons de compresses, 1 carton de gants, rangés en réserve.",
+            ),
+            (
+                timedelta(hours=26),
+                "incident",
+                "Coupure d'électricité de 20 minutes, groupe électrogène démarré, portes de remise ouvertes à la main.",
+            ),
+            (
+                timedelta(hours=4),
+                "consigne",
+                "Rappel : pleins des engins à faire avant 18 h, station de Balata fermée demain.",
+            ),
+        ]:
+            registre.ajouter_evenement(principal, categorie, texte, garde, horodatage=maintenant - decalage)
+        passation = registre.creer_passation(
+            principal,
+            garde,
+            points="Garde chargée en fin de journée (3 SAP). Rapport du chemin Morthium à rédiger. FPT : vérifier la pompe avant tout départ.",
+            materiel_manquant="Couvertures de survie : 2 restantes dans le VSAV.",
+        )
+        EvenementMainCourante.objects.filter(categorie="passation", cis=principal).update(
+            horodatage=hier.replace(hour=7, minute=25)
+        )
+        type(passation).objects.filter(pk=passation.pk).update(horodatage=hier.replace(hour=7, minute=25))
+        self.stdout.write(f"Interventions enregistrées : {Intervention.objects.filter(cis=principal).count()}")
 
 
 # PNG 1×1 transparent : signature fictive des fiches de démonstration.

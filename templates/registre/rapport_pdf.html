@@ -1,0 +1,59 @@
+{% load kazern %}<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Rapport {{ intervention.numero_systel }}</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm; @bottom-right { content: "Page " counter(page) " / " counter(pages); font-size: 8pt; color: #555; } @bottom-left { content: "Kazern Pilot — édité le {{ edite_le|date:'d/m/Y H:i' }}{% if rapport.statut != 'verrouille' %} — DOCUMENT NON VALIDÉ{% endif %}"; font-size: 8pt; color: #555; } }
+  body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 9.5pt; color: #111827; line-height: 1.4; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #b3121f; padding-bottom: 4mm; margin-bottom: 5mm; }
+  h1 { font-size: 16pt; margin: 0; text-transform: uppercase; letter-spacing: .03em; }
+  h2 { font-size: 10pt; text-transform: uppercase; letter-spacing: .05em; color: #b3121f; border-bottom: 1px solid #e5e7eb; padding-bottom: 1mm; margin: 5mm 0 2mm; }
+  .sdis { font-size: 8.5pt; color: #4b5563; }
+  .etat { font-weight: bold; text-transform: uppercase; color: {% if rapport.statut == 'verrouille' %}#166534{% else %}#b3121f{% endif %}; text-align: right; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #0f172a; color: #fff; text-align: left; padding: 1.5mm 2mm; font-size: 8pt; text-transform: uppercase; }
+  td { border-bottom: 1px solid #d1d5db; padding: 1.4mm 2mm; vertical-align: top; }
+  dl { display: grid; margin: 0; }
+  .grille { width: 100%; }
+  .grille td.l { width: 42mm; color: #4b5563; }
+  .horaires td { text-align: center; }
+  .note { font-size: 8pt; color: #4b5563; margin-top: 6mm; }
+  .signature { margin-top: 8mm; display: flex; gap: 10mm; }
+  .signature div { flex: 1; border: 1px solid #d1d5db; padding: 3mm; min-height: 18mm; }
+</style></head>
+<body>
+<header>
+  <div><div class="sdis">SDIS {{ intervention.cis.groupement.sdis.nom }} · {{ intervention.cis.nom }}</div><h1>Rapport d'intervention</h1><div>N° Systel <strong>{{ intervention.numero_systel }}</strong>{% if rapport.engin %} · {{ rapport.engin.indicatif }}{% endif %} · version {{ rapport.version }}</div></div>
+  <div class="etat">{{ rapport.get_statut_display }}</div>
+</header>
+<table class="grille">
+  <tr><td class="l">Nature</td><td>{{ intervention.get_nature_display }}</td></tr>
+  <tr><td class="l">Lieu</td><td>{{ intervention.commune }}{% if intervention.adresse %} — {{ intervention.adresse }}{% endif %}</td></tr>
+  {% for libelle, valeur in details %}<tr><td class="l">{{ libelle }}</td><td>{{ valeur }}</td></tr>{% endfor %}
+</table>
+<h2>Horaires</h2>
+<table class="horaires">
+  <thead><tr><th>Alerte</th><th>Départ</th><th>Arrivée</th><th>Fin</th><th>Retour</th><th>Durée</th></tr></thead>
+  <tbody><tr><td>{{ intervention.alerte|date:"d/m/Y H:i" }}</td><td>{{ intervention.depart|date:"H:i"|default:"—" }}</td><td>{{ intervention.arrivee|date:"H:i"|default:"—" }}</td><td>{{ intervention.fin|date:"H:i"|default:"—" }}</td><td>{{ intervention.retour|date:"H:i"|default:"—" }}</td><td>{{ intervention.duree_totale|duree_minutes }}</td></tr></tbody>
+</table>
+<h2>Équipage</h2>
+<table><tbody>{% for p in equipage %}<tr><td>{{ p.libelle_poste|default:"—" }}</td><td><strong>{{ p.agent.nom|upper }}</strong> {{ p.agent.prenom }}{% if p.agent.grade %} — {{ p.agent.grade }}{% endif %}</td></tr>{% empty %}<tr><td>—</td></tr>{% endfor %}</tbody></table>
+<h2>Déroulement</h2>
+<table class="grille">
+  <tr><td class="l">Situation à l'arrivée</td><td>{{ rapport.situation|default:"—"|linebreaksbr }}</td></tr>
+  <tr><td class="l">Actions menées</td><td>{{ rapport.actions|default:"—"|linebreaksbr }}</td></tr>
+  <tr><td class="l">Moyens et matériels</td><td>{{ rapport.moyens|default:"—"|linebreaksbr }}</td></tr>
+  <tr><td class="l">Partenaires présents</td><td>{{ rapport.partenaires|join:", "|default:"—" }}</td></tr>
+  <tr><td class="l">Observations</td><td>{{ rapport.observations|default:"—"|linebreaksbr }}</td></tr>
+</table>
+<h2>Victimes et impliqués</h2>
+<table><thead><tr><th>Nombre</th><th>Tranche d'âge</th><th>Sexe</th><th>Gravité</th><th>Devenir</th></tr></thead>
+<tbody>{% for v in rapport.victimes.all %}<tr><td>{{ v.nombre }}</td><td>{{ v.get_tranche_age_display }}</td><td>{{ v.get_sexe_display }}</td><td>{{ v.get_gravite_display }}</td><td>{{ v.get_devenir_display }}</td></tr>{% empty %}<tr><td colspan="5">Aucune</td></tr>{% endfor %}</tbody></table>
+<h2>Matériel</h2>
+<table><thead><tr><th>Article</th><th>Quantité</th><th>Consommé / endommagé</th><th>Précision</th></tr></thead>
+<tbody>{% for m in rapport.materiels.all %}<tr><td>{{ m.article.libelle }}</td><td>{{ m.quantite }}</td><td>{{ m.get_nature_display }}</td><td>{{ m.commentaire|default:"" }}</td></tr>{% empty %}<tr><td colspan="4">Aucun</td></tr>{% endfor %}</tbody></table>
+{% if rapport.motif_correction %}<p class="note">Version corrigée : {{ rapport.motif_correction }}</p>{% endif %}
+<div class="signature">
+  <div>Rédigé par<br><strong>{{ rapport.redacteur|default:"—" }}</strong>{% if rapport.soumis_le %}<br>le {{ rapport.soumis_le|date:"d/m/Y H:i" }}{% endif %}</div>
+  <div>Validé par<br><strong>{{ rapport.valide_par|default:"—" }}</strong>{% if rapport.valide_le %}<br>le {{ rapport.valide_le|date:"d/m/Y H:i" }}{% endif %}</div>
+</div>
+<p class="note">Données minimales sur les victimes : aucun élément nominatif ni médical (RGPD). Les horaires proviennent du compte rendu Systel.</p>
+</body></html>

@@ -1,0 +1,56 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Registre des interventions — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Registre et rapports{% endblock %}
+{% block contenu %}
+{% include "registre/_onglets.html" %}
+<div class="barre-outils">
+  <form class="filtres verre" method="get" role="search">
+    {% if centres|length > 1 %}<label>Centre <select name="cis" data-soumission-auto>{% for c in centres %}<option value="{{ c.pk }}"{% if c.pk == cis.pk %} selected{% endif %}>{{ c.nom }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="cis" value="{{ cis.pk }}">{% endif %}
+    <input type="hidden" name="mois" value="{{ mois|date:'Y-m' }}">
+    <label>Nature <select name="nature" data-soumission-auto><option value="">Toutes</option>{% for code, libelle in natures %}<option value="{{ code }}"{% if code == nature %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select></label>
+    <label class="champ-recherche">{% icone "recherche" %}<span class="sr-only">Rechercher</span><input type="search" name="q" value="{{ recherche }}" placeholder="N° Systel, commune, adresse"></label>
+    <noscript><button class="bouton bouton--discret" type="submit">Afficher</button></noscript>
+  </form>
+  {% if saisie %}<div class="actions-page"><a class="bouton bouton--principal" href="{% url 'registre:saisie' %}?cis={{ cis.pk }}">{% icone "plus" %}Enregistrer une intervention</a></div>{% endif %}
+</div>
+
+<ul class="grille-tuiles grille-tuiles--compacte">
+  <li class="tuile verre"><p class="tuile-aide">Interventions{% if not recherche %} en {{ libelle_mois }}{% endif %}</p><p class="tuile-valeur">{{ compte.interventions }}</p>{% etat "a_faire" "Après coup" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Rapports à rédiger</p><p class="tuile-valeur">{{ compte.brouillons }}</p>{% if compte.brouillons %}{% etat "a_faire" "En rédaction" %}{% else %}{% etat "ok" "Aucun" %}{% endif %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Rapports à valider</p><p class="tuile-valeur">{{ compte.a_valider }}</p>{% if compte.a_valider %}{% etat "attente" "Chef de garde" %}{% else %}{% etat "ok" "Aucun" %}{% endif %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Rapports en retard</p><p class="tuile-valeur">{{ compte.en_retard }}</p>{% if compte.en_retard %}{% etat "alerte" "Relancés" %}{% else %}{% etat "ok" "Aucun" %}{% endif %}</li>
+</ul>
+
+<section class="verre carte carte--table">
+  <div class="carte-entete">
+    {% if recherche %}<h2 class="titre-section">Résultats pour « {{ recherche }} »</h2>
+    {% else %}
+    <div class="navigation-mois">
+      <a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ precedent|date:'Y-m' }}{% if nature %}&nature={{ nature }}{% endif %}">{% icone "fleche-gauche" libelle="Mois précédent" %}</a>
+      <h2 class="titre-section titre-mois">{{ libelle_mois }}</h2>
+      {% if suivant %}<a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ suivant|date:'Y-m' }}{% if nature %}&nature={{ nature }}{% endif %}">{% icone "fleche-droite" libelle="Mois suivant" %}</a>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="table-defilante"><table class="table table--registre">
+    <thead><tr><th scope="col">Alerte</th><th scope="col">N° Systel</th><th scope="col">Nature</th><th scope="col">Lieu</th><th scope="col" class="chiffres">Durée</th><th scope="col" class="chiffres">Effectif</th><th scope="col">Rapports</th></tr></thead>
+    <tbody>
+      {% for i in interventions %}
+        <tr>
+          <td class="chiffres">{{ i.alerte|date:"d/m H:i" }}</td>
+          <td><a class="lien-fort chiffres" href="{% url 'registre:intervention' i.pk %}">{{ i.numero_systel }}</a></td>
+          <td><span class="nature nature--{{ i.nature }}">{% icone icones|cle:i.nature %}{{ i.get_nature_display }}</span></td>
+          <td>{{ i.commune }}{% if i.adresse %}<span class="bloc texte-doux">{{ i.adresse }}</span>{% endif %}</td>
+          <td class="chiffres">{% if i.duree_totale is not None %}{{ i.duree_totale|duree_minutes }}{% else %}—{% endif %}</td>
+          <td class="chiffres">{{ i.effectif }}</td>
+          <td class="cellule-puces">{% include "registre/_pastilles_rapports.html" with rapports=i.rapports.all %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7"><div class="etat-vide"><span class="etat-vide-icone">{% icone "registre" %}</span><p class="carte-titre">Aucune intervention{% if recherche %} trouvée{% else %} ce mois-ci{% endif %}</p><p class="texte-doux">Une intervention s'enregistre une fois terminée, à partir du compte rendu Systel.</p></div></td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="legende texte-doux">{% icone "crayon" %} en rédaction · {% icone "horloge" %} à valider · {% icone "cadenas" %} validé et verrouillé. Kazern Pilot ne suit aucune intervention en cours : Systel reste la référence en temps réel.</p>
+</section>
+{% endblock %}

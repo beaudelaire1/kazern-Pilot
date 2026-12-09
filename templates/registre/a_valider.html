@@ -1,0 +1,26 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Rapports — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Registre et rapports{% endblock %}
+{% block contenu %}
+{% include "registre/_onglets.html" %}
+<div class="barre-outils">{% include "planning/_choix_cis.html" %}</div>
+<div class="grille-fiche grille-fiche--large">
+  <section class="verre carte">
+    <div class="carte-entete"><h3 class="carte-titre">{% icone "horloge" %} À valider</h3><span class="compteur">{{ a_valider|length }}</span></div>
+    <ul class="liste-lignes">
+      {% for r in a_valider %}
+        <li class="ligne"><a class="ligne-texte" href="{% url 'registre:rapport' r.pk %}"><strong>{{ r.intervention.numero_systel }} · {% if r.engin %}{{ r.engin.indicatif }}{% else %}centre{% endif %}{% if r.version > 1 %} · v{{ r.version }}{% endif %}</strong><span class="texte-doux">{{ r.intervention.get_nature_display }} à {{ r.intervention.commune }} · transmis le {{ r.soumis_le|date:"d/m H:i" }}{% if r.redacteur %} par {{ r.redacteur }}{% endif %}</span></a>{% if peut_valider %}<a class="bouton bouton--principal bouton--petit" href="{% url 'registre:rapport' r.pk %}">Relire</a>{% else %}{% etat r.statut r.get_statut_display %}{% endif %}</li>
+      {% empty %}<li class="etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span><p class="texte-doux">Aucun rapport n'attend de validation.</p></li>{% endfor %}
+    </ul>
+  </section>
+  <section class="verre carte">
+    <div class="carte-entete"><h3 class="carte-titre">{% icone "crayon" %} En rédaction</h3><span class="compteur">{{ brouillons|length }}</span></div>
+    <ul class="liste-lignes">
+      {% for r in brouillons %}
+        <li class="ligne"><a class="ligne-texte" href="{% url 'registre:rapport' r.pk %}"><strong>{{ r.intervention.numero_systel }} · {% if r.engin %}{{ r.engin.indicatif }}{% else %}centre{% endif %}</strong><span class="texte-doux">{{ r.intervention.get_nature_display }} · alerte le {{ r.intervention.alerte|date:"d/m H:i" }}{% if r.commentaire_validation %} · renvoyé{% endif %}</span></a>{% if r.relances %}{% etat "alerte" "En retard" %}{% else %}{% etat "brouillon" "À rédiger" %}{% endif %}</li>
+      {% empty %}<li class="etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span><p class="texte-doux">Tous les rapports sont rédigés.</p></li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

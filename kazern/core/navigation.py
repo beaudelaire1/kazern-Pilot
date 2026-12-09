@@ -23,7 +23,7 @@ MODULES = (
     Module("Compétences et formation", "diplome", "competences:referentiel", 2),
     Module("Engins et matériel", "engin", "materiel:parc", 5),
     Module("Vérifications", "liste", "verifications:a_faire", 5),
-    Module("Registre et rapports", "registre", None, 6),
+    Module("Registre et rapports", "registre", "registre:registre", 6),
     Module("Prévisions POJ", "graphique", None, 7),
     Module("Consignes", "message", None, 8),
     Module("Activité SPV", "horloge", None, 9),

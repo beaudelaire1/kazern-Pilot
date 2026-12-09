@@ -1,0 +1,36 @@
+{% load kazern %}
+{% with e=engagement %}
+{% if e.creneau %}
+  <p class="note-info">{% icone "calendrier" %} {{ e.creneau.modele.libelle }} du {{ e.creneau.debut|date:"d/m à H:i" }} : équipage repris de la feuille de garde, décochez qui n'est pas parti.</p>
+{% else %}
+  <p class="etat etat--attente bloc">{% icone "alerte" %}<span>Aucune garde publiée à {{ e.alerte|date:"d/m H:i" }} : cochez les engins, puis ajoutez le personnel.</span></p>
+{% endif %}
+<div class="grille-engagement">
+  {% for l in e.lignes %}
+    <fieldset class="engage verre">
+      <legend class="engage-engin">
+        <label><input type="checkbox" name="engins" value="{{ l.engin.pk }}"{% if l.coche %} checked{% endif %}> {% icone "engin" %} <strong>{{ l.engin.indicatif }}</strong></label>
+        {% if l.engin.statut != "en_service" %}{% etat l.engin.statut l.engin.get_statut_display %}{% endif %}
+      </legend>
+      {% if l.equipage %}
+      <ul class="engage-equipage">
+        {% for p in l.equipage %}
+          <li><label><input type="checkbox" name="personnel" value="{{ p.affectation.agent_id }}"{% if p.coche %} checked{% endif %}> <span class="engage-poste">{{ p.affectation.poste.libelle|default:"—" }}</span> {{ p.affectation.agent }}</label></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="texte-doux">Pas d'équipage sur la feuille de garde.</p>{% endif %}
+    </fieldset>
+  {% endfor %}
+</div>
+{% if e.sans_engin %}
+<fieldset class="engage verre"><legend class="engage-engin">Garde sans engin attribué</legend>
+  <ul class="engage-equipage">{% for a in e.sans_engin %}<li><label><input type="checkbox" name="personnel" value="{{ a.agent_id }}"> {{ a.agent }}</label></li>{% endfor %}</ul>
+</fieldset>
+{% endif %}
+<details class="volet volet-renforts"{% if e.renforts_coches %} open{% endif %}>
+  <summary class="bouton bouton--discret">{% icone "plus" %}Ajouter du personnel hors feuille de garde</summary>
+  <ul class="engage-equipage engage-equipage--colonnes">
+    {% for a in e.renforts %}<li><label><input type="checkbox" name="personnel" value="{{ a.pk }}"{% if a.pk in e.renforts_coches %} checked{% endif %}> {{ a }}</label></li>{% endfor %}
+  </ul>
+</details>
+{% endwith %}

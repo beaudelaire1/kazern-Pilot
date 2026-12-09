@@ -50,6 +50,11 @@ CORRESPONDANCES = {
     # fiches de vérification
     "signee": "ok",
     "annulee": "inactif",
+    # rapports d'intervention (spec 8.4)
+    "brouillon": "a_faire",
+    "a_valider": "attente",
+    "verrouille": "ok",
+    "remplace": "inactif",
 }
 
 
@@ -104,3 +109,14 @@ def jours_avant(jour) -> int | None:
 @register.filter
 def cle(dictionnaire, nom):
     return dictionnaire.get(nom) if hasattr(dictionnaire, "get") else None
+
+
+@register.filter
+def duree_minutes(minutes) -> str:
+    """122 → « 2 h 02 », 45 → « 45 min »."""
+    if minutes is None or minutes == "":
+        return "—"
+    minutes = int(minutes)
+    if minutes < 60:
+        return f"{minutes} min"
+    return f"{minutes // 60} h {minutes % 60:02d}"

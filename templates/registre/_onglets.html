@@ -1,0 +1,10 @@
+{% load kazern %}
+<nav class="onglets verre" aria-label="Registre et rapports">
+  {% with nom=request.resolver_match.url_name %}
+  <a class="onglet" href="{% url 'registre:registre' %}?cis={{ cis.pk }}"{% if nom == "registre" or nom == "intervention" or nom == "saisie" %} aria-current="page"{% endif %}>{% icone "registre" %}<span>Registre</span></a>
+  <a class="onglet" href="{% url 'registre:a_valider' %}?cis={{ cis.pk }}"{% if nom == "a_valider" or nom == "rapport" %} aria-current="page"{% endif %}>{% icone "crayon" %}<span>Rapports</span></a>
+  <a class="onglet" href="{% url 'registre:main_courante' %}?cis={{ cis.pk }}"{% if nom == "main_courante" %} aria-current="page"{% endif %}>{% icone "liste" %}<span>Main courante</span></a>
+  <a class="onglet" href="{% url 'registre:passation' %}?cis={{ cis.pk }}"{% if nom == "passation" %} aria-current="page"{% endif %}>{% icone "personnes" %}<span>Passation</span></a>
+  {% if statistiques %}<a class="onglet" href="{% url 'registre:statistiques' %}?cis={{ cis.pk }}"{% if nom == "statistiques" %} aria-current="page"{% endif %}>{% icone "graphique" %}<span>Statistiques</span></a>{% endif %}
+  {% endwith %}
+</nav>

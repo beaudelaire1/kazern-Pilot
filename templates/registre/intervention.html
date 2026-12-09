@@ -1,0 +1,59 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Intervention {{ intervention.numero_systel }}{% endblock %}
+{% block titre_page %}Registre et rapports{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'registre:registre' %}?cis={{ cis.pk }}&mois={{ intervention.alerte|date:'Y-m' }}">{% icone "fleche-gauche" %}Registre</a>
+<section class="verre carte entete-fiche">
+  <div class="avatar avatar--nature avatar--{{ intervention.nature }}" aria-hidden="true">{% icone icone_nature %}</div>
+  <div class="entete-fiche-texte">
+    <p class="surtitre">{{ intervention.get_nature_display }} · {{ cis.nom }}</p>
+    <h2 class="titre-section">N° <span class="chiffres">{{ intervention.numero_systel }}</span> — {{ intervention.commune }}</h2>
+    <p class="texte-doux">{% if intervention.adresse %}{{ intervention.adresse }} · {% endif %}alerte le {{ intervention.alerte|date:"l d F Y à H:i" }}{% if intervention.creneau %} · {{ intervention.creneau.modele.libelle }}{% endif %}</p>
+  </div>
+</section>
+
+<section class="verre carte">
+  <h3 class="carte-titre">{% icone "horloge" %} Chronologie</h3>
+  <ol class="chrono">
+    {% for libelle, instant, minutes in jalons %}
+      <li class="chrono-jalon{% if not instant %} chrono-jalon--vide{% endif %}">
+        <span class="chrono-point" aria-hidden="true"></span>
+        <span class="chrono-libelle">{{ libelle }}</span>
+        <span class="chrono-heure chiffres">{% if instant %}{{ instant|date:"H:i" }}{% else %}—{% endif %}</span>
+        {% if minutes is not None %}<span class="chrono-delai chiffres">{% if forloop.counter == 4 %}sur place {{ minutes|duree_minutes }}{% else %}+ {{ minutes|duree_minutes }}{% endif %}</span>{% endif %}
+      </li>
+    {% endfor %}
+  </ol>
+  <p class="legende texte-doux">Durée totale : <strong class="chiffres">{{ intervention.duree_totale|duree_minutes }}</strong>{% if intervention.cree_par %} · enregistrée par {{ intervention.cree_par }} le {{ intervention.cree_le|date:"d/m à H:i" }}{% endif %}</p>
+</section>
+
+<div class="grille-fiche">
+  <section class="verre carte">
+    <h3 class="carte-titre">{% icone "crayon" %} Rapports</h3>
+    <ul class="liste-lignes">
+      {% for r in rapports %}
+        <li class="ligne">
+          <a class="ligne-texte" href="{% url 'registre:rapport' r.pk %}"><strong>{% if r.engin %}{{ r.engin.indicatif }}{% else %}Rapport du centre{% endif %}{% if r.version > 1 %} · v{{ r.version }}{% endif %}</strong>
+            <span class="texte-doux">{% if r.statut == "verrouille" %}Validé par {{ r.valide_par }} le {{ r.valide_le|date:"d/m H:i" }}{% elif r.redacteur %}Rédigé par {{ r.redacteur }}{% else %}À rédiger par le chef d'agrès{% endif %}</span></a>
+          {% etat r.statut r.get_statut_display %}
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="verre carte">
+    <h3 class="carte-titre">{% icone "personnes" %} Personnel engagé ({{ personnel|length }})</h3>
+    <ul class="liste-lignes liste-lignes--serree">
+      {% for p in personnel %}
+        <li class="ligne"><span class="ligne-texte"><strong>{{ p.agent }}</strong><span class="texte-doux">{% if p.engin %}{{ p.engin.indicatif }}{% else %}Hors engin{% endif %}{% if p.libelle_poste %} · {{ p.libelle_poste }}{% endif %}</span></span></li>
+      {% empty %}<li class="vide">Aucun personnel enregistré.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% if evenements %}
+<section class="verre carte">
+  <h3 class="carte-titre">{% icone "liste" %} Main courante</h3>
+  <ul class="liste-lignes">{% for e in evenements %}<li class="ligne"><span class="ligne-texte">{{ e.texte }}<span class="texte-doux">{{ e.horodatage|date:"d/m H:i" }} · {{ e.auteur }}</span></span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

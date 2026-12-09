@@ -1,0 +1,61 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Main courante — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Registre et rapports{% endblock %}
+{% block contenu %}
+{% include "registre/_onglets.html" %}
+<div class="barre-outils">
+  {% include "planning/_choix_cis.html" %}
+  <div class="actions-page"><a class="bouton bouton--discret" href="{% url 'registre:passation' %}?cis={{ cis.pk }}">{% icone "personnes" %}Passation de garde</a></div>
+</div>
+{% if derniere_passation and not derniere_passation.recue_par %}<p class="etat etat--attente bloc">{% icone "horloge" %}<span>Passation du {{ derniere_passation.horodatage|date:"d/m à H:i" }} en attente d'accusé de réception. <a class="lien-fort" href="{% url 'registre:passation' %}?cis={{ cis.pk }}">Voir</a></span></p>{% endif %}
+
+<div class="grille-main-courante">
+  {% if ecriture %}
+  <section class="verre carte carte--formulaire">
+    <h3 class="carte-titre" id="ajout">{% icone "plus" %} Nouvel événement</h3>
+    <form class="formulaire" method="post">{% csrf_token %}<input type="hidden" name="cis" value="{{ cis.pk }}">
+      {% include "partials/formulaire.html" %}
+      <p class="champ-aide">La main courante ne se modifie jamais : pour corriger, ajoutez un rectificatif depuis l'événement concerné.</p>
+      <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">{% icone "coche" %}Inscrire</button></div>
+    </form>
+  </section>
+  {% endif %}
+  <section class="verre carte">
+    <div class="carte-entete">
+      <div class="navigation-mois">
+        <a class="bouton-icone" href="?cis={{ cis.pk }}&jour={{ veille|date:'Y-m-d' }}">{% icone "fleche-gauche" libelle="Jours précédents" %}</a>
+        <h3 class="titre-section titre-mois">Jusqu'au {{ jour|date:"d F" }}</h3>
+        {% if lendemain %}<a class="bouton-icone" href="?cis={{ cis.pk }}&jour={{ lendemain|date:'Y-m-d' }}">{% icone "fleche-droite" libelle="Jours suivants" %}</a>{% endif %}
+      </div>
+    </div>
+    {% for j, evenements in jours %}
+      <h4 class="jour-main-courante">{{ j|date:"l d F" }}</h4>
+      <ol class="fil-main-courante">
+        {% for e in evenements %}
+          <li class="evenement evenement--{{ e.categorie }}" id="evt-{{ e.pk }}">
+            <span class="evenement-heure chiffres">{{ e.horodatage|date:"H:i" }}</span>
+            <div class="evenement-corps">
+              <p class="evenement-categorie">{{ e.get_categorie_display }}{% if e.rectifie %} · rectifie l'événement de {{ e.rectifie.horodatage|date:"H:i" }}{% endif %}</p>
+              <p>{{ e.texte|linebreaksbr }}</p>
+              <p class="texte-doux evenement-pied">{{ e.auteur }}{% if e.intervention %} · <a class="lien-fort" href="{% url 'registre:intervention' e.intervention_id %}">voir l'intervention</a>{% endif %}{% if e.rectifications.all %} · {% icone "crayon" %} rectifié{% endif %}</p>
+              {% if ecriture and e.categorie != "intervention" and e.categorie != "passation" %}
+              <details class="volet">
+                <summary class="lien-question">Rectifier</summary>
+                <form class="formulaire formulaire-en-ligne" method="post">{% csrf_token %}
+                  <input type="hidden" name="cis" value="{{ cis.pk }}"><input type="hidden" name="rectifie" value="{{ e.pk }}"><input type="hidden" name="categorie" value="{{ e.categorie }}">
+                  <label class="sr-only" for="rect-{{ e.pk }}">Rectificatif</label><input id="rect-{{ e.pk }}" name="texte" required placeholder="Rectificatif">
+                  <button class="bouton bouton--discret bouton--petit" type="submit">Ajouter</button>
+                </form>
+              </details>
+              {% endif %}
+            </div>
+          </li>
+        {% endfor %}
+      </ol>
+    {% empty %}
+      <div class="etat-vide"><span class="etat-vide-icone">{% icone "liste" %}</span><p class="carte-titre">Rien d'inscrit sur ces trois jours</p><p class="texte-doux">Visites, livraisons, incidents au centre et consignes s'inscrivent ici, horodatés.</p></div>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

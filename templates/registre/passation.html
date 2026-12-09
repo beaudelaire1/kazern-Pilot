@@ -1,0 +1,44 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Passation de garde — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Registre et rapports{% endblock %}
+{% block contenu %}
+{% include "registre/_onglets.html" %}
+<div class="barre-outils">{% include "planning/_choix_cis.html" %}</div>
+<ul class="grille-tuiles grille-tuiles--compacte">
+  <li class="tuile verre"><p class="tuile-aide">Engins hors service</p><p class="tuile-valeur">{{ etat.hors_service|length }}</p>{% if etat.hors_service %}{% etat "maintenance" "À transmettre" %}{% else %}{% etat "ok" "Tous en service" %}{% endif %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Indisponibilités proposées</p><p class="tuile-valeur">{{ etat.proposees|length }}</p>{% if etat.proposees %}{% etat "alerte" "À trancher" %}{% else %}{% etat "ok" "Aucune" %}{% endif %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Anomalies ouvertes</p><p class="tuile-valeur">{{ etat.anomalies }}</p>{% if etat.anomalies %}{% etat "attente" "En traitement" %}{% else %}{% etat "ok" "Aucune" %}{% endif %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Rapports en attente</p><p class="tuile-valeur">{{ etat.rapports_en_attente }}</p>{% if etat.rapports_en_attente %}{% etat "a_faire" "À rédiger ou valider" %}{% else %}{% etat "ok" "Aucun" %}{% endif %}</li>
+</ul>
+<div class="grille-fiche grille-fiche--large">
+  {% if ecriture %}
+  <section class="verre carte carte--formulaire">
+    <h3 class="carte-titre">{% icone "personnes" %} Transmettre la garde</h3>
+    {% if etat.hors_service %}<ul class="liste-lignes liste-lignes--serree">{% for e in etat.hors_service %}<li class="ligne"><span class="ligne-texte"><strong>{{ e.indicatif }}</strong><span class="texte-doux">{{ e.motif_indisponibilite|default:"Sans motif" }}{% if e.retour_prevu %} · retour prévu le {{ e.retour_prevu|date:"d/m" }}{% endif %}</span></span>{% etat e.statut e.get_statut_display %}</li>{% endfor %}</ul>
+    <p class="champ-aide">Ces engins sont repris automatiquement dans la passation.</p>{% endif %}
+    <form class="formulaire" method="post">{% csrf_token %}<input type="hidden" name="cis" value="{{ cis.pk }}">
+      {% include "partials/formulaire.html" %}
+      <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">{% icone "coche" %}Enregistrer la passation</button></div>
+    </form>
+  </section>
+  {% endif %}
+  <section class="verre carte">
+    <h3 class="carte-titre">{% icone "horloge" %} Dernières passations</h3>
+    <ol class="liste-passations">
+      {% for p in passations %}
+        <li class="passation verre">
+          <div class="carte-entete"><p class="surtitre">{{ p.horodatage|date:"l d/m à H:i" }} · {{ p.auteur }}</p>{% if p.recue_par %}{% etat "ok" "Reçue" %}{% else %}{% etat "attente" "À accuser" %}{% endif %}</div>
+          <p>{{ p.points|linebreaksbr }}</p>
+          {% if p.materiel_manquant %}<p><strong>Matériel manquant :</strong> {{ p.materiel_manquant }}</p>{% endif %}
+          {% if p.engins_hors_service %}<p class="cellule-puces">{% for e in p.engins_hors_service %}<span class="puce puce--forte">{{ e.indicatif }} · {{ e.statut }}</span>{% endfor %}</p>{% endif %}
+          <p class="texte-doux">{{ p.anomalies_ouvertes }} anomalie{{ p.anomalies_ouvertes|pluralize }} ouverte{{ p.anomalies_ouvertes|pluralize }} à ce moment{% if p.recue_par %} · reçue par {{ p.recue_par }} à {{ p.recue_le|date:"H:i" }}{% endif %}</p>
+          {% if ecriture and not p.recue_par and p.auteur_id != request.user.pk %}
+            <form method="post" action="{% url 'registre:accuser_reception' p.pk %}">{% csrf_token %}<button class="bouton bouton--principal bouton--petit" type="submit">{% icone "coche" %}J'ai pris connaissance</button></form>
+          {% endif %}
+        </li>
+      {% empty %}<li class="vide">Aucune passation enregistrée.</li>{% endfor %}
+    </ol>
+  </section>
+</div>
+{% endblock %}

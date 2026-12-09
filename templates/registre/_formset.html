@@ -1,0 +1,17 @@
+{% load kazern %}
+{{ formset.management_form }}
+{% if formset.non_form_errors %}<p class="champ-erreur">{{ formset.non_form_errors|join:" " }}</p>{% endif %}
+<div class="table-defilante"><table class="table table--saisie">
+  <thead><tr>{% for champ in formset.empty_form.visible_fields %}{% if champ.name != "DELETE" %}<th scope="col">{{ champ.label }}</th>{% endif %}{% endfor %}<th scope="col"><span class="sr-only">Retirer</span></th></tr></thead>
+  <tbody>
+    {% for f in formset %}
+      <tr{% if not f.instance.pk %} class="ligne--nouvelle"{% endif %}>
+        {% for cache in f.hidden_fields %}{{ cache }}{% endfor %}
+        {% for champ in f.visible_fields %}{% if champ.name != "DELETE" %}
+          <td class="{% if champ.errors %}champ--erreur{% endif %}">{{ champ.as_widget }}<span class="sr-only">{{ champ.label }}</span>{% for e in champ.errors %}<p class="champ-erreur">{{ e }}</p>{% endfor %}{% if forloop.first and f.non_field_errors %}<p class="champ-erreur">{{ f.non_field_errors|join:" " }}</p>{% endif %}</td>
+        {% endif %}{% endfor %}
+        <td class="cellule-actions">{% if f.instance.pk %}<label class="case-retirer">{{ f.DELETE }}<span>Retirer</span></label>{% else %}<span class="texte-doux">Nouvelle</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table></div>

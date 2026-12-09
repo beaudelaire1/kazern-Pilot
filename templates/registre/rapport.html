@@ -1,0 +1,145 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Rapport {{ intervention.numero_systel }}{% if rapport.engin %} — {{ rapport.engin.indicatif }}{% endif %}{% endblock %}
+{% block titre_page %}Registre et rapports{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'registre:intervention' intervention.pk %}">{% icone "fleche-gauche" %}Intervention {{ intervention.numero_systel }}</a>
+<section class="verre carte entete-fiche">
+  <div class="avatar avatar--nature avatar--{{ intervention.nature }}" aria-hidden="true">{% icone icone_nature %}</div>
+  <div class="entete-fiche-texte">
+    <p class="surtitre">{{ intervention.get_nature_display }} · {% if rapport.engin %}{{ rapport.engin.indicatif }}{% else %}rapport du centre{% endif %} · version {{ rapport.version }}</p>
+    <h2 class="titre-section">Rapport d'intervention n° <span class="chiffres">{{ intervention.numero_systel }}</span></h2>
+    <p class="texte-doux">{{ intervention.commune }}{% if intervention.adresse %}, {{ intervention.adresse }}{% endif %} · {{ intervention.alerte|date:"d/m/Y H:i" }} · durée {{ intervention.duree_totale|duree_minutes }}</p>
+    {% etat rapport.statut rapport.get_statut_display %}
+  </div>
+  <div class="actions-page">
+    <a class="bouton bouton--discret" href="{% url 'registre:rapport_pdf' rapport.pk %}" target="_blank" rel="noopener">{% icone "telechargement" %}PDF</a>
+  </div>
+</section>
+
+<ol class="etapes etapes--anomalie" aria-label="Circuit du rapport">
+  <li{% if rapport.statut == "brouillon" %} aria-current="step"{% endif %}>Rédaction (chef d'agrès)</li>
+  <li{% if rapport.statut == "a_valider" %} aria-current="step"{% endif %}>Validation (chef de garde)</li>
+  <li{% if rapport.statut == "verrouille" or rapport.statut == "remplace" %} aria-current="step"{% endif %}>Verrouillé</li>
+</ol>
+
+{% if suivant %}<p class="etat etat--inactif bloc">{% icone "cadenas" %}<span>Version remplacée. <a class="lien-fort" href="{% url 'registre:rapport' suivant.pk %}">Voir la version {{ suivant.version }}</a></span></p>{% endif %}
+{% if rapport.motif_correction %}<p class="note-info">{% icone "crayon" %} Version corrigée : {{ rapport.motif_correction }}</p>{% endif %}
+{% if rapport.statut == "brouillon" and rapport.commentaire_validation %}<p class="etat etat--attente bloc">{% icone "alerte" %}<span>À reprendre : {{ rapport.commentaire_validation }}</span></p>{% endif %}
+
+<div class="grille-rapport">
+  <div class="rapport-principal">
+  {% if formulaire %}
+    <form method="post" class="formulaire-rapport" novalidate>{% csrf_token %}
+      <section class="verre carte">
+        <h3 class="carte-titre">{% icone "crayon" %} Déroulement</h3>
+        <div class="formulaire">
+          {% for champ in formulaire.champs_communs %}{% include "partials/champ.html" %}{% endfor %}
+        </div>
+        <fieldset class="champ">
+          <legend>Partenaires présents</legend>
+          <div class="cases-partenaires">{% for case in formulaire.partenaires %}<label class="case-pastille">{{ case.tag }}<span>{{ case.choice_label }}</span></label>{% endfor %}</div>
+        </fieldset>
+      </section>
+      {% if formulaire.champs_specifiques %}
+      <section class="verre carte">
+        <h3 class="carte-titre">{% icone icone_nature %} {{ intervention.get_nature_display }}</h3>
+        <div class="formulaire--grille">{% for champ in formulaire.champs_specifiques %}{% include "partials/champ.html" %}{% endfor %}</div>
+      </section>
+      {% endif %}
+      <section class="verre carte">
+        <h3 class="carte-titre">{% icone "personnes" %} Victimes et impliqués</h3>
+        <p class="champ-aide">Données minimales seulement : aucun nom, aucun bilan médical. Une ligne peut regrouper plusieurs personnes identiques.</p>
+        {% include "registre/_formset.html" with formset=victimes %}
+      </section>
+      <section class="verre carte">
+        <h3 class="carte-titre">{% icone "boite" %} Matériel</h3>
+        <p class="champ-aide">À la validation : le consommé est décompté du stock choisi, l'endommagé ouvre une anomalie pour le référent matériel.</p>
+        {% include "registre/_formset.html" with formset=materiels %}
+      </section>
+      <div class="actions-formulaire actions-formulaire--collantes verre">
+        <button class="bouton bouton--discret" type="submit" name="action" value="enregistrer">{% icone "coche" %}Enregistrer le brouillon</button>
+        <button class="bouton bouton--principal" type="submit" name="action" value="soumettre">{% icone "fleche-droite" %}Transmettre pour validation</button>
+      </div>
+    </form>
+  {% else %}
+    <section class="verre carte">
+      <h3 class="carte-titre">{% icone "crayon" %} Déroulement</h3>
+      <dl class="definitions definitions--rapport">
+        <dt>Situation à l'arrivée</dt><dd>{{ rapport.situation|default:"—"|linebreaksbr }}</dd>
+        <dt>Actions menées</dt><dd>{{ rapport.actions|default:"—"|linebreaksbr }}</dd>
+        <dt>Moyens et matériels</dt><dd>{{ rapport.moyens|default:"—"|linebreaksbr }}</dd>
+        <dt>Partenaires</dt><dd>{% for p in rapport.partenaires %}<span class="puce">{{ p }}</span>{% empty %}—{% endfor %}</dd>
+        {% for libelle, valeur in details %}<dt>{{ libelle }}</dt><dd>{{ valeur }}</dd>{% endfor %}
+        <dt>Observations</dt><dd>{{ rapport.observations|default:"—"|linebreaksbr }}</dd>
+      </dl>
+    </section>
+    <section class="verre carte">
+      <h3 class="carte-titre">{% icone "personnes" %} Victimes et impliqués</h3>
+      <ul class="liste-lignes liste-lignes--serree">
+        {% for v in rapport.victimes.all %}<li class="ligne"><span class="ligne-texte"><strong>{{ v.nombre }} × {{ v.get_gravite_display }}</strong><span class="texte-doux">{{ v.get_tranche_age_display }} · {{ v.get_sexe_display }} · {{ v.get_devenir_display }}</span></span></li>
+        {% empty %}<li class="vide">Aucune victime déclarée.</li>{% endfor %}
+      </ul>
+    </section>
+    <section class="verre carte">
+      <h3 class="carte-titre">{% icone "boite" %} Matériel</h3>
+      <ul class="liste-lignes liste-lignes--serree">
+        {% for m in rapport.materiels.all %}<li class="ligne"><span class="ligne-texte"><strong>{{ m.quantite }} × {{ m.article.libelle }}</strong><span class="texte-doux">{{ m.get_nature_display }}{% if m.emplacement %} · {{ m.emplacement }}{% endif %}{% if m.commentaire %} · {{ m.commentaire }}{% endif %}</span></span>{% if m.nature == "endommage" %}{% etat "maintenance" "Anomalie" %}{% endif %}</li>
+        {% empty %}<li class="vide">Aucun matériel déclaré.</li>{% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+  </div>
+
+  <aside class="rapport-cote">
+    {% if droits.valider %}
+    <section class="verre carte carte--accent">
+      <h3 class="carte-titre">{% icone "coche" %} Validation</h3>
+      <p class="texte-doux">Transmis le {{ rapport.soumis_le|date:"d/m à H:i" }}{% if rapport.redacteur %} par {{ rapport.redacteur }}{% endif %}. La validation verrouille le rapport.</p>
+      <form method="post" action="{% url 'registre:decision' rapport.pk 'valider' %}" class="formulaire">{% csrf_token %}
+        <div class="champ"><label for="commentaire-valider">Commentaire (facultatif)</label><input id="commentaire-valider" name="commentaire" maxlength="250"></div>
+        <button class="bouton bouton--principal bouton--large" type="submit">{% icone "cadenas" %}Valider et verrouiller</button>
+      </form>
+      <details class="volet">
+        <summary class="bouton bouton--discret bouton--large">{% icone "fleche-gauche" %}Renvoyer au rédacteur</summary>
+        <form method="post" action="{% url 'registre:decision' rapport.pk 'renvoyer' %}" class="formulaire">{% csrf_token %}
+          <div class="champ"><label for="commentaire-renvoi">Ce qu'il faut reprendre<span class="requis" aria-hidden="true"> *</span></label><textarea id="commentaire-renvoi" name="commentaire" rows="2" maxlength="250" required></textarea></div>
+          <button class="bouton bouton--discret" type="submit">Renvoyer</button>
+        </form>
+      </details>
+    </section>
+    {% endif %}
+    {% if rapport.statut == "verrouille" %}
+    <section class="verre carte">
+      <h3 class="carte-titre">{% icone "cadenas" %} Verrouillé</h3>
+      <p class="texte-doux">Validé par {{ rapport.valide_par }} le {{ rapport.valide_le|date:"d/m/Y à H:i" }}.{% if rapport.commentaire_validation %} « {{ rapport.commentaire_validation }} »{% endif %}</p>
+      {% if droits.corriger %}
+      <details class="volet">
+        <summary class="bouton bouton--discret bouton--large">{% icone "crayon" %}Corriger (nouvelle version)</summary>
+        <form method="post" action="{% url 'registre:decision' rapport.pk 'corriger' %}" class="formulaire">{% csrf_token %}
+          <div class="champ"><label for="motif">Motif de la correction<span class="requis" aria-hidden="true"> *</span></label><input id="motif" name="commentaire" maxlength="250" required></div>
+          <p class="champ-aide">La version actuelle reste consultable ; la nouvelle repasse par la validation.</p>
+          <button class="bouton bouton--principal" type="submit">Ouvrir la version {{ rapport.version|add:1 }}</button>
+        </form>
+      </details>
+      {% endif %}
+    </section>
+    {% endif %}
+    <section class="verre carte">
+      <h3 class="carte-titre">{% icone "personnes" %} Équipage</h3>
+      <ul class="liste-lignes liste-lignes--serree">
+        {% for p in equipage %}<li class="ligne"><span class="ligne-texte"><strong>{{ p.agent }}</strong>{% if p.libelle_poste %}<span class="texte-doux">{{ p.libelle_poste }}</span>{% endif %}</span></li>
+        {% empty %}<li class="vide">Aucun équipage enregistré.</li>{% endfor %}
+      </ul>
+    </section>
+    {% if versions %}
+    <section class="verre carte">
+      <h3 class="carte-titre">{% icone "horloge" %} Versions précédentes</h3>
+      <ul class="liste-lignes liste-lignes--serree">
+        {% for v in versions %}<li class="ligne"><a class="ligne-texte" href="{% url 'registre:rapport' v.pk %}"><strong>Version {{ v.version }}</strong><span class="texte-doux">validée le {{ v.valide_le|date:"d/m/Y" }}{% if v.motif_correction %} · {{ v.motif_correction }}{% endif %}</span></a></li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

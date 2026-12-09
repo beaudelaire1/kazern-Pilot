@@ -1,0 +1,42 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Statistiques — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Registre et rapports{% endblock %}
+{% block contenu %}
+{% include "registre/_onglets.html" %}
+<div class="barre-outils">
+  {% include "planning/_choix_cis.html" %}
+  <div class="navigation-mois verre">
+    <a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ precedent|date:'Y-m' }}">{% icone "fleche-gauche" libelle="Mois précédent" %}</a>
+    <h2 class="titre-section titre-mois">{{ libelle_mois }}</h2>
+    {% if suivant %}<a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ suivant|date:'Y-m' }}">{% icone "fleche-droite" libelle="Mois suivant" %}</a>{% endif %}
+  </div>
+</div>
+<ul class="grille-tuiles grille-tuiles--compacte">
+  <li class="tuile verre"><p class="tuile-aide">Interventions validées</p><p class="tuile-valeur">{{ stats.validees }}</p><p class="texte-doux">sur {{ stats.total }} enregistrée{{ stats.total|pluralize }}</p></li>
+  <li class="tuile verre"><p class="tuile-aide">Délai moyen d'arrivée</p><p class="tuile-valeur">{{ stats.delai_moyen|duree_minutes }}</p><p class="texte-doux">de l'alerte à l'arrivée</p></li>
+  <li class="tuile verre"><p class="tuile-aide">Durée moyenne</p><p class="tuile-valeur">{{ stats.duree_moyenne|duree_minutes }}</p><p class="texte-doux">de l'alerte au retour</p></li>
+  <li class="tuile verre"><p class="tuile-aide">En attente de validation</p><p class="tuile-valeur">{{ en_attente }}</p><p class="texte-doux">non comptées tant que le rapport n'est pas verrouillé</p></li>
+</ul>
+<div class="grille-fiche grille-fiche--large">
+  <section class="verre carte">
+    <h3 class="carte-titre">{% icone "graphique" %} Par nature</h3>
+    <ul class="barres-nature">
+      {% for n in natures %}
+        <li><span class="barres-nature-libelle">{% icone n.icone %}{{ n.libelle }}</span><progress max="{{ n.max }}" value="{{ n.n }}" class="progress-{{ n.code }}">{{ n.n }}</progress><span class="chiffres">{{ n.n }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="verre carte carte--table">
+    <h3 class="carte-titre">{% icone "personnes" %} Activité des agents</h3>
+    <div class="table-defilante"><table class="table">
+      <thead><tr><th scope="col">Agent</th><th scope="col" class="chiffres">Interventions</th><th scope="col" class="chiffres">Heures</th></tr></thead>
+      <tbody>
+        {% for a in stats.agents %}<tr><td>{{ a.agent__prenom }} {{ a.agent__nom }}</td><td class="chiffres">{{ a.n }}</td><td class="chiffres">{{ a.heures }}</td></tr>
+        {% empty %}<tr><td colspan="3"><p class="vide">Aucune intervention validée sur la période.</p></td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+    <p class="legende texte-doux">Alimenté automatiquement par les rapports validés : rien n'est ressaisi.</p>
+  </section>
+</div>
+{% endblock %}
