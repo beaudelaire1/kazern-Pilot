@@ -19,6 +19,7 @@ urlpatterns = [
     path("verifications/", include("kazern.verifications.urls")),
     path("registre/", include("kazern.registre.urls")),
     path("parametrage/", include("kazern.parametrage.urls")),
+    path("echanges/", include("kazern.echanges.urls")),
     path("confirmations/", include("kazern.planning.urls_confirmations")),
     path("c/<str:jeton>/", confirmer_lien, name="confirmer_lien"),
     path("sw.js", core_views.service_worker, name="service_worker"),

@@ -64,3 +64,26 @@ class FormulaireMotDePasse(forms.Form):
         if donnees.get("mot_de_passe"):
             password_validation.validate_password(donnees["mot_de_passe"], self.utilisateur)
         return donnees
+
+
+class FormulaireChangementImpose(FormulaireMotDePasse):
+    """Premier changement du mot de passe provisoire reçu par e-mail."""
+
+    actuel = forms.CharField(
+        label="Mot de passe provisoire (reçu par e-mail)",
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+    )
+    field_order = ["actuel", "mot_de_passe", "confirmation"]
+
+    def clean_actuel(self):
+        actuel = self.cleaned_data["actuel"]
+        if not self.utilisateur.check_password(actuel):
+            raise forms.ValidationError("Mot de passe provisoire incorrect.")
+        return actuel
+
+    def clean(self):
+        donnees = super().clean()
+        if donnees.get("actuel") and donnees.get("actuel") == donnees.get("mot_de_passe"):
+            raise forms.ValidationError("Choisissez un mot de passe différent du mot de passe provisoire.")
+        return donnees

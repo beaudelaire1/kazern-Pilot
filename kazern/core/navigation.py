@@ -74,6 +74,7 @@ MODULES = (
         10,
         (R.ADMINISTRATEUR, R.REFERENT_MATERIEL, R.CHEF_CENTRE, R.REFERENT_FORMATION),
     ),
+    Module("Import et export Excel", "telechargement", "echanges:index", 11, (R.GESTIONNAIRE_RH, R.ADMINISTRATEUR)),
     Module("Prévisions POJ", "graphique", None, 7, PILOTAGE),
     Module("Consignes", "message", None, 8, PILOTAGE),
     Module("Activité SPV", "horloge", None, 9, PILOTAGE),

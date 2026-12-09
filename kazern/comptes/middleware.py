@@ -28,6 +28,21 @@ class DoubleAuthentificationMiddleware:
         return self.get_response(request)
 
 
+class ChangementMotDePasseMiddleware:
+    """Mot de passe provisoire (compte importé) : rien d'autre n'est accessible avant de le changer."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        utilisateur = request.user
+        if utilisateur.is_authenticated and getattr(utilisateur, "doit_changer_mot_de_passe", False):
+            libres = (*PREFIXES_LIBRES, reverse("comptes:changer_mot_de_passe"), reverse("comptes:deconnexion"))
+            if not request.path.startswith(libres):
+                return redirect("comptes:changer_mot_de_passe")
+        return self.get_response(request)
+
+
 class SuiviSessionMiddleware:
     """Met à jour « vu le » des appareils connectés, au plus toutes les 5 minutes."""
 

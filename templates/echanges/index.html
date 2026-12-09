@@ -1,0 +1,63 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Import et export Excel{% endblock %}
+{% block titre_page %}Import et export Excel{% endblock %}
+{% block contenu %}
+<p class="texte-doux">Les imports se font en trois temps : téléchargez le modèle, remplissez-le, déposez-le. Vous voyez alors chaque ligne (création, mise à jour ou rejet, avec son motif) avant de confirmer : rien n'est enregistré sans votre confirmation.</p>
+
+<section aria-labelledby="titre-imports"><h2 class="titre-section" id="titre-imports">Importer</h2>
+  <div class="grille-fiche">
+    {% for i in imports %}
+    <section class="verre carte">
+      <h3 class="carte-titre">{% icone "televersement" %} {{ i.titre }}</h3>
+      <p class="texte-doux">{{ i.description }}</p>
+      <a class="bouton bouton--discret" href="{% url 'echanges:modele' i.cle %}">{% icone "telechargement" %}Télécharger le modèle</a>
+      <form class="formulaire" method="post" enctype="multipart/form-data" action="{% url 'echanges:deposer' i.cle %}">
+        {% csrf_token %}
+        <label for="fichier-{{ i.cle }}">Fichier rempli (.xlsx, 5 Mo au plus)</label>
+        <input id="fichier-{{ i.cle }}" type="file" name="fichier" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+        <button class="bouton bouton--principal" type="submit">{% icone "recherche" %}Analyser le fichier</button>
+      </form>
+    </section>
+    {% endfor %}
+  </div>
+</section>
+
+<section aria-labelledby="titre-exports"><h2 class="titre-section" id="titre-exports">Exporter</h2>
+  <section class="verre carte">
+    <ul class="liste-lignes">
+      {% for e in exports %}
+      <li class="ligne">
+        <div class="ligne-texte"><strong>{{ e.titre }}</strong><span class="texte-doux">{{ e.description }}{% if e.sensible %} Chaque export est journalisé.{% endif %}</span></div>
+        <form class="actions-formulaire" method="get" action="{% url 'echanges:exporter' e.cle %}">
+          {% if e.par_mois %}<label class="sr-only" for="mois-{{ e.cle }}">Mois</label><input id="mois-{{ e.cle }}" type="month" name="mois" value="{{ mois }}">{% endif %}
+          <button class="bouton bouton--discret" type="submit">{% icone "telechargement" %}Excel</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+</section>
+
+{% if historique %}
+<section class="verre carte carte--table" aria-labelledby="titre-historique">
+  <h2 class="carte-titre" id="titre-historique">Derniers imports</h2>
+  <div class="table-defilante">
+    <table class="table">
+      <thead><tr><th scope="col">Date</th><th scope="col">Import</th><th scope="col">Fichier</th><th scope="col">Bilan</th><th scope="col">État</th></tr></thead>
+      <tbody>
+        {% for h in historique %}
+        <tr>
+          <td class="chiffres">{{ h.cree_le|date:"d/m/Y H:i" }}</td>
+          <td>{{ h.nature|capfirst }}</td>
+          <td><a class="lien-fort" href="{% url 'echanges:apercu' h.uid %}">{{ h.nom_fichier }}</a></td>
+          <td class="chiffres">{{ h.bilan.crees }} créé(s) · {{ h.bilan.maj }} mis à jour · {{ h.bilan.rejets }} rejet(s)</td>
+          <td>{% if h.etat == "applique" %}{% etat "ok" "Appliqué" %}{% elif h.etat == "analyse" %}{% etat "attente" "À confirmer" %}{% else %}{% etat "inactif" "Abandonné" %}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

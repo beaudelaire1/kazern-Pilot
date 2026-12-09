@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "kazern.verifications",
     "kazern.registre",
     "kazern.parametrage",
+    "kazern.echanges",
 ]
 
 MIDDLEWARE = [
@@ -60,6 +61,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "kazern.comptes.middleware.ChangementMotDePasseMiddleware",
     "kazern.comptes.middleware.DoubleAuthentificationMiddleware",
     "kazern.comptes.middleware.SuiviSessionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
