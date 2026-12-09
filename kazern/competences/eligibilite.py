@@ -1,0 +1,212 @@
+"""Moteur d'éligibilité (spec 3.2, 21.5).
+
+Une seule question : « cet agent peut-il tenir ce poste sur ce créneau ? ».
+`evaluer` est une fonction pure sur des données préchargées : rapide, déterministe, testable.
+`charger_contextes` précharge en quelques requêtes tout ce qu'il faut pour un lot d'agents.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+
+from dateutil.relativedelta import relativedelta
+
+from kazern.core.temps import fuseau
+
+APTE, APTE_RESTRICTIONS = "apte", "apte_restrictions"
+
+
+@dataclass(frozen=True)
+class Exigence:
+    """Ce que requiert un poste : compétences, permis/habilitations, fonction (pour les restrictions)."""
+
+    libelle: str
+    competences: tuple[int, ...] = ()
+    titres: tuple[int, ...] = ()
+    fonction: str = ""
+
+
+@dataclass(frozen=True)
+class Verdict:
+    eligible: bool
+    motifs: tuple[str, ...] = ()
+    alertes: tuple[str, ...] = ()
+
+    def __bool__(self):
+        return self.eligible
+
+
+@dataclass
+class RegleCompetence:
+    id: int
+    libelle: str
+    duree_validite_mois: int | None
+    fmpa_heures: Decimal | None
+    fmpa_periode_mois: int
+    prerequis: tuple[int, ...] = ()
+    titres_requis: tuple[int, ...] = ()
+
+
+@dataclass
+class CompetenceDetenue:
+    competence_id: int
+    obtenue_le: date
+    derniere_validation: date
+    suspendue: bool = False
+
+
+@dataclass
+class DecisionAptitude:
+    statut: str
+    decide_le: date
+    valide_jusqu_au: date | None
+    fonctions_interdites: tuple[str, ...] = ()
+
+
+@dataclass
+class Indisponibilite:
+    debut: datetime
+    fin: datetime
+    libelle: str
+
+
+@dataclass
+class ContexteAgent:
+    agent_id: int
+    nom: str
+    actif: bool = True
+    date_sortie: date | None = None
+    aptitudes: list[DecisionAptitude] = field(default_factory=list)
+    competences: dict[int, CompetenceDetenue] = field(default_factory=dict)
+    titres: dict[int, date | None] = field(default_factory=dict)  # type → validité (None = permanente)
+    libelles_titres: dict[int, str] = field(default_factory=dict)
+    seances: list[tuple[date, Decimal, frozenset[int]]] = field(default_factory=list)
+    indisponibilites: list[Indisponibilite] = field(default_factory=list)
+
+
+# --- États de compétence (spec 3.1) ---------------------------------------------------------
+
+VALIDE, A_MAINTENIR, EXPIREE, SUSPENDUE, NON_DETENUE = "valide", "a_maintenir", "expiree", "suspendue", "non_detenue"
+LIBELLES_ETATS = {
+    VALIDE: "Valide",
+    A_MAINTENIR: "À maintenir",
+    EXPIREE: "Expirée",
+    SUSPENDUE: "Suspendue",
+    NON_DETENUE: "Non détenue",
+}
+
+
+def date_expiration(detenue: CompetenceDetenue, regle: RegleCompetence) -> date | None:
+    if not regle.duree_validite_mois:
+        return None
+    return detenue.derniere_validation + relativedelta(months=regle.duree_validite_mois)
+
+
+def heures_maintien(ctx: ContexteAgent, regle: RegleCompetence, a_la_date: date) -> Decimal:
+    depuis = a_la_date - relativedelta(months=regle.fmpa_periode_mois)
+    return sum(
+        (heures for jour, heures, comps in ctx.seances if depuis < jour <= a_la_date and regle.id in comps),
+        Decimal(0),
+    )
+
+
+def etat_competence(
+    ctx: ContexteAgent, regle: RegleCompetence, regles: dict[int, RegleCompetence], a_la_date: date, _vus=None
+) -> tuple[str, str]:
+    """(état, précision lisible) de la compétence pour l'agent à la date donnée."""
+    detenue = ctx.competences.get(regle.id)
+    if detenue is None or detenue.obtenue_le > a_la_date:
+        return NON_DETENUE, "non détenue"
+    if detenue.suspendue:
+        return SUSPENDUE, "suspendue"
+    expiration = date_expiration(detenue, regle)
+    if expiration and expiration < a_la_date:
+        return EXPIREE, f"expirée le {expiration:%d/%m/%Y}"
+    vus = (_vus or set()) | {regle.id}
+    for prerequis_id in regle.prerequis:
+        prerequis = regles.get(prerequis_id)
+        if prerequis is None or prerequis_id in vus:
+            continue
+        etat, _ = etat_competence(ctx, prerequis, regles, a_la_date, vus)
+        if etat not in (VALIDE, A_MAINTENIR):
+            return SUSPENDUE, f"prérequis « {prerequis.libelle} » non valide"
+    if regle.fmpa_heures and heures_maintien(ctx, regle, a_la_date) < regle.fmpa_heures:
+        return (
+            A_MAINTENIR,
+            f"FMPA insuffisante ({heures_maintien(ctx, regle, a_la_date):g} h sur {regle.fmpa_heures:g} h)",
+        )
+    return VALIDE, f"valide jusqu'au {expiration:%d/%m/%Y}" if expiration else "valide"
+
+
+# --- Évaluation ----------------------------------------------------------------------------------
+
+
+def _jour(instant: datetime) -> date:
+    return instant.astimezone(fuseau()).date()
+
+
+def evaluer(
+    ctx: ContexteAgent, exigence: Exigence, debut: datetime, fin: datetime, regles: dict[int, RegleCompetence]
+) -> Verdict:
+    """Compétence valide sur tout le créneau + aptitude + permis + absence d'indisponibilité (spec 3.2)."""
+    motifs: list[str] = []
+    alertes: list[str] = []
+    jour_debut, jour_fin = _jour(debut), _jour(fin)
+
+    if not ctx.actif or (ctx.date_sortie and ctx.date_sortie < jour_fin):
+        motifs.append("agent hors effectif sur la période")
+
+    # Aptitude : dernière décision prise au plus tard le jour de début.
+    decisions = [a for a in ctx.aptitudes if a.decide_le <= jour_debut]
+    aptitude = max(decisions, key=lambda a: a.decide_le, default=None)
+    if aptitude is None:
+        motifs.append("aucune décision d'aptitude")
+    elif aptitude.statut not in (APTE, APTE_RESTRICTIONS):
+        motifs.append("inapte")
+    else:
+        if aptitude.valide_jusqu_au and aptitude.valide_jusqu_au < jour_fin:
+            motifs.append(f"aptitude expirée le {aptitude.valide_jusqu_au:%d/%m/%Y}")
+        if (
+            aptitude.statut == APTE_RESTRICTIONS
+            and exigence.fonction
+            and exigence.fonction in aptitude.fonctions_interdites
+        ):
+            motifs.append(f"fonction « {exigence.fonction} » interdite par restriction d'aptitude")
+
+    # Compétences : valides au début ET à la fin du créneau.
+    for competence_id in exigence.competences:
+        regle = regles[competence_id]
+        etat_debut, precision_debut = etat_competence(ctx, regle, regles, jour_debut)
+        if etat_debut in (NON_DETENUE, EXPIREE, SUSPENDUE):
+            motifs.append(f"{regle.libelle} {precision_debut}")
+            continue
+        etat_fin, precision_fin = etat_competence(ctx, regle, regles, jour_fin)
+        if etat_fin in (EXPIREE, SUSPENDUE, NON_DETENUE):
+            expiration = date_expiration(ctx.competences[competence_id], regle)
+            motifs.append(
+                f"{regle.libelle} expire le {expiration:%d/%m/%Y}" if expiration else f"{regle.libelle} {precision_fin}"
+            )
+        elif A_MAINTENIR in (etat_debut, etat_fin):
+            alertes.append(f"{regle.libelle} : {precision_debut if etat_debut == A_MAINTENIR else precision_fin}")
+        for titre_id in regle.titres_requis:
+            if titre_id not in exigence.titres:
+                _controler_titre(ctx, titre_id, jour_fin, motifs)
+
+    for titre_id in exigence.titres:
+        _controler_titre(ctx, titre_id, jour_fin, motifs)
+
+    for indispo in sorted(ctx.indisponibilites, key=lambda i: (i.debut, i.fin, i.libelle)):
+        if indispo.debut < fin and indispo.fin > debut:
+            motifs.append(f"indisponible : {indispo.libelle}")
+
+    return Verdict(eligible=not motifs, motifs=tuple(dict.fromkeys(motifs)), alertes=tuple(dict.fromkeys(alertes)))
+
+
+def _controler_titre(ctx: ContexteAgent, titre_id: int, jour_fin: date, motifs: list[str]) -> None:
+    libelle = ctx.libelles_titres.get(titre_id, "permis requis")
+    if titre_id not in ctx.titres:
+        motifs.append(f"{libelle} non détenu")
+    elif ctx.titres[titre_id] is not None and ctx.titres[titre_id] < jour_fin:
+        motifs.append(f"{libelle} expiré le {ctx.titres[titre_id]:%d/%m/%Y}")

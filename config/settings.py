@@ -38,6 +38,9 @@ INSTALLED_APPS = [
     "kazern.comptes",
     "kazern.organisation",
     "kazern.audit",
+    "kazern.notifications",
+    "kazern.personnel",
+    "kazern.competences",
 ]
 
 MIDDLEWARE = [
@@ -158,6 +161,10 @@ CELERY_TIMEZONE = "UTC"
 CELERY_TASK_ALWAYS_EAGER = env.booleen("CELERY_TASK_ALWAYS_EAGER", not REDIS_URL)
 CELERY_TASK_ACKS_LATE = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_BEAT_SCHEDULE = {
+    "personnel-desactiver-sortants": {"task": "kazern.personnel.tasks.desactiver_sortants", "schedule": 6 * 3600},
+    "personnel-alerter-echeances": {"task": "kazern.personnel.tasks.alerter_echeances", "schedule": 24 * 3600},
+}
 
 # --- E-mail transactionnel (spec 14.1) ---------------------------------------------
 EMAIL_BACKEND = env.chaine(

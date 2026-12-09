@@ -23,4 +23,9 @@ def interface(request):
         "theme": theme_de(request),
         "themes_disponibles": THEMES_DISPONIBLES,
         "modules_navigation": MODULES,
+        "notifications_non_lues": (
+            request.user.notifications.filter(lue_le__isnull=True).count()
+            if getattr(request, "user", None) is not None and request.user.is_authenticated
+            else 0
+        ),
     }

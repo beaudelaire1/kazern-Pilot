@@ -1,0 +1,17 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Conformité des compétences{% endblock %}
+{% block titre_page %}Conformité{% endblock %}
+{% block contenu %}
+<section class="verre carte carte--table">
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Compétence</th><th scope="col">Détenteurs</th><th scope="col">Valides</th><th scope="col">À maintenir</th><th scope="col">Hors conformité</th><th scope="col">Taux</th></tr></thead>
+    <tbody>
+      {% for l in lignes %}
+        <tr><td>{{ l.regle.libelle }}</td><td class="chiffres">{{ l.detenteurs }}</td><td class="chiffres">{{ l.valides }}</td><td class="chiffres">{{ l.a_maintenir }}</td><td class="chiffres">{{ l.hors_conformite }}</td>
+          <td><div class="jauge" role="img" aria-label="{{ l.taux }} %"><progress max="100" value="{{ l.taux }}"></progress><span class="chiffres">{{ l.taux }} %</span></div></td></tr>
+      {% empty %}<tr><td colspan="6"><p class="vide">Aucune compétence détenue dans votre périmètre.</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

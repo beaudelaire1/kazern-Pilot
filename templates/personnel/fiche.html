@@ -1,0 +1,140 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}{{ agent.nom_complet }}{% endblock %}
+{% block titre_page %}Fiche agent{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'personnel:annuaire' %}">{% icone "fleche-gauche" %}Annuaire</a>
+
+<section class="verre carte entete-fiche">
+  <div class="avatar" aria-hidden="true">{{ agent.prenom|first }}{{ agent.nom|first }}</div>
+  <div class="entete-fiche-texte">
+    <p class="surtitre">{{ agent.get_statut_display }}{% if agent.grade %} · {{ agent.grade }}{% endif %}</p>
+    <h2 class="titre-section">{{ agent.prenom }} {{ agent.nom|upper }}</h2>
+    <p class="texte-doux">Matricule {{ agent.matricule }}{% if agent.date_entree %} · entré le {{ agent.date_entree|date:"d/m/Y" }}{% endif %}{% if agent.date_sortie %} · fin prévue le {{ agent.date_sortie|date:"d/m/Y" }}{% endif %}</p>
+    {% if agent.actif %}{% etat "ok" "En effectif" %}{% else %}{% etat "inactif" "Hors effectif" %}{% endif %}
+  </div>
+  {% if peut_gerer %}
+  <div class="actions-page">
+    <a class="bouton bouton--discret" href="{% url 'personnel:modifier' agent.uid %}">{% icone "crayon" %}Modifier</a>
+    {% if agent.utilisateur and not agent.utilisateur.is_active %}
+      <form method="post" action="{% url 'personnel:inviter' agent.uid %}">{% csrf_token %}<button class="bouton bouton--principal" type="submit">{% icone "message" %}Envoyer l'invitation</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+
+<div class="grille-fiche">
+  <section class="verre carte">
+    <h3 class="carte-titre">Coordonnées</h3>
+    {% if voir_coordonnees %}
+      <dl class="definitions">
+        <dt>Téléphone</dt><dd class="chiffres">{{ agent.telephone|default:"—" }}</dd>
+        <dt>E-mail</dt><dd>{{ agent.email_personnel|default:"—" }}</dd>
+        <dt>Adresse</dt><dd>{{ agent.adresse|default:"—"|linebreaksbr }}</dd>
+        <dt>Contact d'urgence</dt><dd>{{ agent.contact_urgence|default:"—" }}</dd>
+      </dl>
+    {% else %}
+      <p class="texte-doux">{% icone "cadenas" %} Coordonnées masquées : visibles du chef de garde, du chef de centre et des RH.</p>
+    {% endif %}
+  </section>
+
+  <section class="verre carte">
+    <div class="carte-entete"><h3 class="carte-titre">Aptitude</h3>
+      {% if saisir_aptitude %}<a class="bouton bouton--discret" href="{% url 'personnel:aptitude' agent.uid %}">{% icone "plus" %}Nouvelle décision</a>{% endif %}
+    </div>
+    {% if voir_aptitude %}
+      {% if aptitude %}
+        {% etat aptitude.statut aptitude.libelle_statut %}
+        <dl class="definitions">
+          <dt>Décision du</dt><dd>{{ aptitude.decide_le|date:"d/m/Y" }}</dd>
+          <dt>Valable jusqu'au</dt><dd>{{ aptitude.valide_jusqu_au|date:"d/m/Y"|default:"—" }}</dd>
+          <dt>Prochaine visite</dt><dd>{{ aptitude.prochaine_visite|date:"d/m/Y"|default:"—" }}</dd>
+          {% if aptitude.fonctions_interdites %}<dt>Fonctions interdites</dt><dd>{{ aptitude.fonctions_interdites|join:", " }}</dd>{% endif %}
+        </dl>
+      {% else %}
+        <p class="vide">Aucune décision d'aptitude. L'agent ne peut être affecté à aucun poste tant qu'elle n'est pas saisie.</p>
+      {% endif %}
+    {% else %}
+      <p class="texte-doux">{% icone "cadenas" %} Décision d'aptitude réservée au référent aptitude, aux RH et au chef de centre.</p>
+    {% endif %}
+  </section>
+
+  <section class="verre carte carte--large">
+    <div class="carte-entete"><h3 class="carte-titre">Compétences</h3>
+      {% if peut_gerer %}<div class="actions-page">
+        <a class="bouton bouton--discret" href="{% url 'personnel:ajouter' agent.uid 'seance' %}">{% icone "horloge" %}Heures FMPA</a>
+        <a class="bouton bouton--discret" href="{% url 'personnel:ajouter' agent.uid 'competence' %}">{% icone "plus" %}Ajouter</a>
+      </div>{% endif %}
+    </div>
+    <ul class="liste-lignes">
+      {% for c in competences %}
+        <li class="ligne">
+          {% icone "diplome" %}
+          <div class="ligne-texte"><strong>{{ c.detenue.competence.libelle }}</strong>
+            <span class="texte-doux">Obtenue le {{ c.detenue.obtenue_le|date:"d/m/Y" }} ({{ c.detenue.get_mode_display|lower }}) · {{ c.precision }}</span></div>
+          {% etat c.etat c.libelle_etat %}
+        </li>
+      {% empty %}
+        <li class="vide">Aucune compétence enregistrée.{% if peut_gerer %} Ajoutez-en avec « Ajouter ».{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="verre carte">
+    <div class="carte-entete"><h3 class="carte-titre">Permis et habilitations</h3>
+      {% if peut_gerer %}<a class="bouton bouton--discret" href="{% url 'personnel:ajouter' agent.uid 'titre' %}">{% icone "plus" %}Ajouter</a>{% endif %}</div>
+    <ul class="liste-lignes">
+      {% for t in titres %}
+        <li class="ligne"><div class="ligne-texte"><strong>{{ t.type.libelle }}</strong><span class="texte-doux">{% if t.valide_jusqu_au %}Valable jusqu'au {{ t.valide_jusqu_au|date:"d/m/Y" }}{% else %}Sans limite{% endif %}</span></div></li>
+      {% empty %}<li class="vide">Aucun permis ni habilitation.</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="verre carte">
+    <div class="carte-entete"><h3 class="carte-titre">Affectations</h3>
+      {% if peut_gerer %}<a class="bouton bouton--discret" href="{% url 'personnel:ajouter' agent.uid 'affectation' %}">{% icone "plus" %}Ajouter</a>{% endif %}</div>
+    <ul class="liste-lignes">
+      {% for a in affectations %}
+        <li class="ligne"><div class="ligne-texte"><strong>{{ a.cis.nom }}</strong><span class="texte-doux">{{ a.principale|yesno:"Principale,Secondaire" }} · depuis le {{ a.debut|date:"d/m/Y" }}{% if a.fin %} jusqu'au {{ a.fin|date:"d/m/Y" }}{% endif %}</span></div></li>
+      {% empty %}<li class="vide">Aucune affectation.</li>{% endfor %}
+    </ul>
+    {% if peut_gerer %}<div class="actions-page">
+      <a class="bouton bouton--discret" href="{% url 'personnel:ajouter' agent.uid 'grade' %}">Changer de grade</a>
+      {% if agent.statut == "spv" %}<a class="bouton bouton--discret" href="{% url 'personnel:ajouter' agent.uid 'engagement' %}">Renouveler l'engagement</a>{% endif %}
+    </div>{% endif %}
+  </section>
+
+  <section class="verre carte">
+    <div class="carte-entete"><h3 class="carte-titre">Absences</h3>
+      {% if peut_gerer or est_moi %}<a class="bouton bouton--discret" href="{% url 'personnel:ajouter' agent.uid 'absence' %}">{% icone "plus" %}Déclarer</a>{% endif %}</div>
+    <ul class="liste-lignes">
+      {% for a in absences %}
+        <li class="ligne"><div class="ligne-texte"><strong>{{ a.motif.libelle }}</strong><span class="texte-doux">Du {{ a.debut|date:"d/m/Y H:i" }} au {{ a.fin|date:"d/m/Y H:i" }}</span></div></li>
+      {% empty %}<li class="vide">Aucune absence déclarée.</li>{% endfor %}
+    </ul>
+  </section>
+
+  {% if peut_gerer or est_moi %}
+  <section class="verre carte">
+    <div class="carte-entete"><h3 class="carte-titre">Documents</h3>
+      {% if peut_gerer %}<a class="bouton bouton--discret" href="{% url 'personnel:deposer_document' agent.uid %}">{% icone "televersement" %}Déposer</a>{% endif %}</div>
+    <ul class="liste-lignes">
+      {% for d in documents %}
+        <li class="ligne">{% icone "registre" %}<div class="ligne-texte"><strong>{{ d.titre }}</strong><span class="texte-doux">{{ d.get_type_display }}{% if d.echeance %} · échéance {{ d.echeance|date:"d/m/Y" }}{% endif %}</span></div>
+          <a class="bouton-icone" href="{% url 'personnel:document' agent.uid d.pk %}">{% icone "telechargement" libelle="Télécharger" %}</a></li>
+      {% empty %}<li class="vide">Aucun document.</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="verre carte carte--large">
+    <h3 class="carte-titre">Échéances à 6 mois</h3>
+    <ul class="liste-lignes">
+      {% for e in echeances %}
+        <li class="ligne"><div class="ligne-texte"><strong>{{ e.libelle }}</strong><span class="texte-doux">{{ e.date|date:"d/m/Y" }}</span></div>
+          {% etat e.jours|echeance_etat e.jours|libelle_echeance %}</li>
+      {% empty %}<li class="vide">Aucune échéance dans les six prochains mois.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

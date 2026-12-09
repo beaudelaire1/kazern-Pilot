@@ -1,0 +1,25 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Référentiel de compétences{% endblock %}
+{% block titre_page %}Compétences{% endblock %}
+{% block contenu %}
+<div class="barre-outils"><div class="actions-page">
+  <a class="bouton bouton--discret" href="{% url 'competences:conformite' %}">{% icone "graphique" %}Conformité du centre</a>
+  <a class="bouton bouton--discret" href="{% url 'competences:eligibilite' %}">{% icone "coche" %}Tester l'éligibilité</a>
+</div></div>
+<section class="verre carte carte--table">
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Code</th><th scope="col">Compétence</th><th scope="col">Catégorie</th><th scope="col">Validité</th><th scope="col">FMPA</th><th scope="col">Prérequis</th></tr></thead>
+    <tbody>
+      {% for c in competences %}
+        <tr><td><span class="puce puce--forte">{{ c.code }}</span></td><td>{{ c.libelle }}</td><td>{{ c.get_categorie_display }}{% if c.domaine %} · {{ c.domaine }}{% endif %}</td>
+          <td>{% if c.duree_validite_mois %}{{ c.duree_validite_mois }} mois{% else %}Permanente{% endif %}</td>
+          <td>{% if c.fmpa_heures %}{{ c.fmpa_heures }} h / {{ c.fmpa_periode_mois }} mois{% else %}—{% endif %}</td>
+          <td class="cellule-puces">{% for p in c.prerequis.all %}<span class="puce">{{ p.code }}</span>{% empty %}—{% endfor %}{% for t in c.titres_requis.all %}<span class="puce">{{ t.code }}</span>{% endfor %}</td></tr>
+      {% empty %}
+        <tr><td colspan="6"><p class="vide">Référentiel vide. Chargez le référentiel type : <code>python manage.py initialiser_referentiels</code>.</p></td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

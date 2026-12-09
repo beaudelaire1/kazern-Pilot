@@ -11,7 +11,7 @@
       {% for module in modules_navigation %}
         <li>
           {% if module.url %}
-            <a class="nav-lien" href="{% url module.url %}"{% if request.resolver_match.view_name == module.url %} aria-current="page"{% endif %}>
+            <a class="nav-lien" href="{% url module.url %}"{% if request.resolver_match.namespace and module.url|slice_namespace == request.resolver_match.namespace %} aria-current="page"{% endif %}>
               {% icone module.icone %}<span>{{ module.libelle }}</span>
             </a>
           {% else %}
@@ -34,6 +34,11 @@
       <h1 class="titre-page">{% block titre_page %}{% endblock %}</h1>
       <div class="barre-haute-actions">
         {% include "partials/selecteur_theme.html" %}
+        {% if user.is_authenticated %}
+          <a class="bouton-icone cloche" href="{% url 'notifications:liste' %}">
+            {% icone "cloche" libelle="Notifications" %}{% if notifications_non_lues %}<span class="compteur" aria-label="{{ notifications_non_lues }} non lues">{{ notifications_non_lues }}</span>{% endif %}
+          </a>
+        {% endif %}
         {% if user.is_authenticated %}
           <a class="lien-utilisateur" href="{% url 'comptes:securite' %}" title="Mon compte et sa sécurité">{% icone "utilisateur" %}<span class="utilisateur">{{ user }}</span></a>
           <form method="post" action="{% url 'comptes:deconnexion' %}">

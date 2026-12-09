@@ -1,0 +1,17 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}{{ titre }}{% endblock %}
+{% block titre_page %}{{ titre }}{% endblock %}
+{% block contenu %}
+{% if agent %}<a class="lien-retour" href="{% url 'personnel:fiche' agent.uid %}">{% icone "fleche-gauche" %}Retour à la fiche de {{ agent.nom_complet }}</a>{% endif %}
+<section class="verre carte carte--formulaire">
+  <form method="post" class="formulaire formulaire--grille" novalidate{% if multipart %} enctype="multipart/form-data"{% endif %}>
+    {% csrf_token %}
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire">
+      <button class="bouton bouton--principal" type="submit">Enregistrer</button>
+      <a class="bouton bouton--discret" href="{% if agent %}{% url 'personnel:fiche' agent.uid %}{% else %}{% url 'personnel:annuaire' %}{% endif %}">Annuler</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

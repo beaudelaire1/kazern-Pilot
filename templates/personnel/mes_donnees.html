@@ -1,0 +1,31 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Mes données{% endblock %}
+{% block titre_page %}Mes données{% endblock %}
+{% block contenu %}
+{% if not agent %}
+  <p class="vide verre">Votre compte n'est relié à aucune fiche agent. Contactez votre gestionnaire RH.</p>
+{% else %}
+<section class="verre carte">
+  <h2 class="carte-titre">Ce que Kazern Pilot conserve sur vous</h2>
+  <p class="texte-doux">Le service départemental (SDIS) est responsable de ce traitement. Aucune donnée médicale n'est conservée : seule la décision d'aptitude.</p>
+  <a class="bouton bouton--principal" href="{% url 'personnel:fiche' agent.uid %}">{% icone "utilisateur" %}Voir ma fiche complète</a>
+</section>
+<section class="verre carte carte--formulaire">
+  <h2 class="carte-titre">Demander une rectification</h2>
+  <form method="post" class="formulaire" novalidate>{% csrf_token %}
+    {% include "partials/formulaire.html" %}
+    <button class="bouton bouton--principal" type="submit">Envoyer la demande</button>
+  </form>
+</section>
+<section class="verre carte">
+  <h2 class="carte-titre">Mes demandes</h2>
+  <ul class="liste-lignes">
+    {% for d in demandes %}
+      <li class="ligne"><div class="ligne-texte"><strong>{{ d.cree_le|date:"d/m/Y" }}</strong><span>{{ d.message }}</span>{% if d.reponse %}<span class="texte-doux">Réponse : {{ d.reponse }}</span>{% endif %}</div>
+        {% if d.etat == "ouverte" %}{% etat "attente" "En cours" %}{% elif d.etat == "traitee" %}{% etat "ok" "Traitée" %}{% else %}{% etat "inactif" "Refusée" %}{% endif %}</li>
+    {% empty %}<li class="vide">Aucune demande.</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

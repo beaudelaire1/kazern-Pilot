@@ -1,0 +1,39 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Personnel{% endblock %}
+{% block titre_page %}Personnel{% endblock %}
+{% block contenu %}
+<div class="barre-outils">
+  <form class="filtres verre" method="get" hx-get="{% url 'personnel:annuaire' %}" hx-target="#lignes-annuaire" hx-trigger="input changed delay:250ms from:input[name=q], change" hx-push-url="true">
+    <label class="champ-recherche">{% icone "recherche" %}<span class="sr-only">Rechercher</span>
+      <input type="search" name="q" value="{{ filtres.q }}" placeholder="Nom, prénom, matricule" autocomplete="off">
+    </label>
+    <label><span class="sr-only">Statut</span>
+      <select name="statut"><option value="">Tous statuts</option>{% for v, l in statuts %}<option value="{{ v }}"{% if filtres.statut == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    </label>
+    <label><span class="sr-only">Compétence</span>
+      <select name="competence"><option value="">Toutes compétences</option>{% for c in competences %}<option value="{{ c.pk }}"{% if filtres.competence == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.libelle }}</option>{% endfor %}</select>
+    </label>
+    {% if centres|length > 1 %}
+    <label><span class="sr-only">CIS</span>
+      <select name="cis"><option value="">Tous les CIS</option>{% for c in centres %}<option value="{{ c.pk }}"{% if filtres.cis == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.nom }}</option>{% endfor %}</select>
+    </label>
+    {% endif %}
+    <noscript><button class="bouton bouton--discret" type="submit">Filtrer</button></noscript>
+  </form>
+  <div class="actions-page">
+    {% if peut_creer %}
+      <a class="bouton bouton--discret" href="{% url 'personnel:echeances' %}">{% icone "horloge" %}Échéances</a>
+      <a class="bouton bouton--principal" href="{% url 'personnel:nouveau' %}">{% icone "plus" %}Nouvel agent</a>
+    {% endif %}
+  </div>
+</div>
+<section class="verre carte carte--table">
+  <div class="table-defilante">
+    <table class="table">
+      <thead><tr><th scope="col">Agent</th><th scope="col">Statut</th><th scope="col">Affectations</th><th scope="col">Compétences</th>{% if voir_coordonnees %}<th scope="col">Téléphone</th>{% endif %}</tr></thead>
+      <tbody id="lignes-annuaire">{% include "personnel/_annuaire_lignes.html" %}</tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Notifications{% endblock %}
+{% block titre_page %}Notifications{% endblock %}
+{% block contenu %}
+<section class="verre carte">
+  <div class="carte-entete">
+    <h2 class="carte-titre">Mes notifications</h2>
+    <form method="post" action="{% url 'notifications:tout_lu' %}">{% csrf_token %}<button class="bouton bouton--discret" type="submit">{% icone "coche" %}Tout marquer comme lu</button></form>
+  </div>
+  <ul class="liste-lignes">
+    {% for n in notifications %}
+      <li class="ligne{% if not n.lue_le %} ligne--nouvelle{% endif %}">
+        {% if n.critique %}{% icone "alerte" "icone icone--alerte" "Critique" %}{% else %}{% icone "cloche" %}{% endif %}
+        <div class="ligne-texte">
+          <strong>{{ n.titre }}</strong>
+          <span>{{ n.message }}</span>
+          <span class="texte-doux">{{ n.cree_le|date:"d/m/Y H:i" }}{% if not n.lue_le %} · non lue{% endif %}</span>
+        </div>
+        <form method="post" action="{% url 'notifications:ouvrir' n.pk %}">{% csrf_token %}<button class="bouton bouton--discret" type="submit">Ouvrir</button></form>
+      </li>
+    {% empty %}
+      <li class="vide">Aucune notification. Les alertes d'échéance, de planning et de confirmation apparaîtront ici.</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

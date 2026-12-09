@@ -1,0 +1,24 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Tester l'éligibilité{% endblock %}
+{% block titre_page %}Éligibilité{% endblock %}
+{% block contenu %}
+<section class="verre carte carte--formulaire">
+  <h2 class="carte-titre">Qui peut tenir ce poste sur ce créneau ?</h2>
+  <form method="get" class="formulaire formulaire--grille" novalidate>
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Évaluer</button></div>
+  </form>
+</section>
+{% if resultats is not None %}
+<section class="verre carte">
+  <ul class="liste-lignes">
+    {% for agent, verdict in resultats %}
+      <li class="ligne"><div class="ligne-texte"><a class="lien-fort" href="{% url 'personnel:fiche' agent.uid %}">{{ agent.nom|upper }} {{ agent.prenom }}</a>
+        {% for m in verdict.motifs %}<span class="texte-alerte">{{ m }}</span>{% endfor %}{% for a in verdict.alertes %}<span class="texte-doux">{{ a }}</span>{% endfor %}</div>
+        {% if verdict.eligible %}{% etat "ok" "Éligible" %}{% else %}{% etat "alerte" "Non éligible" %}{% endif %}</li>
+    {% empty %}<li class="vide">Aucun agent dans votre périmètre.</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

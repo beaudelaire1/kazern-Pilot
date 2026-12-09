@@ -1,0 +1,32 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Échéances{% endblock %}
+{% block titre_page %}Échéances{% endblock %}
+{% block contenu %}
+<div class="barre-outils">
+  <form class="filtres verre" method="get" hx-get="{% url 'personnel:echeances' %}" hx-trigger="change" hx-select="#contenu" hx-target="#contenu" hx-swap="outerHTML" hx-push-url="true">
+    <label>Horizon
+      <select name="horizon">
+        {% for h in "30 60 90 180 365"|make_list_int %}<option value="{{ h }}"{% if h == horizon %} selected{% endif %}>{{ h }} jours</option>{% endfor %}
+      </select>
+    </label>
+    <noscript><button class="bouton bouton--discret" type="submit">Afficher</button></noscript>
+  </form>
+</div>
+<section class="verre carte carte--table">
+  <div class="table-defilante">
+    <table class="table">
+      <thead><tr><th scope="col">Date</th><th scope="col">Agent</th><th scope="col">Échéance</th><th scope="col">État</th></tr></thead>
+      <tbody>
+        {% for e in echeances %}
+          <tr><td class="chiffres">{{ e.date|date:"d/m/Y" }}</td>
+            <td><a class="lien-fort" href="{% url 'personnel:fiche' e.agent.uid %}">{{ e.agent.nom|upper }} {{ e.agent.prenom }}</a></td>
+            <td>{{ e.libelle }}</td><td>{% etat e.jours|echeance_etat e.jours|libelle_echeance %}</td></tr>
+        {% empty %}
+          <tr><td colspan="4"><p class="vide">Aucune échéance sur les {{ horizon }} prochains jours.</p></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Demandes de rectification{% endblock %}
+{% block titre_page %}Demandes de rectification{% endblock %}
+{% block contenu %}
+<section class="verre carte">
+  <ul class="liste-lignes">
+    {% for d in demandes %}
+      <li class="ligne ligne--formulaire">
+        <div class="ligne-texte"><strong><a class="lien-fort" href="{% url 'personnel:fiche' d.agent.uid %}">{{ d.agent.nom_complet }}</a> · {{ d.cree_le|date:"d/m/Y" }}</strong><span>{{ d.message }}</span></div>
+        {% if d.etat == "ouverte" %}
+        <form method="post" class="formulaire-en-ligne">{% csrf_token %}<input type="hidden" name="demande" value="{{ d.pk }}">
+          <label class="sr-only" for="reponse-{{ d.pk }}">Réponse</label>
+          <input id="reponse-{{ d.pk }}" name="reponse" placeholder="Réponse à l'agent">
+          <button class="bouton bouton--principal" name="etat" value="traitee">Traitée</button>
+          <button class="bouton bouton--discret" name="etat" value="refusee">Refuser</button>
+        </form>
+        {% elif d.etat == "traitee" %}{% etat "ok" "Traitée" %}{% else %}{% etat "inactif" "Refusée" %}{% endif %}
+      </li>
+    {% empty %}<li class="vide">Aucune demande de rectification.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

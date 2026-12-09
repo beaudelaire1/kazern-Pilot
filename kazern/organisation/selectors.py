@@ -23,3 +23,16 @@ def valeur_parametre(cle: str, cis: CIS, a_la_date: date, defaut=_ABSENT):
     if defaut is _ABSENT:
         raise ParametreIntrouvable(f"Aucun paramètre « {cle} » en vigueur le {a_la_date:%d/%m/%Y} pour {cis}")
     return defaut
+
+
+def sdis_de_l_instance():
+    """Une instance = un SDIS (spec 21.3)."""
+    from .models import SDIS
+
+    return SDIS.objects.order_by("pk").first()
+
+
+def cis_du_perimetre(cis_ids):
+    from .models import CIS
+
+    return CIS.objects.filter(id__in=cis_ids, actif=True).order_by("nom")

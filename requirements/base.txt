@@ -9,5 +9,6 @@ redis==8.2.0              # client Redis (Celery et cache Django)
 packaging==26.3           # requis par le transport Redis de kombu (version imposée)
 cryptography==51.0.1      # 17.2 : chiffrement par champ (Fernet), secrets TOTP, liens signés
 segno==1.6.6              # QR codes (enrôlement TOTP, accès direct aux vérifications), pur Python
+python-dateutil==2.9.0.post0  # calculs de mois (échéances, recyclages)
 openpyxl==3.1.5           # 21.1 : imports et exports XLSX
 weasyprint==70.0          # 21.1 : PDF (feuille de garde, rapports)

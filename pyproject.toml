@@ -8,6 +8,7 @@ requires-python = ">=3.12"
 DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["test_*.py"]
 testpaths = ["kazern"]
+pythonpath = ["."]
 addopts = "-q --strict-markers"
 filterwarnings = ["ignore:No directory at:UserWarning"]
 
