@@ -9,7 +9,7 @@ from conftest import connecter
 from kazern.comptes.models import Role
 from kazern.notifications.models import Notification
 from kazern.planning import confirmations, services
-from kazern.planning.models import AffectationGarde, Confirmation, JetonConfirmation
+from kazern.planning.models import AffectationGarde, Confirmation, Disponibilite, JetonConfirmation
 
 from .conftest import _planning
 
@@ -145,6 +145,11 @@ def test_lien_altere_ou_expire(client, garde):
 
 
 def test_refus_libere_le_poste_et_propose_des_remplacants(client, garde):
+    # Seul l'agent 1 s'est déclaré disponible sur cette garde : lui seul est proposé (P3.3).
+    plage = garde["creneau"]
+    Disponibilite.objects.create(
+        agent=garde["agents"][1], cis=garde["cis"], jour=plage.debut.date(), debut=plage.debut, fin=plage.fin
+    )
     c = _demander(garde)
     jeton = _jeton(c, "non")
     reponse = client.post(reverse("confirmer_lien", args=[jeton]), {"motif": "Travail"})
@@ -154,7 +159,9 @@ def test_refus_libere_le_poste_et_propose_des_remplacants(client, garde):
     assert not AffectationGarde.objects.filter(pk=garde["affectation"].pk).exists()
     alerte = Notification.objects.get(destinataire=garde["chef_garde"], titre="Garde refusée : poste libéré")
     assert "Remplaçants possibles" in alerte.message and garde["agents"][1].nom.upper() in alerte.message
-    assert garde["agents"][0].nom.upper() not in alerte.message.split("Remplaçants possibles")[1]
+    proposes = alerte.message.split("Remplaçants possibles")[1]
+    assert garde["agents"][0].nom.upper() not in proposes
+    assert garde["agents"][2].nom.upper() not in proposes  # éligible mais pas disponible
     # Le chef affecte un remplaçant : la confirmation passe à « remplacée ».
     services.affecter(garde["creneau"], garde["engin"], garde["postes"][0], garde["agents"][1], garde["chef"])
     c.refresh_from_db()

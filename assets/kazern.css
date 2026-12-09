@@ -1070,6 +1070,33 @@
     }
   }
   @media print { .graphique { break-inside: avoid; } .donnees-graphique { display: none; } }
+  .plage-form { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: end; margin-top: 0.75rem; }
+  .liste-plages { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.75rem; }
+  .ligne-plage { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+  .ligne-plage form { display: inline-flex; }
+  /* Arborescence du matériel (P4) */
+  .arbre { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+  .arbre .arbre { margin-top: 0.75rem; padding-left: 1.25rem; border-left: 2px solid rgb(127 127 127 / 0.25); }
+  .noeud { display: grid; gap: 0.5rem; scroll-margin-top: 6rem; }
+  .noeud-entete { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+  .noeud-titre { font-size: 1.05rem; }
+  .noeud-outils { margin-left: auto; }
+  .noeud-outils > summary { list-style: none; cursor: pointer; }
+  .noeud-outils > summary::-webkit-details-marker { display: none; }
+  .noeud-panneau { display: grid; gap: 0.6rem; margin-top: 0.5rem; padding: 0.75rem; border-radius: 0.75rem; background: rgb(127 127 127 / 0.08); }
+  .groupe-boutons { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+  .groupe-boutons form, .actions-ligne form { display: inline-flex; }
+  .actions-ligne { white-space: nowrap; text-align: right; }
+  .actions-ligne .noeud-panneau { white-space: normal; text-align: left; position: relative; }
+  .attendus { font-size: 0.92rem; }
+  .attendus td { vertical-align: middle; }
+  .vignette-materiel { width: 3.5rem; height: 3.5rem; object-fit: cover; border-radius: 0.5rem; }
+  .vignette-materiel--petite { width: 2.5rem; height: 2.5rem; margin-right: 0.5rem; vertical-align: middle; }
+  .champs-attendu { display: grid; grid-template-columns: minmax(9rem, auto) 1fr; gap: 0.4rem 0.75rem; align-items: center; }
+  .champs-attendu .case { grid-column: 1 / -1; }
+  .formulaire-attendu { display: grid; gap: 0.6rem; margin-top: 0.5rem; }
+  .ajout-racine { margin-top: 1rem; }
+  .vignette-saisie { width: 100%; max-width: 18rem; border-radius: 0.75rem; margin: 0.25rem 0 0.5rem; }
   .entete-accueil { display: flex; align-items: center; gap: 1rem; }
   .liste-simple { margin: 0.4rem 0 0; padding-left: 1rem; list-style: disc; }
 }

@@ -164,22 +164,45 @@ class AffectationGarde(models.Model):
 
 
 class Disponibilite(models.Model):
-    """Disponibilité prévisionnelle d'un SPV (spec 4.2). La disponibilité instantanée reste dans mySTART+."""
+    """Disponibilité prévisionnelle d'un SPV (spec 4.2). La disponibilité instantanée reste dans mySTART+.
+
+    Deux formes : un créneau type du centre (`modele`), ou une plage (`modele` vide) de jour,
+    de nuit ou aux heures choisies. Chacune vaut pour la garde postée ou pour l'astreinte.
+    """
+
+    class Nature(models.TextChoices):
+        GARDE = "garde", "Garde postée"
+        ASTREINTE = "astreinte", "Astreinte"
 
     agent = models.ForeignKey("personnel.Agent", on_delete=models.CASCADE, related_name="disponibilites")
     cis = models.ForeignKey("organisation.CIS", on_delete=models.CASCADE, related_name="disponibilites")
-    modele = models.ForeignKey(ModeleCreneau, on_delete=models.CASCADE, related_name="disponibilites")
+    modele = models.ForeignKey(
+        ModeleCreneau, on_delete=models.CASCADE, related_name="disponibilites", null=True, blank=True
+    )
+    nature = models.CharField(max_length=10, choices=Nature.choices, default=Nature.GARDE)
     jour = models.DateField()
     debut = models.DateTimeField()
     fin = models.DateTimeField()
     saisie_le = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["jour", "modele__ordre"]
-        constraints = [models.UniqueConstraint(fields=["agent", "modele", "jour"], name="disponibilite_unique")]
+        ordering = ["jour", "debut"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["agent", "modele", "jour", "nature"],
+                condition=Q(modele__isnull=False),
+                name="disponibilite_unique",
+            ),
+            models.CheckConstraint(name="disponibilite_fin_apres_debut", condition=Q(fin__gt=F("debut"))),
+        ]
 
     def __str__(self):
-        return f"{self.agent} — {self.modele.code} {self.jour:%d/%m}"
+        quoi = self.modele.code if self.modele_id else "plage"
+        return f"{self.agent} — {quoi} {self.jour:%d/%m} ({self.get_nature_display()})"
+
+    @property
+    def libre(self) -> bool:
+        return self.modele_id is None
 
 
 class Echange(models.Model):

@@ -272,32 +272,39 @@ def taux_verification(cis, periode: Periode) -> Graphique:
 
 
 def disponibilites_par_creneau(cis, periode: Periode) -> Graphique:
+    """Moyenne d'agents disponibles par jour de semaine : une série par créneau type, une pour les plages
+    (jour, nuit, heures choisies) et une pour l'astreinte."""
     from kazern.planning.models import Disponibilite, ModeleCreneau
 
-    modeles = list(ModeleCreneau.objects.filter(disponibilites__cis=cis).distinct().order_by("ordre", "pk"))
-    compte = Counter(
-        Disponibilite.objects.filter(cis=cis, jour__range=(periode.debut, periode.fin)).values_list(
-            "jour__week_day", "modele_id"
-        )
-    )
+    compte = Counter()
+    for jour_semaine, modele_id, nature in Disponibilite.objects.filter(
+        cis=cis, jour__range=(periode.debut, periode.fin)
+    ).values_list("jour__week_day", "modele_id", "nature"):
+        cle = "astreinte" if nature == "astreinte" else (modele_id or "plage")
+        compte[(jour_semaine, cle)] += 1
+    noms = {m.pk: m.libelle for m in ModeleCreneau.objects.filter(cis=cis).order_by("ordre", "pk")}
+    cles = [*noms, "plage", "astreinte"]
+    libelles = {**noms, "plage": "Plages de jour, de nuit ou libres", "astreinte": "Astreinte"}
     jours = Counter()
     courant = periode.debut
     while courant <= periode.fin:
         jours[courant.weekday()] += 1
         courant += timedelta(days=1)
 
-    def moyenne(jour_semaine: int, modele) -> float:
+    def moyenne(jour_semaine: int, cle) -> float:
         # week_day de PostgreSQL via Django : 1 = dimanche ... 7 = samedi.
         django_jour = (jour_semaine + 1) % 7 + 1
-        return round(compte[(django_jour, modele.pk)] / jours[jour_semaine], 1) if jours[jour_semaine] else 0
+        return round(compte[(django_jour, cle)] / jours[jour_semaine], 1) if jours[jour_semaine] else 0
 
+    series = [Serie(libelles[c], [moyenne(j, c) for j in range(7)]) for c in cles]
+    utiles = [s for s in series if any(s.valeurs)]
     return Graphique(
         cle="disponibilites-creneau",
         titre="Disponibilités par jour et par créneau",
         description=f"Nombre moyen d'agents disponibles par jour de la semaine et par créneau, {periode.libelle}."
-        + (f" Créneau : {modeles[0].libelle}." if len(modeles) == 1 else ""),
+        + (f" Série : {utiles[0].libelle}." if len(utiles) == 1 else ""),
         categories=list(JOURS_COURTS),
-        series=[Serie(m.libelle, [moyenne(j, m) for j in range(7)]) for m in modeles],
+        series=series,
         empile=False,
         entiers=False,
         titre_categories="Jour",

@@ -12,9 +12,9 @@
   <div class="entete-planning-texte">
     <p class="surtitre">{{ cis.nom }} · disponibilités prévisionnelles</p>
     <div class="navigation-mois">
-      <a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ precedent|date:'Y-m' }}">{% icone "fleche-gauche" libelle="Mois précédent" %}</a>
+      <a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ precedent|date:'Y-m' }}&nature={{ nature }}">{% icone "fleche-gauche" libelle="Mois précédent" %}</a>
       <h2 class="titre-section titre-mois">{{ libelle_mois }}</h2>
-      <a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ suivant|date:'Y-m' }}">{% icone "fleche-droite" libelle="Mois suivant" %}</a>
+      <a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ suivant|date:'Y-m' }}&nature={{ nature }}">{% icone "fleche-droite" libelle="Mois suivant" %}</a>
     </div>
     {% if ouverte %}{% etat "a_faire" libelle_saisie %}{% else %}{% etat "inactif" libelle_saisie %}{% endif %}
   </div>
@@ -22,6 +22,50 @@
   <div class="compteur-dispos"><span class="tuile-valeur">{{ nb }}</span><span class="tuile-aide">créneau{{ nb|pluralize:"x" }} déclaré{{ nb|pluralize }}</span></div>
 </section>
 <p class="texte-doux note-info">{% icone "alerte" %} Ces disponibilités servent à construire le planning du mois. Votre disponibilité instantanée, elle, reste à déclarer dans mySTART+.</p>
+
+<nav class="onglets" aria-label="Nature de la disponibilité">
+  {% for cle, libelle in natures %}<a class="onglet" href="?cis={{ cis.pk }}&mois={{ mois|date:'Y-m' }}&nature={{ cle }}"{% if cle == nature %} aria-current="page"{% endif %}>{% if cle == "astreinte" %}{% icone "cloche" %}{% else %}{% icone "engin" %}{% endif %}<span>{{ libelle }}</span></a>{% endfor %}
+</nav>
+
+<section class="verre carte" aria-labelledby="titre-plages">
+  <div class="graphique-entete">
+    <h3 class="carte-titre" id="titre-plages">Plages de jour, de nuit ou aux heures choisies</h3>
+    {% infobulle "Pour une disponibilité qui ne suit pas un créneau type : choisissez jour (relève + 12 h), nuit (12 h à partir du soir) ou vos heures de début et de fin. Une fin avant le début passe au lendemain. La plage compte pour toute garde qu'elle couvre entièrement." "Aide : plages" %}
+  </div>
+  {% if ouverte %}
+  <form class="formulaire-en-ligne plage-form" method="post" action="{% url 'planning:ajouter_plage' %}">{% csrf_token %}
+    <input type="hidden" name="cis" value="{{ cis.pk }}">
+    <label>Jour <input type="date" name="jour" required min="{{ mois|date:'Y-m-d' }}" value="{{ mois|date:'Y-m-d' }}"></label>
+    <label>Plage
+      <select name="type">{% for cle, libelle in types_plage.items %}<option value="{{ cle }}">{{ libelle }}</option>{% endfor %}</select>
+    </label>
+    <label>De <input type="time" name="heure_debut" value="{{ releve|time:'H:i' }}"></label>
+    <label>à <input type="time" name="heure_fin"></label>
+    <label>Pour
+      <select name="nature">{% for cle, libelle in natures %}<option value="{{ cle }}"{% if cle == nature %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select>
+    </label>
+    <button class="bouton bouton--principal" type="submit">{% icone "plus" %}<span>Ajouter la plage</span></button>
+  </form>
+  <p class="texte-doux">Les heures ne servent que pour « Heures choisies ». Relève du centre : {{ releve|time:"H:i" }}.</p>
+  {% endif %}
+  {% if plages %}
+  <ul class="liste-plages">
+    {% for p in plages %}
+    <li class="ligne-plage">
+      <span class="puce{% if p.nature == 'astreinte' %} puce--forte{% endif %}">{{ p.get_nature_display }}</span>
+      <span>du {{ p.debut|date:"D j/m H:i" }} au {{ p.fin|date:"D j/m H:i" }}</span>
+      {% if ouverte %}
+      <form method="post" action="{% url 'planning:supprimer_plage' p.pk %}">{% csrf_token %}
+        <button class="bouton-icone" type="submit" title="Retirer cette plage">{% icone "croix" libelle="Retirer cette plage" %}</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="vide">Aucune plage déclarée ce mois-ci.</p>
+  {% endif %}
+</section>
 
 <section class="verre carte calendrier calendrier--dispos" aria-label="Disponibilités de {{ libelle_mois }}">
   <div class="calendrier-grille" role="table">

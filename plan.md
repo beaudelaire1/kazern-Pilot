@@ -228,9 +228,30 @@ Preuves P2 :
   - le créneau est nommé quand il n'y en a qu'un.
 
 ### P3 — Disponibilités et remplacements
-- [ ] P3.1 Le sapeur déclare une disponibilité de jour, de nuit ou libre (début et fin). Il fait de même pour l'astreinte.
-- [ ] P3.2 La génération du planning tient compte des plages déclarées.
-- [ ] P3.3 Une demande de remplacement ne propose que les agents disponibles sur la plage, non affectés sur un créneau qui la chevauche, et éligibles au poste. Tests de chevauchement : bornes égales, inclusion, débordement avant et après, et garde de nuit qui passe minuit.
+- [x] P3.1 **terminée** — Le sapeur déclare une disponibilité de jour, de nuit ou libre (début et fin). Il fait de même pour l'astreinte.
+- [x] P3.2 **terminée** — La génération du planning tient compte des plages déclarées.
+- [x] P3.3 **terminée** — Une demande de remplacement ne propose que les agents disponibles sur la plage, non affectés sur un créneau qui la chevauche, et éligibles au poste. Tests de chevauchement : bornes égales, inclusion, débordement avant et après, et garde de nuit qui passe minuit.
+
+Preuves P3 :
+- Modèle : `Disponibilite` accepte un créneau type ou une plage libre (`modele` vide), en garde postée ou en astreinte (`nature`). La contrainte d'unicité ne porte que sur les créneaux types ; la contrainte `fin > début` est en base. Migration `planning/0003`, réversible et appliquée à la base de dev.
+- Saisie (Planning › Disponibilités) :
+  - onglets « Garde postée » et « Astreinte » ;
+  - formulaire de plage : jour = relève + 12 h ; nuit = 12 h à partir du soir ; heures choisies, avec fin avant début = lendemain ;
+  - retrait d'une plage ;
+  - refus si la plage chevauche une plage de même nature, si la saisie est close ou si elle dépasse 48 h.
+- Planning et génération (`selectors.presences`) :
+  - un agent compte comme disponible si l'union de ses plages couvre toute la garde (jour + nuit bout à bout = 24 h) ;
+  - l'astreinte ne vaut que pour une garde en astreinte, et la garde postée que pour une garde postée.
+- Remplaçants (`confirmations.remplacants` et liste des candidats) : seuls les disponibles sur toute la garde, sans garde qui chevauche et éligibles. Les autres sont repliés à part : « éligible sans disponibilité déclarée » et « non éligible ou déjà occupé ».
+- Tests (`planning/tests/test_plages.py`) :
+  - chevauchement : bornes égales, identiques, inclusion, débordement avant et après, nuit qui passe minuit, nuit dans une garde 24 h ;
+  - couverture par plages ;
+  - natures ;
+  - bornes des plages ;
+  - écran ;
+  - remplaçants.
+- Contrôle à l'écran (compte agent) : onglets, ajout d'une plage de nuit en astreinte, message et liste, 0 erreur dans la console. La plage d'essai a été retirée ensuite.
+- Statistiques : le graphique des disponibilités compte aussi les plages et l'astreinte.
 
 ### P4 — Matériel par engin
 - [ ] P4.1 Chaque engin ou type d'engin a une arborescence d'emplacements imbriqués, ordonnés, entièrement modifiable : ajout, modification, déplacement (monter, descendre, changer de parent) et archivage.

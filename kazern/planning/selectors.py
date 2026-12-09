@@ -76,6 +76,27 @@ class Presences:
     par_creneau: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
 
 
+def natures_acceptees(regime: str) -> set[str]:
+    """Une disponibilité d'astreinte ne vaut que pour l'astreinte, une de garde postée pour la garde postée."""
+    if regime == "astreinte":
+        return {"astreinte"}
+    if regime == "garde_postee":
+        return {"garde"}
+    return {"garde", "astreinte"}
+
+
+def couvre(intervalles, debut, fin) -> bool:
+    """Vrai si l'union des plages couvre [début, fin) sans trou (plages bout à bout acceptées)."""
+    curseur = debut
+    for d, f in sorted(intervalles):
+        if d > curseur:
+            return False
+        curseur = max(curseur, f)
+        if curseur >= fin:
+            return True
+    return curseur >= fin
+
+
 def presences(creneaux: list[Creneau]) -> Presences:
     resultat = Presences()
     if not creneaux:
@@ -88,11 +109,11 @@ def presences(creneaux: list[Creneau]) -> Presences:
     membres = {e.id: set(e.membres.values_list("id", flat=True)) for e in Equipe.objects.filter(cis_id=cis_id)}
     debut = min(c.debut for c in creneaux)
     fin = max(c.fin for c in creneaux)
-    dispos = list(
-        Disponibilite.objects.filter(cis_id=cis_id, debut__lt=fin, fin__gt=debut).values_list(
-            "agent_id", "debut", "fin"
-        )
-    )
+    plages = defaultdict(list)  # (agent, nature) → [(début, fin)]
+    for agent_id, d_debut, d_fin, nature in Disponibilite.objects.filter(
+        cis_id=cis_id, debut__lt=fin, fin__gt=debut
+    ).values_list("agent_id", "debut", "fin", "nature"):
+        plages[(agent_id, nature)].append((d_debut, d_fin))
     for creneau in creneaux:
         jour = creneau.debut.astimezone(tz).date()
         for cycle in cycles:
@@ -100,8 +121,9 @@ def presences(creneaux: list[Creneau]) -> Presences:
                 equipe_id = cycle.equipe_du_jour(jour)
                 if equipe_id:
                     resultat.par_creneau[creneau.id] |= membres.get(equipe_id, set())
-        for agent_id, d_debut, d_fin in dispos:
-            if d_debut <= creneau.debut and d_fin >= creneau.fin:
+        natures = natures_acceptees(creneau.regime)
+        for (agent_id, nature), intervalles in plages.items():
+            if nature in natures and couvre(intervalles, creneau.debut, creneau.fin):
                 resultat.par_creneau[creneau.id].add(agent_id)
     return resultat
 

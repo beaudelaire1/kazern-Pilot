@@ -3,9 +3,9 @@
   <h3 class="carte-titre">{{ engin.indicatif }} — {{ poste.libelle }}</h3>
   {% if occupant %}<span class="puce">Titulaire : {{ occupant.agent }}</span>{% endif %}
 </div>
-<p class="texte-doux">Classement : éligibles et disponibles d'abord. Un motif bloquant interdit l'affectation ; une alerte demande une justification, conservée au journal.</p>
+<p class="texte-doux">Proposés : les agents disponibles sur toute la garde, sans autre garde qui la chevauche et éligibles au poste. Un motif bloquant interdit l'affectation ; une alerte demande une justification, conservée au journal.</p>
 {% for groupe in groupes %}{% if groupe.lignes or not groupe.replie %}
-{% if groupe.replie %}<details class="historique"><summary>{{ groupe.lignes|length }} agent{{ groupe.lignes|length|pluralize }} non éligible{{ groupe.lignes|length|pluralize }} ou déjà occupé{{ groupe.lignes|length|pluralize }}</summary>{% endif %}
+{% if groupe.replie %}<details class="historique"><summary>{{ groupe.lignes|length }} agent{{ groupe.lignes|length|pluralize }} : {{ groupe.resume }}</summary>{% endif %}
 <ul class="liste-candidats">
   {% for l in groupe.lignes %}
     <li class="candidat verre{% if l.bloquants %} candidat--bloque{% elif l.alertes %} candidat--alerte{% endif %}">
@@ -32,7 +32,7 @@
       {% endif %}
     </li>
   {% empty %}
-    <li class="vide">Aucun agent éligible : élargissez aux renforts d'un autre centre ou laissez le poste signalé.</li>
+    <li class="vide">Aucun agent disponible et éligible : voyez les agents sans disponibilité déclarée ci-dessous, les renforts d'un autre centre, ou laissez le poste signalé.</li>
   {% endfor %}
 </ul>
 {% if groupe.replie %}</details>{% endif %}

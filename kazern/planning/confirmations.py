@@ -270,7 +270,11 @@ def demander_pour_la_garde(creneau, par) -> int:
 
 
 def remplacants(creneau, engin, poste, limite: int = 5, exclure=None) -> list:
-    """Remplaçants éligibles et disponibles, classés : disponibles déclarés, sans alerte, moins chargés."""
+    """Remplaçants proposés (P3.3), classés sans alerte d'abord, puis les moins chargés.
+
+    Seuls figurent les agents disponibles sur toute la garde (disponibilité déclarée ou équipe du jour),
+    non affectés sur un créneau qui la chevauche et éligibles au poste (contrôles bloquants de `verifier_lot`).
+    """
     from . import services
 
     if poste is None:
@@ -278,14 +282,13 @@ def remplacants(creneau, engin, poste, limite: int = 5, exclure=None) -> list:
     agents = list(
         selectors.agents_du_cis_sur_periode(creneau.planning.cis_id, creneau.debut.date(), creneau.fin.date())
     )
-    verdicts = services.verifier_lot(creneau, poste, agents)
     presents = selectors.presences([creneau]).par_creneau.get(creneau.id, set())
+    agents = [a for a in agents if a.id in presents and a != exclure]
+    verdicts = services.verifier_lot(creneau, poste, agents)
     situation = services.situation_du_planning(creneau.planning)
-    possibles = [a for a in agents if not verdicts[a.id][1] and a != exclure]
-    possibles.sort(
-        key=lambda a: (a.id not in presents, bool(verdicts[a.id][2]), situation.heures_mois.get(a.id, 0), a.nom)
-    )
-    return [(a, a.id in presents, verdicts[a.id][2]) for a in possibles[:limite]]
+    possibles = [a for a in agents if not verdicts[a.id][1]]
+    possibles.sort(key=lambda a: (bool(verdicts[a.id][2]), situation.heures_mois.get(a.id, 0), a.nom))
+    return [(a, True, verdicts[a.id][2]) for a in possibles[:limite]]
 
 
 @transaction.atomic
@@ -328,7 +331,7 @@ def repondre(confirmation: Confirmation, oui: bool, motif: str = "", canal: str 
         confirmation.affectation, acteur, f"refus de confirmation : {confirmation.motif}", notifier_agent=False
     )
     liste = remplacants(creneau, engin, poste, exclure=confirmation.agent)
-    noms = ", ".join(f"{a}{'' if present else ' (sans dispo déclarée)'}" for a, present, _ in liste) or "aucun"
+    noms = ", ".join(str(a) for a, _, _ in liste) or "aucun agent disponible et qualifié"
     cis = creneau.planning.cis
     notifier(
         _chefs(cis),

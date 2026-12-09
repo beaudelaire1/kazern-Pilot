@@ -1,5 +1,5 @@
 {% load kazern %}<form class="dispo-form" method="post" action="{% url 'planning:basculer_disponibilite' %}" hx-post="{% url 'planning:basculer_disponibilite' %}" hx-swap="outerHTML">{% csrf_token %}
-  <input type="hidden" name="modele" value="{{ c.modele.pk }}"><input type="hidden" name="jour" value="{{ jour|date:'Y-m-d' }}"><input type="hidden" name="dispo" value="{% if c.dispo %}0{% else %}1{% endif %}">
+  <input type="hidden" name="modele" value="{{ c.modele.pk }}"><input type="hidden" name="jour" value="{{ jour|date:'Y-m-d' }}"><input type="hidden" name="dispo" value="{% if c.dispo %}0{% else %}1{% endif %}"><input type="hidden" name="nature" value="{{ nature|default:"garde" }}">
   <button class="dispo{% if c.dispo %} dispo--oui{% endif %}" type="submit" aria-pressed="{% if c.dispo %}true{% else %}false{% endif %}"{% if not ouverte %} disabled{% endif %}
     title="{% if erreur %}{{ erreur }}{% else %}{{ c.modele.libelle }} — {% if c.dispo %}disponible{% else %}non déclaré{% endif %}{% endif %}">
     <span class="dispo-code">{{ c.modele.code }}</span>{% if c.dispo %}{% icone "coche" %}{% endif %}

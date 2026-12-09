@@ -1,6 +1,6 @@
 """Vues du planning des gardes (spec 4) : fines, contrôle rôle + périmètre systématique."""
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from dateutil.relativedelta import relativedelta
 from django.contrib import messages
@@ -288,9 +288,23 @@ def candidats(request, pk):
             "engin": engin,
             "poste": poste,
             "occupant": occupant,
+            # P3.3 : en tête, seulement les disponibles sur toute la garde, sans chevauchement et éligibles.
             "groupes": [
-                {"lignes": [x for x in lignes if not x["bloquants"]], "replie": False},
-                {"lignes": [x for x in lignes if x["bloquants"]], "replie": True},
+                {
+                    "lignes": [x for x in lignes if not x["bloquants"] and (x["present"] or x["titulaire"])],
+                    "replie": False,
+                    "resume": "",
+                },
+                {
+                    "lignes": [x for x in lignes if not x["bloquants"] and not x["present"] and not x["titulaire"]],
+                    "replie": True,
+                    "resume": "éligible sans disponibilité déclarée",
+                },
+                {
+                    "lignes": [x for x in lignes if x["bloquants"]],
+                    "replie": True,
+                    "resume": "non éligible ou déjà occupé",
+                },
             ],
         },
     )
@@ -508,12 +522,13 @@ def disponibilites(request):
     voulu = request.GET.get("cis") or request.POST.get("cis")
     cis = next((c for c in centres if str(c.pk) == str(voulu)), centres[0])
     mois = _mois(request) if request.GET.get("mois") else timezone.localdate().replace(day=1) + relativedelta(months=1)
+    nature = request.GET.get("nature") if request.GET.get("nature") in Disponibilite.Nature.values else "garde"
     modeles = list(ModeleCreneau.objects.filter(cis=cis, actif=True))
-    deja = set(
-        Disponibilite.objects.filter(
-            agent=agent, cis=cis, jour__gte=mois, jour__lt=mois + relativedelta(months=1)
-        ).values_list("modele_id", "jour")
+    du_mois = Disponibilite.objects.filter(
+        agent=agent, cis=cis, jour__gte=mois, jour__lt=mois + relativedelta(months=1)
     )
+    deja = set(du_mois.filter(modele__isnull=False, nature=nature).values_list("modele_id", "jour"))
+    plages = list(du_mois.filter(modele__isnull=True).order_by("debut"))
     regles = regles_planning(cis, mois)
     from kazern.core.feries import est_ferie
 
@@ -555,6 +570,11 @@ def disponibilites(request):
             else f"Saisie close depuis le {limite:%d/%m/%Y}",
             "nb": len(deja),
             "modeles": modeles,
+            "nature": nature,
+            "natures": Disponibilite.Nature.choices,
+            "plages": plages,
+            "types_plage": services.TYPES_PLAGE,
+            "releve": services.heure_releve(cis),
         },
     )
 
@@ -570,9 +590,10 @@ def basculer_disponibilite(request):
         refuser(request, "centre hors affectation", modele)
     jour = date.fromisoformat(request.POST.get("jour", ""))
     voulu = request.POST.get("dispo") == "1"
+    nature = request.POST.get("nature") if request.POST.get("nature") in Disponibilite.Nature.values else "garde"
     erreur = None
     try:
-        services.basculer_disponibilite(agent, modele.cis, modele, jour, voulu)
+        services.basculer_disponibilite(agent, modele.cis, modele, jour, voulu, nature=nature)
     except services.ErreurPlanning as e:
         erreur = e.motifs[0]
         voulu = not voulu
@@ -580,11 +601,77 @@ def basculer_disponibilite(request):
         return render(
             request,
             "planning/_dispo_bouton.html",
-            {"c": {"modele": modele, "dispo": voulu}, "jour": jour, "erreur": erreur, "ouverte": erreur is None},
+            {
+                "c": {"modele": modele, "dispo": voulu},
+                "jour": jour,
+                "erreur": erreur,
+                "ouverte": erreur is None,
+                "nature": nature,
+            },
         )
     if erreur:
         messages.error(request, erreur)
-    return redirect(f"{reverse('planning:disponibilites')}?cis={modele.cis_id}&mois={jour:%Y-%m}")
+    return redirect(f"{reverse('planning:disponibilites')}?cis={modele.cis_id}&mois={jour:%Y-%m}&nature={nature}")
+
+
+def _heure(texte):
+    try:
+        return time.fromisoformat(texte) if texte else None
+    except ValueError:
+        return None
+
+
+@login_required
+@require_POST
+def ajouter_plage(request):
+    """Plage de disponibilité de jour, de nuit ou aux heures choisies, en garde postée ou en astreinte (P3.1)."""
+    agent = _agent_connecte(request)
+    if agent is None:
+        refuser(request, "compte sans fiche agent")
+    cis = get_object_or_404(CIS, pk=request.POST.get("cis"), affectations__agent=agent)
+    nature = request.POST.get("nature", "garde")
+    try:
+        jour = date.fromisoformat(request.POST.get("jour", ""))
+    except ValueError:
+        messages.error(request, "Date invalide.")
+        return redirect(f"{reverse('planning:disponibilites')}?cis={cis.pk}")
+    try:
+        plage = services.ajouter_plage(
+            agent,
+            cis,
+            jour,
+            request.POST.get("type", ""),
+            nature,
+            _heure(request.POST.get("heure_debut")),
+            _heure(request.POST.get("heure_fin")),
+        )
+    except services.ErreurPlanning as e:
+        messages.error(request, e.motifs[0])
+    else:
+        debut, fin = timezone.localtime(plage.debut), timezone.localtime(plage.fin)
+        messages.success(
+            request,
+            f"Disponible en {plage.get_nature_display().lower()} du {debut:%d/%m %H:%M} au {fin:%d/%m %H:%M}.",
+        )
+    return redirect(f"{reverse('planning:disponibilites')}?cis={cis.pk}&mois={jour:%Y-%m}&nature={nature}")
+
+
+@login_required
+@require_POST
+def supprimer_plage(request, pk):
+    agent = _agent_connecte(request)
+    if agent is None:
+        refuser(request, "compte sans fiche agent")
+    plage = get_object_or_404(Disponibilite, pk=pk, agent=agent, modele__isnull=True)
+    try:
+        services.supprimer_plage(agent, plage.pk)
+    except services.ErreurPlanning as e:
+        messages.error(request, e.motifs[0])
+    else:
+        messages.success(request, "Plage retirée.")
+    return redirect(
+        f"{reverse('planning:disponibilites')}?cis={plage.cis_id}&mois={plage.jour:%Y-%m}&nature={plage.nature}"
+    )
 
 
 @login_required
