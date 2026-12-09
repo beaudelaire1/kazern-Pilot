@@ -6,6 +6,7 @@
       <strong>{{ f.engin|default:f.cis }}</strong>
       <span>{{ f.version.gabarit.nom }} <span class="puce">{{ f.poste_libelle }}</span></span>
       <span class="texte-doux">{% if f.creneau %}{{ f.creneau.modele.code }} · {% endif %}{% if f.statut == "signee" %}signée à {{ f.signee_le|time:"H:i" }}{% elif f.echeance %}avant {{ f.echeance|time:"H:i" }}{% endif %}{% if f.assignee_a %} · {{ f.assignee_a }}{% endif %}</span>
+      {% if f.statut == "a_faire" and not f.saisissable %}<span class="texte-doux carte-verif-motif">{% icone "cadenas" %} Lecture seule{% if f.droit.motif %} : {{ f.droit.motif }}{% endif %}</span>{% endif %}
     </span>
     {% if f.statut == "signee" %}{% if f.nb_non_conformes %}{% etat "alerte" f.nb_non_conformes|stringformat:"d"|add:" NOK" %}{% else %}{% etat "ok" "Conforme" %}{% endif %}{% elif f.retard %}{% etat "alerte" "En retard" %}{% else %}{% etat "a_faire" "À faire" %}{% endif %}
   </a>

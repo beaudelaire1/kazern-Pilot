@@ -32,7 +32,7 @@ from kazern.audit.models import EvenementAudit
 from kazern.audit.services import journaliser
 from kazern.core.temps import instant_local
 from kazern.materiel import services as materiel
-from kazern.materiel.models import Anomalie, Engin, StatutEngin
+from kazern.materiel.models import Anomalie, Engin, Fonction, StatutEngin
 from kazern.notifications.services import notifier
 from kazern.planning.models import AffectationGarde, Creneau, Planning
 
@@ -230,6 +230,99 @@ def fiche_de_l_agent(fiche: Fiche, agent, postes: set | None = None) -> bool:
         and (not fonction or tenue == fonction)
         for creneau, engin, tenue in postes
     )
+
+
+# --- Qui peut faire une vérification ---------------------------------------------------------
+
+# Fonctions de poste qui qualifient pour une partie : la partie conducteur demande d'être
+# conducteur sur ce type d'engin ; une partie équipier (cellule, matériel) se fait depuis le
+# poste d'équipier « ou au-dessus » (chef d'équipe, chef d'agrès).
+FONCTIONS_QUALIFIANTES = {
+    Fonction.CONDUCTEUR: (Fonction.CONDUCTEUR,),
+    Fonction.EQUIPIER: (Fonction.EQUIPIER, Fonction.CHEF_EQUIPE, Fonction.CHEF_AGRES),
+    Fonction.CHEF_EQUIPE: (Fonction.CHEF_EQUIPE, Fonction.CHEF_AGRES),
+    Fonction.CHEF_AGRES: (Fonction.CHEF_AGRES,),
+}
+
+
+@dataclass(frozen=True)
+class DroitSaisie:
+    """Réponse à « cet agent peut-il remplir cette fiche maintenant ? », avec le motif d'un refus."""
+
+    autorise: bool
+    motif: str = ""
+
+    def __bool__(self):
+        return self.autorise
+
+
+def creneaux_en_cours(cis_id: int, instant: datetime) -> list[Creneau]:
+    """Les gardes publiées du CIS qui couvrent l'instant (jour, nuit ou 24 h)."""
+    return list(
+        Creneau.objects.filter(
+            planning__cis_id=cis_id, planning__etat=Planning.Etat.PUBLIE, debut__lte=instant, fin__gt=instant
+        ).order_by("debut")
+    )
+
+
+def garde_de_l_agent(agent, cis_id: int, instant: datetime | None = None) -> Creneau | None:
+    """La garde que l'agent tient en ce moment dans ce CIS, d'après la feuille de garde."""
+    if agent is None:
+        return None
+    instant = instant or timezone.now()
+    ids = [c.pk for c in creneaux_en_cours(cis_id, instant)]
+    if not ids:
+        return None
+    affectation = AffectationGarde.objects.filter(agent=agent, creneau_id__in=ids).select_related("creneau").first()
+    return affectation.creneau if affectation else None
+
+
+def postes_qualifiants(type_engin_id: int, fonction: str) -> list:
+    """Les postes d'armement du type d'engin depuis lesquels on peut faire cette partie."""
+    from kazern.materiel.models import PosteArmement
+
+    postes = list(
+        PosteArmement.objects.filter(type_engin_id=type_engin_id)
+        .select_related("type_engin")
+        .prefetch_related("competences", "titres")
+        .order_by("ordre")
+    )
+    voulues = FONCTIONS_QUALIFIANTES.get(fonction)
+    if voulues:
+        retenus = [p for p in postes if p.fonction in voulues]
+        # Un type sans poste de cette fonction (ex. pas de conducteur défini) : tous ses postes qualifient.
+        return retenus or postes
+    return postes
+
+
+def droit_de_saisie(agent, *, cis_id: int, engin: Engin | None, fonction: str = "", instant=None) -> DroitSaisie:
+    """Seuls les agents de garde au moment de la vérification la font, chacun selon sa formation.
+
+    1. L'agent est sur la feuille de garde d'une garde en cours du CIS (jour, nuit ou 24 h).
+    2. Il est éligible, à cet instant, à au moins un poste de ce type d'engin qui qualifie pour
+       la partie (compétences, titres et aptitude, par le moteur d'éligibilité). Un équipier VSAV
+       vérifie donc un VSAV, pas un CCF.
+    """
+    from kazern.competences.selectors import evaluer_agent
+    from kazern.planning.selectors import exigence_du_poste
+
+    if agent is None:
+        return DroitSaisie(False, "Votre compte n'est rattaché à aucun agent du centre.")
+    instant = instant or timezone.now()
+    if garde_de_l_agent(agent, cis_id, instant) is None:
+        return DroitSaisie(False, "Vous n'êtes pas de garde en ce moment dans ce centre.")
+    if engin is None:
+        return DroitSaisie(True)
+    postes = postes_qualifiants(engin.type_id, fonction)
+    if not postes:
+        return DroitSaisie(True)
+    motifs = []
+    for poste in postes:
+        verdict = evaluer_agent(agent, exigence_du_poste(poste), instant, instant)
+        if verdict:
+            return DroitSaisie(True)
+        motifs.append(f"{poste.libelle} : {verdict.motifs[0]}" if verdict.motifs else poste.libelle)
+    return DroitSaisie(False, f"Vous n'êtes pas qualifié pour cette partie du {engin.type.code} ({motifs[0]}).")
 
 
 def reassigner(fiche: Fiche) -> Fiche:

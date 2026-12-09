@@ -18,5 +18,12 @@ def test_donnees_demo():
         "VSAV — cellule sanitaire": "equipier",
         "FPT — partie conducteur": "conducteur",
         "FPT — matériel et ARI": "equipier",
+        "CCF — matériel feux de forêts": "equipier",
     }
     assert Fiche.objects.filter(version__gabarit__fonction="equipier").exists()
+    # Pilote sur Matoury seul : pas d'autre centre, pas de double affectation.
+    from kazern.organisation.models import CIS
+    from kazern.personnel.models import AffectationCIS
+
+    assert list(CIS.objects.values_list("code", flat=True)) == ["MAT"]
+    assert not AffectationCIS.objects.filter(principale=False).exists()

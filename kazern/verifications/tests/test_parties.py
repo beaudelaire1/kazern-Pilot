@@ -1,6 +1,6 @@
 """Vérification par poste : chaque partie d'un engin revient au poste qui la tient sur la garde."""
 
-from datetime import time, timedelta
+from datetime import date, time, timedelta
 
 import pytest
 from django.urls import reverse
@@ -10,6 +10,7 @@ from conftest import connecter
 from kazern.comptes.models import Role
 from kazern.core.temps import instant_local
 from kazern.materiel.models import Engin, PosteArmement, TypeEngin
+from kazern.personnel.models import Aptitude
 from kazern.planning.models import AffectationGarde, Creneau, ModeleCreneau, Planning
 from kazern.verifications import services
 from kazern.verifications.models import Fiche, Periodicite, Planification
@@ -54,6 +55,7 @@ def garde(org, fabrique):
     for fonction in ("chef_agres", "conducteur", "equipier"):
         comptes[fonction] = fabrique.utilisateur(Role.AGENT, cis=cis)
         agents[fonction] = fabrique.agent(cis, utilisateur=comptes[fonction])
+        Aptitude.objects.create(agent=agents[fonction], statut="apte", decide_le=date(2024, 1, 1), saisi_par=chef)
         AffectationGarde.objects.create(
             creneau=creneau,
             engin=engin,
@@ -103,13 +105,17 @@ def test_l_equipier_voit_la_cellule(client, garde):
 
 
 def test_droits_de_saisie_par_poste(client, garde):
+    # Sur ce type d'engin, les postes n'exigent aucune compétence : tout agent de garde apte peut vérifier.
     connecter(client, garde["comptes"]["conducteur"])
     assert client.get(reverse("verifications:saisie", args=[garde["fiches"]["conducteur"].uid])).status_code == 200
-    assert client.get(reverse("verifications:saisie", args=[garde["fiches"]["equipier"].uid])).status_code == 403
-    # Le chef d'agrès de l'engin, par son rôle de signature, peut reprendre une partie.
+    assert client.get(reverse("verifications:saisie", args=[garde["fiches"]["equipier"].uid])).status_code == 200
+    # Un chef d'agrès qui n'est pas de garde voit la fiche en lecture seule, avec le motif.
     chef_agres = garde["fabrique"].utilisateur(Role.CHEF_AGRES, cis=garde["cis"])
     connecter(client, chef_agres)
-    assert client.get(reverse("verifications:saisie", args=[garde["fiches"]["equipier"].uid])).status_code == 200
+    url = reverse("verifications:saisie", args=[garde["fiches"]["equipier"].uid])
+    reponse = client.get(url, follow=True)
+    assert reponse.redirect_chain[-1][0] == reverse("verifications:fiche", args=[garde["fiches"]["equipier"].uid])
+    assert "lecture seule" in reponse.content.decode()
 
 
 def test_un_echange_de_poste_apres_creation_suit_la_feuille_de_garde(client, garde):
@@ -123,7 +129,6 @@ def test_un_echange_de_poste_apres_creation_suit_la_feuille_de_garde(client, gar
     b.save()
     connecter(client, garde["comptes"]["conducteur"])
     assert client.get(reverse("verifications:saisie", args=[garde["fiches"]["equipier"].uid])).status_code == 200
-    assert client.get(reverse("verifications:saisie", args=[garde["fiches"]["conducteur"].uid])).status_code == 403
     reponse = client.get(reverse("verifications:a_faire") + f"?cis={garde['cis'].pk}")
     assert [f.pk for f in reponse.context["mes_fiches"]] == [garde["fiches"]["equipier"].pk]
     garde["fiches"]["equipier"].refresh_from_db()

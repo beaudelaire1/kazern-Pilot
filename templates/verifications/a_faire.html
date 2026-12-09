@@ -8,6 +8,9 @@
   {% include "planning/_choix_cis.html" %}
   <p class="etat etat--ok hors-ligne-info" data-etat-boite-envoi>{% icone "hors-ligne" %}<span>Les fiches de cette page restent utilisables sans réseau.</span></p>
 </div>
+{% if not de_garde %}
+<p class="note-info verre carte">{% icone "cadenas" %}<span>Vous n'êtes pas de garde en ce moment à {{ cis.nom }} : les vérifications s'affichent en lecture seule. Elles sont faites par les agents de garde, chacun selon sa formation.</span></p>
+{% endif %}
 <div hidden data-precharger='{{ a_precharger|join:" " }}'></div>
 
 <ul class="grille-tuiles grille-tuiles--compacte">
@@ -51,6 +54,7 @@
 </section>
 {% else %}
 <section aria-labelledby="titre-autres"><h2 class="titre-section" id="titre-autres">Autres vérifications du centre</h2>
+  {% if de_garde %}<p class="texte-doux">Vous pouvez aussi faire celles de ces parties pour lesquelles vous êtes qualifié ; les autres restent en lecture seule.</p>{% endif %}
   <ul class="liste-verifs">
     {% for f in autres %}{% include "verifications/_carte_fiche.html" %}{% empty %}
       <li class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span><h3 class="carte-titre">Tout est à jour</h3><p class="texte-doux">Aucune autre vérification n'attend pour aujourd'hui.</p></li>

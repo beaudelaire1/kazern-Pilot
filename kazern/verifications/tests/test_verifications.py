@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from datetime import time, timedelta
+from datetime import date, time, timedelta
 
 import pytest
 from django.core.exceptions import ValidationError
@@ -16,6 +16,7 @@ from kazern.comptes.models import Role
 from kazern.core.temps import instant_local
 from kazern.materiel.models import Anomalie, Article, DotationType, Engin, PosteArmement, TypeEngin
 from kazern.notifications.models import Notification
+from kazern.personnel.models import Aptitude
 from kazern.planning.models import AffectationGarde, Creneau, ModeleCreneau, Planning
 from kazern.verifications import services
 from kazern.verifications.models import Conflit, Fiche, Periodicite, Planification, VersionGabarit
@@ -61,6 +62,7 @@ def base(org, fabrique):
     chef_garde = fabrique.utilisateur(Role.CHEF_GARDE, cis=cis)
     u_agres = fabrique.utilisateur(Role.AGENT, cis=cis)
     agres = fabrique.agent(cis, utilisateur=u_agres)
+    Aptitude.objects.create(agent=agres, statut="apte", decide_le=date(2024, 1, 1), saisi_par=chef)
     return {
         "cis": cis,
         "engin": engin,
@@ -358,7 +360,8 @@ def test_ecrans_cadres(client, base):
     client.post(action, {"action": "publier"})
     assert base["gabarit"].version_publiee().numero == 2
     assert client.get(url).status_code == 200
-    assert client.get(reverse("verifications:engin", args=[base["engin"].pk])).status_code == 200
+    # Le chef de centre n'est pas de garde : pas de saisie, retour à l'engin avec le motif.
+    assert client.get(reverse("verifications:engin", args=[base["engin"].pk])).status_code == 302
     # Un agent ne conçoit pas de gabarit.
     connecter(client, base["u_agres"])
     assert client.get(reverse("verifications:gabarits")).status_code == 403

@@ -74,7 +74,7 @@ PROFILS = [
 
 
 class Command(BaseCommand):
-    help = "Crée un jeu de données fictif complet (2 CIS, agents, compétences, comptes de démonstration)."
+    help = "Crée un jeu de données fictif complet (CIS de Matoury, agents, compétences, comptes de démonstration)."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -89,7 +89,6 @@ class Command(BaseCommand):
         sdis = SDIS.objects.order_by("pk").first()
         groupement, _ = Groupement.objects.get_or_create(sdis=sdis, nom="Groupement Centre")
         principal, _ = CIS.objects.get_or_create(groupement=groupement, code="MAT", defaults={"nom": "Matoury"})
-        secondaire, _ = CIS.objects.get_or_create(groupement=groupement, code="CAY", defaults={"nom": "Cayenne"})
         competences = {c.code: c for c in Competence.objects.filter(sdis=sdis)}
         titres = {t.code: t for t in TypeTitre.objects.filter(sdis=sdis)}
         grades = {g.code: g for g in Grade.objects.filter(sdis=sdis)}
@@ -111,7 +110,7 @@ class Command(BaseCommand):
 
         for i in range(agents):
             statut, grade, codes, codes_titres = PROFILS[i % len(PROFILS)]
-            cis = principal if i % 4 else secondaire
+            cis = principal  # Pilote sur Matoury seul ; d'autres centres s'ajoutent par le Paramétrage.
             agent, cree = Agent.objects.get_or_create(
                 sdis=sdis,
                 matricule=f"973{i:04d}",
@@ -127,13 +126,6 @@ class Command(BaseCommand):
             if not cree:
                 continue
             AffectationCIS.objects.create(agent=agent, cis=cis, principale=True, debut=agent.date_entree)
-            if statut == "spv" and i % 3 == 0:
-                AffectationCIS.objects.create(
-                    agent=agent,
-                    cis=secondaire if cis == principal else principal,
-                    principale=False,
-                    debut=agent.date_entree,
-                )
             if statut == "spv":
                 fin = aujourd_hui + timedelta(days=aleatoire.choice([25, 70, 400, 900]))
                 Engagement.objects.create(agent=agent, debut=fin - timedelta(days=5 * 365), fin=fin)
@@ -185,7 +177,7 @@ class Command(BaseCommand):
                 Agent.objects.filter(matricule=f"973{indice:04d}", utilisateur__isnull=True).update(
                     utilisateur=utilisateur
                 )
-        self._planning(sdis, principal, secondaire, aleatoire)
+        self._planning(sdis, principal, aleatoire)
         self._comptes_de_garde(principal, mot_de_passe)
         self._materiel(sdis, principal)
         self._registre(principal)
@@ -196,7 +188,7 @@ class Command(BaseCommand):
             )
         )
 
-    def _planning(self, sdis, principal, secondaire, aleatoire):
+    def _planning(self, sdis, principal, aleatoire):
         """Engins, créneaux, équipes SPP en 24/48, disponibilités SPV, planning du mois généré et publié."""
         from datetime import time
 
@@ -207,10 +199,10 @@ class Command(BaseCommand):
         from kazern.planning import services
         from kazern.planning.models import Cycle, Disponibilite, Equipe, ModeleCreneau, Planning
 
-        if ModeleCreneau.objects.filter(cis__in=[principal, secondaire]).exists():
+        if ModeleCreneau.objects.filter(cis=principal).exists():
             return
         types = {t.code: t for t in TypeEngin.objects.filter(sdis=sdis)}
-        for cis, engins in ((principal, ["VSAV", "FPT", "VL"]), (secondaire, ["VSAV", "CCF"])):
+        for cis, engins in ((principal, ["VSAV", "FPT", "CCF", "VL"]),):
             for ordre, code in enumerate(engins):
                 Engin.objects.create(
                     cis=cis,
@@ -221,12 +213,6 @@ class Command(BaseCommand):
                 )
         garde = ModeleCreneau.objects.create(
             cis=principal, libelle="Garde 24 h", code="24H", heure_debut=time(7, 30), duree_heures=24
-        )
-        ModeleCreneau.objects.create(
-            cis=secondaire, libelle="Jour", code="J", heure_debut=time(7), duree_heures=12, ordre=0
-        )
-        nuit = ModeleCreneau.objects.create(
-            cis=secondaire, libelle="Nuit", code="N", heure_debut=time(19), duree_heures=12, nuit=True, ordre=1
         )
         spp = list(
             Agent.objects.filter(affectations__cis=principal, affectations__principale=True, statut="spp").order_by(
@@ -242,25 +228,23 @@ class Command(BaseCommand):
         mois = aujourd_hui.replace(day=1)
         Cycle.objects.create(cis=principal, libelle="SPP 24/48", modele=garde, date_reference=mois, sequence=equipes)
         # Disponibilités prévisionnelles des SPV : environ un créneau sur trois.
-        for cis, modeles in ((principal, [garde]), (secondaire, list(ModeleCreneau.objects.filter(cis=secondaire)))):
+        for cis, modeles in ((principal, [garde]),):
             spv = Agent.objects.filter(affectations__cis=cis, statut="spv").distinct()
             for agent in spv:
                 jour = mois
                 while jour < mois + relativedelta(months=2):
                     for modele in modeles:
-                        if aleatoire.random() < (0.45 if modele == nuit else 0.33):
+                        if aleatoire.random() < 0.33:
                             debut, fin = periode_creneau(jour, modele.heure_debut, timedelta(hours=modele.duree_heures))
                             Disponibilite.objects.get_or_create(
                                 agent=agent, modele=modele, jour=jour, defaults={"cis": cis, "debut": debut, "fin": fin}
                             )
                     jour += timedelta(days=1)
         chef = get_user_model().objects.get(username="chef")
-        for cis in (principal, secondaire):
-            planning = services.creer_planning(cis, mois)
-            services.appliquer_proposition(planning, chef)
-            if cis == principal:
-                services.publier(planning, chef)
-            services.creer_planning(cis, mois + relativedelta(months=1))
+        planning = services.creer_planning(principal, mois)
+        services.appliquer_proposition(planning, chef)
+        services.publier(planning, chef)
+        services.creer_planning(principal, mois + relativedelta(months=1))
         self.stdout.write(f"Plannings créés : {Planning.objects.count()}")
         self._confirmations(principal)
 
@@ -569,6 +553,23 @@ class Command(BaseCommand):
                             element("Lances à débit variable", "quantite", article=a["lances"].pk, attendu=4),
                             element("ARI : pression des bouteilles", "valeur", min=270, unite="bar", critique=True),
                             element("Signalisation et balisage", "etat"),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                "CCF — matériel feux de forêts",
+                "CCF",
+                "equipier",
+                "Réserve d'eau, autoprotection, outils FDF : équipiers formés feux de forêts",
+                [
+                    section(
+                        "Autoprotection et matériel",
+                        [
+                            element("Rampes d'autoprotection : essai", "etat", critique=True),
+                            element("Niveau de la citerne", "valeur", min=90, max=100, unite="%"),
+                            element("Outils FDF (battes, pelles, haches)", "etat"),
+                            element("Rideaux et couvertures ignifugés", "etat", critique=True),
                         ],
                     ),
                 ],
