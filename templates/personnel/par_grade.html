@@ -1,0 +1,47 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Effectifs par grade — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Effectifs par grade{% endblock %}
+{% block contenu %}
+<div class="barre-outils">{% include "planning/_choix_cis.html" %}</div>
+{% if not lignes %}
+<p class="vide verre">Aucun agent affecté à {{ cis.nom }}.</p>
+{% else %}
+<div class="grille-fiche">
+  {% for titre, aide, g, teinte in graphiques %}
+  <section class="verre carte graphique">
+    <h2 class="carte-titre">{{ titre }}</h2>
+    <p class="texte-doux">{{ aide }}</p>
+    <svg class="barres barres--{{ teinte }}" viewBox="0 0 520 {{ g.hauteur }}" role="img" aria-label="{{ titre }} par grade">
+      {% for b in g.barres %}
+      <text class="barres-libelle" x="0" y="{{ b.y|add:17 }}">{{ b.libelle }}</text>
+      <rect class="barres-fond" x="150" y="{{ b.y }}" width="300" height="24" rx="6"></rect>
+      <rect class="barres-valeur" x="150" y="{{ b.y }}" width="{{ b.largeur }}" height="24" rx="6"><title>{{ b.libelle }} : {{ b.texte }}</title></rect>
+      <text class="barres-chiffre" x="460" y="{{ b.y|add:17 }}">{{ b.texte }}</text>
+      {% endfor %}
+    </svg>
+  </section>
+  {% endfor %}
+</div>
+
+<section class="verre carte carte--table">
+  <h2 class="carte-titre">Détail par grade</h2>
+  <div class="table-defilante">
+    <table class="table">
+      <thead><tr><th scope="col">Grade</th><th scope="col">Effectif</th><th scope="col">Compétences à jour</th><th scope="col">Aptes</th><th scope="col">Obligations en retard</th></tr></thead>
+      <tbody>
+        {% for l in lignes %}
+        <tr>
+          <td><strong>{{ l.grade }}</strong></td>
+          <td class="chiffres">{{ l.effectif }}</td>
+          <td class="chiffres">{{ l.competences_a_jour }} ({{ l.taux_competences }} %)</td>
+          <td class="chiffres">{{ l.aptes }} ({{ l.taux_aptes }} %)</td>
+          <td>{% if l.en_retard %}<details><summary>{{ l.en_retard }} agent{{ l.en_retard|pluralize }}</summary><ul class="liste-simple">{% for a in l.agents_en_retard %}<li><a class="lien-fort" href="{% url 'personnel:fiche' a.uid %}">{{ a.nom|upper }} {{ a.prenom }}</a></li>{% endfor %}</ul></details>{% else %}{% etat "ok" "Aucun" %}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

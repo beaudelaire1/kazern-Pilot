@@ -11,6 +11,10 @@
   <p class="texte-doux">Le service départemental (SDIS) est responsable de ce traitement. Aucune donnée médicale n'est conservée : seule la décision d'aptitude.</p>
   <a class="bouton bouton--principal" href="{% url 'personnel:fiche' agent.uid %}">{% icone "utilisateur" %}Voir ma fiche complète</a>
 </section>
+<section class="verre carte">
+  <h2 class="carte-titre">Ma photo</h2>
+  {% include "personnel/_photo.html" with retour="mes_donnees" %}
+</section>
 <section class="verre carte carte--formulaire">
   <h2 class="carte-titre">Demander une rectification</h2>
   <form method="post" class="formulaire" novalidate>{% csrf_token %}

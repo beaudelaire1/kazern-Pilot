@@ -11,7 +11,7 @@
       {% for module in modules_navigation %}
         <li>
           {% if module.url %}
-            <a class="nav-lien" href="{% url module.url %}"{% if request.resolver_match.namespace and module.url|slice_namespace == request.resolver_match.namespace %} aria-current="page"{% endif %}>
+            <a class="nav-lien" href="{% url module.url %}"{% if module.url == module_actif %} aria-current="page"{% endif %}>
               {% icone module.icone %}<span>{{ module.libelle }}</span>
             </a>
           {% else %}

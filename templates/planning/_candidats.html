@@ -10,7 +10,7 @@
   {% for l in groupe.lignes %}
     <li class="candidat verre{% if l.bloquants %} candidat--bloque{% elif l.alertes %} candidat--alerte{% endif %}">
       <div class="candidat-identite">
-        <span class="avatar avatar--petit" aria-hidden="true">{{ l.agent.prenom|first }}{{ l.agent.nom|first }}</span>
+        {% avatar l.agent "petit" %}
         <div class="ligne-texte">
           <strong>{{ l.agent.grade.code|default:"" }} {{ l.agent.nom|upper }} {{ l.agent.prenom }}</strong>
           <span class="bloc texte-doux">{{ l.agent.get_statut_display }}{% if l.present %} · disponible{% else %} · pas de disponibilité déclarée{% endif %}</span>

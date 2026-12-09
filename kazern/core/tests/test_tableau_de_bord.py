@@ -123,7 +123,13 @@ def test_chef_d_agres(client, centre):
 def test_chef_de_garde(client, centre):
     tableau, blocs, tuiles = _tableau(client, centre["chef_garde"])
     assert tableau.profil == "Chef de garde"
-    assert tuiles == ["Garde du jour", "Confirmations en attente", "Vérifications à faire", "Rapports à valider"]
+    assert tuiles == [
+        "Garde du jour",
+        "Confirmations en attente",
+        "Vérifications à faire",
+        "Rapports à valider",
+        "Effectifs par grade",
+    ]
     assert "Dernière passation" in blocs
     garde = tableau.tuiles[0]
     assert garde.valeur == 3
@@ -146,13 +152,13 @@ def test_referent_materiel(client, centre):
 def test_gestionnaire_rh(client, centre):
     tableau, blocs, tuiles = _tableau(client, centre["rh"])
     assert tableau.profil == "Gestionnaire RH"
-    assert tuiles == ["Échéances à 60 jours"] and blocs == ["Échéances à venir"]
+    assert tuiles == ["Échéances à 60 jours", "Effectifs par grade"] and blocs == ["Échéances à venir"]
 
 
 def test_agent_sans_garde(client, centre):
     tableau, blocs, tuiles = _tableau(client, centre["sans_garde"])
     assert tableau.sous_titre == "Pas de garde en ce moment"
-    assert tuiles == [] and blocs == ["Mes prochaines gardes"]
+    assert tuiles == [] and blocs == ["Mes prochaines gardes", "Mes obligations"]
 
 
 @pytest.mark.parametrize(

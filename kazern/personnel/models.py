@@ -50,6 +50,8 @@ class Agent(models.Model):
     email_personnel = ChampTexteChiffre("e-mail personnel", blank=True)
     adresse = ChampTexteChiffre(blank=True)
     contact_urgence = ChampTexteChiffre("contact d'urgence", blank=True)
+    # Date de la photo d'identité (PhotoAgent) : savoir qu'il y en a une sans charger l'image.
+    photo_maj = models.DateTimeField("photo mise à jour le", null=True, blank=True, editable=False)
     cree_le = models.DateTimeField(auto_now_add=True)
     modifie_le = models.DateTimeField(auto_now=True)
 
@@ -63,6 +65,21 @@ class Agent(models.Model):
     @property
     def nom_complet(self):
         return f"{self.prenom} {self.nom.upper()}"
+
+
+class PhotoAgent(models.Model):
+    """Photo d'identité : JPEG carré, recadré et sans métadonnées (EXIF retiré).
+
+    Conservée en base, jamais dans les fichiers statiques, et servie par une vue qui contrôle
+    les droits (kazern.personnel.photos) : l'agent lui-même, ses chefs dans leur périmètre, les RH.
+    """
+
+    agent = models.OneToOneField(Agent, on_delete=models.CASCADE, related_name="photo_identite")
+    contenu = models.BinaryField()
+    maj = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "photo d'identité"
 
 
 class AffectationCIS(models.Model):

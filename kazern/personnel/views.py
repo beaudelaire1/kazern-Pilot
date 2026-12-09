@@ -20,7 +20,7 @@ from kazern.comptes.services import inviter
 from kazern.core.vues import refuser
 from kazern.organisation.selectors import cis_du_perimetre, sdis_de_l_instance
 
-from . import forms, selectors, services
+from . import espace, forms, photos, selectors, services
 from .models import AffectationCIS, Agent, DemandeRectification, Document, Statut
 
 
@@ -112,6 +112,7 @@ def fiche(request, uid):
             else [],
             "echeances": selectors.echeances([agent], horizon_jours=180),
             "est_moi": agent.utilisateur_id == request.user.id,
+            "peut_changer_photo": photos.peut_changer(request.user, agent),
         },
     )
 
@@ -362,3 +363,146 @@ def demandes_rectification(request):
         )
         return redirect("personnel:demandes")
     return render(request, "personnel/demandes.html", {"demandes": demandes})
+
+
+# --- Espace du sapeur : compétences, obligations ------------------------------------------------
+
+
+def _mon_agent(request):
+    return Agent.objects.filter(utilisateur=request.user).select_related("grade").first()
+
+
+@login_required
+def mes_competences(request):
+    agent = _mon_agent(request)
+    if agent is None:
+        return render(request, "personnel/mes_competences.html", {"agent": None})
+    lignes = espace.competences(agent)
+    return render(
+        request,
+        "personnel/mes_competences.html",
+        {
+            "agent": agent,
+            "competences": lignes,
+            "a_jour": sum(c["etat"] == "valide" for c in lignes),
+            "postes": espace.postes_tenables(agent, selectors.cis_de_l_agent(agent)),
+        },
+    )
+
+
+@login_required
+def mes_obligations(request):
+    agent = _mon_agent(request)
+    if agent is None:
+        return render(request, "personnel/mes_obligations.html", {"agent": None})
+    liste = espace.obligations(agent)
+    return render(
+        request,
+        "personnel/mes_obligations.html",
+        {
+            "agent": agent,
+            "groupes": espace.regrouper(liste),
+            "compte": {etat: sum(o.etat == etat for o in liste) for etat in espace.ORDRE_ETATS},
+            "etats": espace.ETATS,
+        },
+    )
+
+
+# --- Synthèse par grade (chefs de garde, chefs de centre, RH) -----------------------------------
+
+ROLES_PAR_GRADE = (Role.CHEF_GARDE, Role.CHEF_CENTRE, Role.GESTIONNAIRE_RH, Role.ADMINISTRATEUR)
+
+
+def _graphique(lignes, valeur, maximum, suffixe=""):
+    """Barres horizontales calculées côté serveur (SVG, sans bibliothèque ni style en ligne)."""
+    barres = []
+    for i, ligne in enumerate(lignes):
+        v = valeur(ligne)
+        barres.append(
+            {
+                "libelle": ligne.grade,
+                "valeur": v,
+                "texte": f"{v}{suffixe}",
+                "largeur": round(300 * v / maximum) if maximum else 0,
+                "y": 8 + i * 34,
+            }
+        )
+    return {"barres": barres, "hauteur": 16 + 34 * len(lignes)}
+
+
+@login_required
+def par_grade(request):
+    if not a_role(request.user, ROLES_PAR_GRADE):
+        refuser(request, "synthèse par grade réservée")
+    from kazern.core.vues import choisir_cis
+
+    cis, centres = choisir_cis(request, ROLES_PAR_GRADE)
+    agents = selectors.agents_du_cis([cis.pk]).filter(actif=True).prefetch_related("engagements", "titres__type")
+    lignes = espace.par_grade(agents)
+    effectif_max = max((x.effectif for x in lignes), default=0)
+    graphiques = [
+        ("Effectif", "Agents affectés au centre", _graphique(lignes, lambda x: x.effectif, effectif_max), "neutre"),
+        (
+            "Compétences à jour",
+            "Part des agents dont toutes les compétences sont valides",
+            _graphique(lignes, lambda x: x.taux_competences, 100, " %"),
+            "ok",
+        ),
+        (
+            "Aptitude en cours",
+            "Part des agents aptes à ce jour",
+            _graphique(lignes, lambda x: x.taux_aptes, 100, " %"),
+            "ok",
+        ),
+        (
+            "Obligations en retard",
+            "Part des agents avec au moins une obligation à refaire ou invalide",
+            _graphique(lignes, lambda x: x.taux_retard, 100, " %"),
+            "alerte",
+        ),
+    ]
+    return render(
+        request,
+        "personnel/par_grade.html",
+        {"cis": cis, "centres": centres, "lignes": lignes, "graphiques": graphiques},
+    )
+
+
+# --- Photo d'identité ---------------------------------------------------------------------------
+
+
+@login_required
+def photo(request, uid):
+    agent = get_object_or_404(Agent.objects.select_related("photo_identite"), uid=uid)
+    if not photos.peut_voir(request.user, agent):
+        refuser(request, "photo hors périmètre", agent)
+    image = getattr(agent, "photo_identite", None)
+    if image is None:
+        from django.http import Http404
+
+        raise Http404("Pas de photo")
+    reponse = HttpResponse(bytes(image.contenu), content_type="image/jpeg")
+    reponse["Cache-Control"] = "private, max-age=86400"
+    reponse["X-Content-Type-Options"] = "nosniff"
+    return reponse
+
+
+@login_required
+@require_POST
+def changer_photo(request, uid):
+    agent = get_object_or_404(Agent, uid=uid)
+    if not photos.peut_changer(request.user, agent):
+        refuser(request, "photo non modifiable", agent)
+    retour = request.POST.get("retour") == "mes_donnees" and agent.utilisateur_id == request.user.id
+    if request.POST.get("action") == "retirer":
+        photos.retirer(agent, request.user)
+        messages.success(request, "Photo retirée.")
+    elif fichier := request.FILES.get("photo"):
+        try:
+            photos.enregistrer(agent, fichier, request.user)
+            messages.success(request, "Photo enregistrée.")
+        except ValidationError as erreur:
+            messages.error(request, " ".join(erreur.messages))
+    else:
+        messages.error(request, "Choisissez une photo.")
+    return redirect("personnel:mes_donnees") if retour else redirect("personnel:fiche", uid=agent.uid)

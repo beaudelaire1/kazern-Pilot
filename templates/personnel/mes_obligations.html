@@ -1,0 +1,38 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Mes obligations{% endblock %}
+{% block titre_page %}Mes obligations{% endblock %}
+{% block contenu %}
+{% if not agent %}
+  <p class="vide verre">Votre compte n'est relié à aucune fiche agent. Contactez votre gestionnaire RH.</p>
+{% else %}
+<p class="texte-doux">Visite médicale d'aptitude, formations de maintien des acquis (FMPA), recyclages, permis et engagement : ce qui conditionne votre emploi opérationnel. Seule la décision d'aptitude figure ici, jamais de donnée médicale.</p>
+
+<ul class="grille-tuiles grille-tuiles--compacte">
+  {% for code, valeurs in etats.items %}
+  <li class="tuile verre"><p class="tuile-aide">{{ valeurs.0 }}</p><p class="tuile-valeur">{{ compte|cle:code }}</p>{% etat valeurs.1 valeurs.0 %}</li>
+  {% endfor %}
+</ul>
+
+{% for g in groupes %}
+<section class="verre carte" aria-labelledby="titre-{{ g.etat }}">
+  <h2 class="carte-titre" id="titre-{{ g.etat }}">{{ g.libelle }} <span class="texte-doux">({{ g.obligations|length }})</span></h2>
+  <ul class="liste-lignes">
+    {% for o in g.obligations %}
+    <li class="ligne">
+      <div class="ligne-texte">
+        <strong>{{ o.libelle }}</strong>
+        <span class="texte-doux">{{ o.detail }}</span>
+        {% if o.progression %}<progress class="avancement" max="{{ o.progression.1 }}" value="{{ o.progression.0 }}" aria-label="{{ o.detail }}"></progress>{% endif %}
+      </div>
+      {% etat o.classe_etat o.libelle_etat %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% empty %}
+<p class="vide verre">Aucune obligation enregistrée pour l'instant.</p>
+{% endfor %}
+<p class="texte-doux">Une information inexacte ? <a class="lien-fort" href="{% url 'personnel:mes_donnees' %}">Demandez une rectification</a> au gestionnaire RH.</p>
+{% endif %}
+{% endblock %}

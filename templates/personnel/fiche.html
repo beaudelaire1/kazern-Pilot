@@ -6,7 +6,7 @@
 <a class="lien-retour" href="{% url 'personnel:annuaire' %}">{% icone "fleche-gauche" %}Annuaire</a>
 
 <section class="verre carte entete-fiche">
-  <div class="avatar" aria-hidden="true">{{ agent.prenom|first }}{{ agent.nom|first }}</div>
+  {% avatar agent %}
   <div class="entete-fiche-texte">
     <p class="surtitre">{{ agent.get_statut_display }}{% if agent.grade %} · {{ agent.grade }}{% endif %}</p>
     <h2 class="titre-section">{{ agent.prenom }} {{ agent.nom|upper }}</h2>
@@ -22,6 +22,13 @@
   </div>
   {% endif %}
 </section>
+
+{% if peut_changer_photo %}
+<section class="verre carte">
+  <h3 class="carte-titre">{% icone "utilisateur" %} Photo d'identité</h3>
+  {% include "personnel/_photo.html" %}
+</section>
+{% endif %}
 
 <div class="grille-fiche">
   <section class="verre carte">

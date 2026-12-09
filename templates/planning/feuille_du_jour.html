@@ -37,7 +37,7 @@
               {% for l in e.lignes %}
                 <tr{% if not l.affectation and l.obligatoire %} class="ligne-vide"{% endif %}>
                   <th scope="row">{{ l.poste }}</th>
-                  <td>{% if l.affectation %}{{ l.affectation.agent.grade.code|default:"" }} <strong>{{ l.affectation.agent.nom|upper }}</strong> {{ l.affectation.agent.prenom }}{% else %}<span class="texte-alerte">Non pourvu</span>{% endif %}</td>
+                  <td>{% if l.affectation %}<span class="cellule-agent">{% avatar l.affectation.agent "mini" %}<span>{{ l.affectation.agent.grade.code|default:"" }} <strong>{{ l.affectation.agent.nom|upper }}</strong> {{ l.affectation.agent.prenom }}</span></span>{% else %}<span class="texte-alerte">Non pourvu</span>{% endif %}</td>
                 </tr>
               {% endfor %}
             </tbody>

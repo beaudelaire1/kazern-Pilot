@@ -3,10 +3,13 @@
 {% block titre %}Tableau de bord{% endblock %}
 {% block titre_page %}Tableau de bord{% endblock %}
 {% block contenu %}
-<section class="entete-section">
-  <p class="surtitre">{{ tableau.profil }}</p>
-  <h2 class="titre-section">Bonjour {{ user.first_name|default:user.username }}</h2>
-  {% if tableau.sous_titre %}<p class="texte-doux">{{ tableau.sous_titre }}</p>{% endif %}
+<section class="entete-section entete-accueil">
+  {% if tableau.agent %}<a href="{% url 'personnel:mes_donnees' %}" aria-label="Mes données et ma photo">{% avatar tableau.agent %}</a>{% endif %}
+  <div>
+    <p class="surtitre">{{ tableau.profil }}</p>
+    <h2 class="titre-section">Bonjour {{ user.first_name|default:user.username }}</h2>
+    {% if tableau.sous_titre %}<p class="texte-doux">{{ tableau.sous_titre }}</p>{% endif %}
+  </div>
 </section>
 
 {% if tableau.tuiles %}

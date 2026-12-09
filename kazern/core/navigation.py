@@ -24,11 +24,27 @@ class Module:
     url: str | None
     increment: int
     roles: tuple[str, ...] | None = None
+    exact: bool = False  # surligné seulement sur sa propre page (pas sur tout son espace de noms)
 
 
 MODULES = (
+    # Socle de tout sapeur (spec « interface sapeur ») : le reste s'ajoute selon le rôle.
     Module("Tableau de bord", "tableau", "core:accueil", 1),
     Module("Planning des gardes", "calendrier", "planning:calendrier", 3, (*TERRAIN, R.GESTIONNAIRE_RH)),
+    Module("Engins et matériel", "engin", "materiel:parc", 5, TERRAIN),
+    Module("Mes compétences", "diplome", "personnel:mes_competences", 11, (R.AGENT,), exact=True),
+    Module("Mes données", "utilisateur", "personnel:mes_donnees", 11, (R.AGENT,), exact=True),
+    Module("Visite médicale et obligations", "horloge", "personnel:mes_obligations", 11, (R.AGENT,), exact=True),
+    Module("Vérifications", "liste", "verifications:a_faire", 5, TERRAIN),
+    # Encadrement, RH et administration.
+    Module(
+        "Effectifs par grade",
+        "graphique",
+        "personnel:par_grade",
+        11,
+        (R.CHEF_GARDE, R.CHEF_CENTRE, R.GESTIONNAIRE_RH, R.ADMINISTRATEUR),
+        exact=True,
+    ),
     Module("Confirmations", "coche", "confirmations:suivi", 4, (R.CHEF_GARDE, R.CHEF_CENTRE, R.ADMINISTRATEUR)),
     Module(
         "Personnel",
@@ -44,8 +60,6 @@ MODULES = (
         2,
         (R.CHEF_GARDE, R.CHEF_CENTRE, R.GESTIONNAIRE_RH, R.REFERENT_FORMATION, R.ADMINISTRATEUR),
     ),
-    Module("Engins et matériel", "engin", "materiel:parc", 5, TERRAIN),
-    Module("Vérifications", "liste", "verifications:a_faire", 5, TERRAIN),
     Module(
         "Registre et rapports",
         "registre",

@@ -204,6 +204,45 @@
     });
   }
 
+  /* Photo d'identité : recadrage carré et compression sur l'appareil avant l'envoi (le serveur
+   * refait le recadrage et retire les métadonnées). Aperçu immédiat dans l'avatar. */
+  document.querySelectorAll("[data-photo-agent]").forEach(function (formulaire) {
+    var champ = formulaire.querySelector("[data-photo-fichier]");
+    if (!champ || !window.DataTransfer) return;
+    champ.addEventListener("change", function () {
+      var fichier = champ.files && champ.files[0];
+      if (!fichier || !/^image\/(jpeg|png)$/.test(fichier.type)) return;
+      var image = new Image();
+      var adresse = URL.createObjectURL(fichier);
+      image.onload = function () {
+        var cote = Math.min(image.naturalWidth, image.naturalHeight);
+        var toile = document.createElement("canvas");
+        toile.width = toile.height = 600;
+        toile.getContext("2d").drawImage(
+          image, (image.naturalWidth - cote) / 2, (image.naturalHeight - cote) * 0.4, cote, cote, 0, 0, 600, 600
+        );
+        URL.revokeObjectURL(adresse);
+        toile.toBlob(function (blob) {
+          if (!blob) return;
+          var reduit = new File([blob], "photo.jpg", { type: "image/jpeg" });
+          var transfert = new DataTransfer();
+          transfert.items.add(reduit);
+          champ.files = transfert.files;
+          var apercu = formulaire.querySelector(".avatar");
+          if (apercu && apercu.tagName === "IMG") apercu.src = URL.createObjectURL(blob);
+          else if (apercu) {
+            var img = document.createElement("img");
+            img.className = apercu.className + " avatar--photo";
+            img.alt = "Aperçu de la photo";
+            img.src = URL.createObjectURL(blob);
+            apercu.replaceWith(img);
+          }
+        }, "image/jpeg", 0.85);
+      };
+      image.src = adresse;
+    });
+  });
+
   /* PWA installable (spec 19.1). */
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {

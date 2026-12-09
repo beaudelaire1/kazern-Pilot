@@ -52,6 +52,7 @@ class Tuile:
 class TableauDeBord:
     profil: str
     sous_titre: str = ""
+    agent: object = None
     tuiles: list[Tuile] = field(default_factory=list)
     blocs: list[Bloc] = field(default_factory=list)
 
@@ -554,6 +555,23 @@ def _agent(tableau, agent, garde):
             lien_libelle="Saisir mes disponibilités",
         )
     )
+    # Obligations à traiter : visite médicale, FMPA, recyclages, permis (les plus urgentes).
+    from kazern.personnel import espace
+
+    urgentes = [o for o in espace.obligations(agent) if o.etat != espace.EN_COURS][:5]
+    tableau.blocs.append(
+        Bloc(
+            "Mes obligations",
+            "horloge",
+            [
+                Ligne(o.libelle, o.detail, _url("personnel:mes_obligations"), o.classe_etat, o.libelle_etat)
+                for o in urgentes
+            ],
+            vide="Visite médicale, FMPA, recyclages et permis : tout est à jour.",
+            lien=_url("personnel:mes_obligations"),
+            lien_libelle="Toutes mes obligations",
+        )
+    )
 
 
 # --- Assemblage -----------------------------------------------------------------------------------
@@ -596,7 +614,12 @@ def construire(request) -> TableauDeBord:
         _echeances(tableau, utilisateur, [Role.GESTIONNAIRE_RH])
     elif Role.REFERENT_APTITUDE in directs:
         _echeances(tableau, utilisateur, [Role.REFERENT_APTITUDE], {"aptitude", "visite"}, "Aptitudes et visites")
+    if directs & {Role.CHEF_GARDE, Role.CHEF_CENTRE, Role.GESTIONNAIRE_RH}:
+        tableau.tuiles.append(
+            Tuile("Effectifs par grade", "graphique", "Voir", "ok", "Graphiques", _url("personnel:par_grade"))
+        )
     if agent is not None:
+        tableau.agent = agent
         _agent(tableau, agent, garde)
     return tableau
 

@@ -120,3 +120,33 @@ def duree_minutes(minutes) -> str:
     if minutes < 60:
         return f"{minutes} min"
     return f"{minutes // 60} h {minutes % 60:02d}"
+
+
+@register.simple_tag(takes_context=True)
+def avatar(context, agent, taille: str = ""):
+    """Photo du sapeur si le lecteur a le droit de la voir, sinon ses initiales.
+
+    La vue de la photo contrôle elle-même les droits ; ici on choisit seulement quoi afficher, en
+    calculant une fois par page si le lecteur a un rôle qui donne à voir les photos.
+    """
+    classes = "avatar" + (f" avatar--{taille}" if taille else "")
+    initiales = f"{(agent.prenom or ' ')[0]}{(agent.nom or ' ')[0]}".upper()
+    request = context.get("request")
+    utilisateur = getattr(request, "user", None)
+    if agent.photo_maj and utilisateur is not None and utilisateur.is_authenticated:
+        if "_kp_voit_photos" not in context.dicts[0]:
+            from kazern.personnel.photos import voit_des_photos
+
+            context.dicts[0]["_kp_voit_photos"] = voit_des_photos(utilisateur)
+        if agent.utilisateur_id == utilisateur.id or context.dicts[0]["_kp_voit_photos"]:
+            from django.urls import reverse
+
+            return format_html(
+                '<img class="{} avatar--photo" src="{}?v={}" alt="Photo de {} {}" width="96" height="96" loading="lazy">',
+                classes,
+                reverse("personnel:photo", args=[agent.uid]),
+                int(agent.photo_maj.timestamp()),
+                agent.prenom,
+                agent.nom,
+            )
+    return format_html('<span class="{}" aria-hidden="true">{}</span>', classes, initiales)

@@ -1,6 +1,7 @@
+{% load kazern %}
 {% for agent in agents %}
 <tr>
-  <td><a class="lien-fort" href="{% url 'personnel:fiche' agent.uid %}">{{ agent.nom|upper }} {{ agent.prenom }}</a><span class="texte-doux bloc">{% if agent.grade %}{{ agent.grade }} · {% endif %}{{ agent.matricule }}</span></td>
+  <td><div class="cellule-agent">{% avatar agent "mini" %}<div><a class="lien-fort" href="{% url 'personnel:fiche' agent.uid %}">{{ agent.nom|upper }} {{ agent.prenom }}</a><span class="texte-doux bloc">{% if agent.grade %}{{ agent.grade }} · {% endif %}{{ agent.matricule }}</span></div></div></td>
   <td><span class="puce" title="{{ agent.get_statut_display }}">{{ agent.statut|upper }}</span></td>
   <td>{% for a in agent.affectations.all %}{% if not a.fin %}<span class="puce{% if a.principale %} puce--forte{% endif %}">{{ a.cis.nom }}</span>{% endif %}{% endfor %}</td>
   <td class="cellule-puces">{% for c in agent.competences.all %}{% if not c.suspendue %}<span class="puce">{{ c.competence.code }}</span>{% endif %}{% endfor %}</td>

@@ -32,7 +32,7 @@
             <div class="poste-fonction"><strong>{{ ligne.poste }}</strong>{% if not ligne.obligatoire %}<small>facultatif</small>{% endif %}</div>
             <div class="poste-titulaire">
               {% if ligne.affectation %}
-                <span>{{ ligne.affectation.agent.grade.code|default:"" }} <strong>{{ ligne.affectation.agent.nom|upper }}</strong> {{ ligne.affectation.agent.prenom }}</span>
+                <span class="cellule-agent">{% avatar ligne.affectation.agent "mini" %}<span>{{ ligne.affectation.agent.grade.code|default:"" }} <strong>{{ ligne.affectation.agent.nom|upper }}</strong> {{ ligne.affectation.agent.prenom }}</span></span>
                 {% if ligne.affectation.justification_derogation %}<span class="puce puce--forte" title="{{ ligne.affectation.justification_derogation }}">Dérogation</span>{% endif %}
               {% else %}
                 <span class="texte-doux">Non pourvu</span>

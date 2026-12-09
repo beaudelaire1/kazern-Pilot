@@ -1,0 +1,51 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Mes compétences{% endblock %}
+{% block titre_page %}Mes compétences{% endblock %}
+{% block contenu %}
+{% if not agent %}
+  <p class="vide verre">Votre compte n'est relié à aucune fiche agent. Contactez votre gestionnaire RH.</p>
+{% else %}
+<ul class="grille-tuiles grille-tuiles--compacte">
+  <li class="tuile verre"><p class="tuile-aide">Compétences détenues</p><p class="tuile-valeur">{{ competences|length }}</p>{% etat "ok" "Au dossier" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">À jour</p><p class="tuile-valeur">{{ a_jour }}</p>{% if a_jour == competences|length %}{% etat "ok" "Toutes" %}{% else %}{% etat "attente" "À compléter" %}{% endif %}</li>
+</ul>
+
+<section class="verre carte carte--table" aria-labelledby="titre-competences">
+  <h2 class="carte-titre" id="titre-competences">{% icone "diplome" %} Mes compétences</h2>
+  <div class="table-defilante">
+    <table class="table">
+      <thead><tr><th scope="col">Compétence</th><th scope="col">Obtenue</th><th scope="col">Dernière validation</th><th scope="col">État</th></tr></thead>
+      <tbody>
+        {% for c in competences %}
+        <tr>
+          <td><strong>{{ c.competence.libelle }}</strong><span class="texte-doux bloc">{{ c.competence.get_categorie_display }}{% if c.competence.domaine %} · {{ c.competence.domaine }}{% endif %}</span></td>
+          <td class="chiffres">{{ c.obtenue_le|date:"d/m/Y" }}</td>
+          <td class="chiffres">{{ c.derniere_validation|date:"d/m/Y" }}</td>
+          <td>{% etat c.etat c.libelle_etat %}<span class="texte-doux bloc">{{ c.precision }}</span></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4"><p class="vide">Aucune compétence enregistrée.</p></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="titre-postes"><h2 class="titre-section" id="titre-postes">Les postes que je peux tenir aujourd'hui</h2>
+  <p class="texte-doux">Selon vos compétences, vos permis et votre aptitude, sur les engins de votre centre. C'est aussi ce qui décide des vérifications que vous pouvez faire quand vous êtes de garde.</p>
+  <div class="grille-fiche">
+    {% for t in postes %}
+    <section class="verre carte">
+      <div class="carte-entete"><h3 class="carte-titre">{% icone "engin" %} {{ t.type.code }} <span class="texte-doux">{{ t.type.libelle }}</span></h3>{% if t.tenables %}{% etat "ok" "Qualifié" %}{% else %}{% etat "inactif" "Non qualifié" %}{% endif %}</div>
+      <ul class="liste-lignes">
+        {% for p in t.postes %}
+        <li class="ligne"><div class="ligne-texte"><strong>{{ p.poste.libelle }}</strong>{% if not p.eligible %}<span class="texte-doux">{{ p.motif }}</span>{% endif %}</div>{% if p.eligible %}{% etat "ok" "Oui" %}{% else %}{% etat "inactif" "Non" %}{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
