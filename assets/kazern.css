@@ -1040,6 +1040,36 @@
   .barres--neutre .barres-valeur { fill: #3B82F6; }
   .barres--ok .barres-valeur { fill: #16A34A; }
   .barres--alerte .barres-valeur { fill: #DC2626; }
+  /* Module Statistiques : SVG du serveur, couleurs par série (ordre fixe, palette validée clair et sombre). */
+  .grille-graphiques { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); margin-top: 1rem; }
+  .graphique-entete { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+  .graphique-svg { display: block; width: 100%; height: auto; margin-top: 0.75rem; overflow: visible; }
+  .graphique-svg text { font-size: 12px; fill: currentColor; font-variant-numeric: tabular-nums; }
+  .graphique-svg .graduation { fill-opacity: 0.7; }
+  .graphique-svg .valeur { font-weight: 700; }
+  .graphique-svg .libelle-axe { font-weight: 600; }
+  .graphique-svg .grille { stroke: currentColor; stroke-opacity: 0.12; stroke-width: 1; }
+  .graphique-svg .axe { stroke: currentColor; stroke-opacity: 0.45; stroke-width: 1; }
+  .graphique-svg .marque { fill: var(--serie); }
+  .graphique-svg .marque:hover { stroke: currentColor; stroke-width: 1.5; }
+  .pastille { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 3px; background: var(--serie); }
+  .legende { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin-top: 0.5rem; font-size: 0.875rem; }
+  .legende li { display: inline-flex; align-items: center; gap: 0.4rem; }
+  .donnees-graphique { margin-top: 0.75rem; }
+  .donnees-graphique summary { cursor: pointer; font-weight: 600; }
+  .serie-1 { --serie: #257de0; } .serie-2 { --serie: #f47230; } .serie-3 { --serie: #00b894; } .serie-4 { --serie: #f2a600; }
+  .serie-5 { --serie: #ee7fac; } .serie-6 { --serie: #008a17; } .serie-7 { --serie: #6a4ce2; } .serie-8 { --serie: #ec4647; }
+  [data-theme="sombre"] {
+    .serie-1 { --serie: #338ced; } .serie-2 { --serie: #e76624; } .serie-3 { --serie: #00a888; } .serie-4 { --serie: #d28e05; }
+    .serie-5 { --serie: #e24d8b; } .serie-6 { --serie: #0aac23; } .serie-7 { --serie: #9887ef; } .serie-8 { --serie: #eb6263; }
+  }
+  @media (prefers-color-scheme: dark) {
+    [data-theme="auto"] {
+      .serie-1 { --serie: #338ced; } .serie-2 { --serie: #e76624; } .serie-3 { --serie: #00a888; } .serie-4 { --serie: #d28e05; }
+      .serie-5 { --serie: #e24d8b; } .serie-6 { --serie: #0aac23; } .serie-7 { --serie: #9887ef; } .serie-8 { --serie: #eb6263; }
+    }
+  }
+  @media print { .graphique { break-inside: avoid; } .donnees-graphique { display: none; } }
   .entete-accueil { display: flex; align-items: center; gap: 1rem; }
   .liste-simple { margin: 0.4rem 0 0; padding-left: 1rem; list-style: disc; }
 }

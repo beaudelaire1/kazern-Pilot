@@ -1,0 +1,62 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Statistiques — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Statistiques{% endblock %}
+{% block contenu %}
+<form class="filtres verre filtres-periode" method="get" aria-label="Période des graphiques">
+  {% if centres|length > 1 %}
+  <label>Centre
+    <select name="cis">{% for c in centres %}<option value="{{ c.pk }}"{% if c.pk == cis.pk %} selected{% endif %}>{{ c.nom }}</option>{% endfor %}</select>
+  </label>
+  {% endif %}
+  <label>Période
+    <select name="periode" data-soumission-auto>
+      {% for cle, libelle in periodes.items %}<option value="{{ cle }}"{% if cle == periode.cle %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Du <input type="date" name="debut" value="{{ periode.debut|date:'Y-m-d' }}"></label>
+  <label>au <input type="date" name="fin" value="{{ periode.fin|date:'Y-m-d' }}"></label>
+  <span class="champ-entete">
+    <button class="bouton bouton--discret" type="submit" name="periode" value="perso">{% icone "calendrier" %}Appliquer ces dates</button>
+    {% infobulle "Choisissez une période toute prête, ou saisissez deux dates puis « Appliquer ces dates ». La période vaut pour tous les graphiques et pour leurs exports Excel." "Aide : période" %}
+  </span>
+</form>
+<p class="texte-doux">Période affichée : {{ periode.libelle }}. Les effectifs sont ceux du dernier jour de la période.
+  <a class="lien-fort" href="{% url 'personnel:par_grade' %}?cis={{ cis.pk }}">Détail par grade</a></p>
+
+<div class="grille-graphiques">
+  {% for g in graphiques %}
+  <section class="verre carte graphique" aria-labelledby="titre-{{ g.cle }}">
+    <div class="graphique-entete">
+      <h2 class="carte-titre" id="titre-{{ g.cle }}">{{ g.titre }}</h2>
+      <a class="bouton bouton--discret" href="{% url 'statistiques:export' g.cle %}?{{ requete }}" download>{% icone "telechargement" %}Excel</a>
+    </div>
+    <p class="texte-doux">{{ g.description }}</p>
+    {% if g.vide %}
+    <p class="vide">Aucune donnée sur cette période.</p>
+    {% else %}
+    {{ g.svg }}
+    {% if g.legende %}
+    <ul class="legende" aria-label="Légende">
+      {% for classe, libelle in g.legende %}<li><span class="pastille {{ classe }}" aria-hidden="true"></span>{{ libelle }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    <details class="donnees-graphique">
+      <summary>Voir les données</summary>
+      <div class="table-defilante">
+        <table class="table">
+          <caption class="sr-only">{{ g.titre }}</caption>
+          <thead><tr>{% for e in g.entetes %}<th scope="col">{{ e }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for ligne in g.lignes %}
+            <tr>{% for v in ligne %}{% if forloop.first %}<th scope="row">{{ v }}</th>{% else %}<td class="chiffres">{{ v|floatformat:"-1" }}</td>{% endif %}{% endfor %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

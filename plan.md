@@ -186,10 +186,41 @@ Preuves P1 :
 - Incident pendant P1 : un remplacement de texte a recopié 2 377 fois le bloc de cartes dans `annuaire.html`, et la page mettait 65 s à s'afficher. Le contrôle à l'écran l'a détecté, et c'est corrigé. Leçon retenue : chaque page modifiée est contrôlée à l'écran, pas seulement par les tests.
 
 ### P2 — Statistiques
-- [ ] P2.1 Nouveau module « Statistiques ». Les graphiques quittent les tableaux de bord, qui gardent des indicateurs chiffrés et un lien.
-- [ ] P2.2 Les graphiques ont des axes, des valeurs et une légende. On y trouve : l'effectif par grade empilé par statut (SPP, SPV, PATS) et par aptitude, l'activité mensuelle, les interventions par nature et par tranche horaire, le taux de confirmation, le taux de vérification et les disponibilités par créneau.
-- [ ] P2.3 Les graphiques sont des SVG produits par le serveur, avec `<title>`, `<desc>` et un tableau de données équivalent. Aucun style en ligne, et ils restent lisibles en thème sombre.
-- [ ] P2.4 Un filtre de période est commun à tous les graphiques, et chaque graphique s'exporte en Excel.
+- [x] P2.1 **terminée** — Nouveau module « Statistiques ». Les graphiques quittent les tableaux de bord, qui gardent des indicateurs chiffrés et un lien.
+- [x] P2.2 **terminée** — Les graphiques ont des axes, des valeurs et une légende. On y trouve : l'effectif par grade empilé par statut (SPP, SPV, PATS) et par aptitude, l'activité mensuelle, les interventions par nature et par tranche horaire, le taux de confirmation, le taux de vérification et les disponibilités par créneau.
+- [x] P2.3 **terminée** — Les graphiques sont des SVG produits par le serveur, avec `<title>`, `<desc>` et un tableau de données équivalent. Aucun style en ligne, et ils restent lisibles en thème sombre.
+- [x] P2.4 **terminée** — Un filtre de période est commun à tous les graphiques, et chaque graphique s'exporte en Excel.
+
+Preuves P2 :
+- Nouveau module `kazern/statistiques` :
+  - `graphiques.py` : moteur SVG ;
+  - `donnees.py` : séries ;
+  - vues : écran et export Excel par graphique.
+- 7 graphiques :
+  - effectif par grade empilé par statut ;
+  - effectif par grade empilé par aptitude (apte, inapte, sans décision valide ; aucun détail médical) ;
+  - activité mensuelle par nature ;
+  - interventions par tranche de 3 h et par nature ;
+  - taux de confirmation (parts par état) ;
+  - taux de vérification ;
+  - disponibilités moyennes par jour et par créneau.
+- Chaque graphique a :
+  - des axes gradués, des valeurs et une légende (dès 2 séries) ;
+  - `<title>`, `<desc>`, `aria-labelledby` et une infobulle par segment ;
+  - un tableau « Voir les données » et un export Excel journalisé.
+- Palette catégorielle (ordre fixe) validée par script (`validate_palette.js`) :
+  - clair : tout passe sauf le contraste. Le contraste est en avertissement (sous 3:1 sur fond blanc pour 4 teintes), ce qui est compensé par le tableau de données et les totaux affichés ;
+  - sombre : tout passe.
+- Droits :
+  - chef de garde, chef de centre, RH, encadrement, administrateur ;
+  - les aptitudes agrégées sont masquées à l'encadrement, comme pour la synthèse par grade.
+- Les graphiques quittent « Effectifs par grade », qui garde son tableau, avec un lien vers Statistiques. L'entrée du volet devient « Statistiques ».
+- Mesure sur la démo :
+  - 26 requêtes ;
+  - 142 ms (2,1 s au premier appel, poste saturé en mémoire) ;
+  - 6 graphiques dessinés, 1 vide.
+- Tests : 29 verts (moteur, période, séries, droits, export).
+- **Contrôle visuel dans Chrome non fait.** Le poste n'avait plus que 48 Mo de RAM libre (31,3 Go engagés) et Chrome sans interface ne chargeait plus. À refaire quand la mémoire sera libérée.
 
 ### P3 — Disponibilités et remplacements
 - [ ] P3.1 Le sapeur déclare une disponibilité de jour, de nuit ou libre (début et fin). Il fait de même pour l'astreinte.

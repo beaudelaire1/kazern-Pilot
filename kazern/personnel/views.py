@@ -444,23 +444,6 @@ def mes_obligations(request):
 ROLES_PAR_GRADE = (Role.CHEF_GARDE, Role.CHEF_CENTRE, Role.GESTIONNAIRE_RH, Role.ADMINISTRATEUR)
 
 
-def _graphique(lignes, valeur, maximum, suffixe=""):
-    """Barres horizontales calculées côté serveur (SVG, sans bibliothèque ni style en ligne)."""
-    barres = []
-    for i, ligne in enumerate(lignes):
-        v = valeur(ligne)
-        barres.append(
-            {
-                "libelle": ligne.grade,
-                "valeur": v,
-                "texte": f"{v}{suffixe}",
-                "largeur": round(300 * v / maximum) if maximum else 0,
-                "y": 8 + i * 34,
-            }
-        )
-    return {"barres": barres, "hauteur": 16 + 34 * len(lignes)}
-
-
 @login_required
 def par_grade(request):
     if not a_role(request.user, ROLES_PAR_GRADE):
@@ -470,32 +453,10 @@ def par_grade(request):
     cis, centres = choisir_cis(request, ROLES_PAR_GRADE)
     agents = selectors.agents_du_cis([cis.pk]).filter(actif=True).prefetch_related("engagements", "titres__type")
     lignes = espace.par_grade(agents)
-    effectif_max = max((x.effectif for x in lignes), default=0)
-    graphiques = [
-        ("Effectif", "Agents affectés au centre", _graphique(lignes, lambda x: x.effectif, effectif_max), "neutre"),
-        (
-            "Compétences à jour",
-            "Part des agents dont toutes les compétences sont valides",
-            _graphique(lignes, lambda x: x.taux_competences, 100, " %"),
-            "ok",
-        ),
-        (
-            "Aptitude en cours",
-            "Part des agents aptes à ce jour",
-            _graphique(lignes, lambda x: x.taux_aptes, 100, " %"),
-            "ok",
-        ),
-        (
-            "Obligations en retard",
-            "Part des agents avec au moins une obligation à refaire ou invalide",
-            _graphique(lignes, lambda x: x.taux_retard, 100, " %"),
-            "alerte",
-        ),
-    ]
     return render(
         request,
         "personnel/par_grade.html",
-        {"cis": cis, "centres": centres, "lignes": lignes, "graphiques": graphiques},
+        {"cis": cis, "centres": centres, "lignes": lignes},
     )
 
 

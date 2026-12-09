@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "kazern.echanges",
     "kazern.documents",
     "kazern.rh",
+    "kazern.statistiques",
 ]
 
 MIDDLEWARE = [

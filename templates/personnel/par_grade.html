@@ -7,23 +7,7 @@
 {% if not lignes %}
 <p class="vide verre">Aucun agent affecté à {{ cis.nom }}.</p>
 {% else %}
-<div class="grille-fiche">
-  {% for titre, aide, g, teinte in graphiques %}
-  <section class="verre carte graphique">
-    <h2 class="carte-titre">{{ titre }}</h2>
-    <p class="texte-doux">{{ aide }}</p>
-    <svg class="barres barres--{{ teinte }}" viewBox="0 0 520 {{ g.hauteur }}" role="img" aria-label="{{ titre }} par grade">
-      {% for b in g.barres %}
-      <text class="barres-libelle" x="0" y="{{ b.y|add:17 }}">{{ b.libelle }}</text>
-      <rect class="barres-fond" x="150" y="{{ b.y }}" width="300" height="24" rx="6"></rect>
-      <rect class="barres-valeur" x="150" y="{{ b.y }}" width="{{ b.largeur }}" height="24" rx="6"><title>{{ b.libelle }} : {{ b.texte }}</title></rect>
-      <text class="barres-chiffre" x="460" y="{{ b.y|add:17 }}">{{ b.texte }}</text>
-      {% endfor %}
-    </svg>
-  </section>
-  {% endfor %}
-</div>
-
+<p class="barre-outils"><a class="bouton bouton--discret" href="{% url 'statistiques:index' %}?cis={{ cis.pk }}">{% icone "statistiques" %}Graphiques dans Statistiques</a></p>
 <section class="verre carte carte--table">
   <h2 class="carte-titre">Détail par grade</h2>
   <div class="table-defilante">

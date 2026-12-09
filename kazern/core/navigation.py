@@ -41,12 +41,12 @@ MODULES = (
     Module("Documents", "document", "documents:index", 11),
     # Encadrement, RH et administration.
     Module(
-        "Effectifs par grade",
+        "Statistiques",
         "statistiques",
-        "personnel:par_grade",
+        "statistiques:index",
         11,
-        (R.CHEF_GARDE, R.CHEF_CENTRE, R.GESTIONNAIRE_RH, R.ADMINISTRATEUR),
-        exact=True,
+        (R.CHEF_GARDE, R.CHEF_CENTRE, R.GESTIONNAIRE_RH, R.ENCADREMENT, R.ADMINISTRATEUR),
+        couvre=("personnel:par_grade",),
     ),
     Module("Confirmations", "coche", "confirmations:suivi", 4, (R.CHEF_GARDE, R.CHEF_CENTRE, R.ADMINISTRATEUR)),
     Module(
