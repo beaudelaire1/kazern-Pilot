@@ -338,6 +338,27 @@ def reassigner(fiche: Fiche) -> Fiche:
     return fiche
 
 
+def reassigner_lot(fiches) -> None:
+    """Comme `reassigner`, pour une liste de fiches : une seule requête sur la feuille de garde."""
+    concernees = [f for f in fiches if f.statut == Fiche.Statut.A_FAIRE and f.creneau_id]
+    if not concernees:
+        return
+    affectations = (
+        AffectationGarde.objects.filter(creneau_id__in={f.creneau_id for f in concernees})
+        .select_related("poste")
+        .order_by("poste__ordre", "pk")
+    )
+    premier = {}
+    for a in affectations:
+        for cle in ((a.creneau_id, a.poste.fonction, a.engin_id), (a.creneau_id, a.poste.fonction, None)):
+            premier.setdefault(cle, a.agent_id)
+    for f in concernees:
+        agent_id = premier.get((f.creneau_id, f.fonction, f.engin_id))
+        if agent_id != f.assignee_a_id:
+            f.assignee_a_id = agent_id
+            f.save(update_fields=["assignee_a"])
+
+
 def creneau_en_cours(cis, instant: datetime) -> Creneau | None:
     return (
         Creneau.objects.filter(
@@ -358,8 +379,12 @@ def _du_jour(planification: Planification, jour: date) -> bool:
     )
 
 
-def _creer_fiche(planification, version, engin, jour, debut, creneau) -> tuple[Fiche, bool]:
-    return Fiche.objects.get_or_create(
+def _creer_fiche(planification, version, engin, jour, debut, creneau, existantes=None) -> tuple[Fiche | None, bool]:
+    """Crée la fiche si elle manque. `existantes` (clés déjà en base) évite une requête par fiche."""
+    cle = (planification.pk, engin.pk if engin else None, creneau.pk if creneau else None)
+    if existantes is not None and cle in existantes:
+        return None, False
+    fiche, creee = Fiche.objects.get_or_create(
         planification=planification,
         engin=engin,
         prevue_le=jour,
@@ -372,40 +397,77 @@ def _creer_fiche(planification, version, engin, jour, debut, creneau) -> tuple[F
             "attendus": attendus(version, engin),
         },
     )
+    if existantes is not None:
+        existantes.add(cle)
+    return fiche, creee
 
 
 def planifier(jour: date | None = None, cis=None) -> int:
-    """Crée les fiches attendues du jour. Rejouable : une fiche n'est jamais créée deux fois."""
+    """Crée les fiches attendues du jour. Rejouable : une fiche n'est jamais créée deux fois.
+
+    Appelé à chaque ouverture de « Mes vérifications » : quand tout existe déjà, il ne coûte
+    qu'un nombre fixe de requêtes (planifications, versions, engins, créneaux, fiches existantes).
+    """
     jour = jour or timezone.localdate()
-    planifications = Planification.objects.filter(actif=True, gabarit__actif=True).select_related(
-        "gabarit", "cis", "engin"
+    planifications = list(
+        Planification.objects.filter(actif=True, gabarit__actif=True).select_related("gabarit", "cis", "engin")
     )
     if cis is not None:
-        planifications = planifications.filter(cis=cis)
-    creees = 0
-    for planification in planifications:
-        version = planification.gabarit.version_publiee()
-        if version is None:
-            continue
-        engins = _engins(planification)
-        if planification.periodicite == Periodicite.PRISE_DE_GARDE:
-            creneaux = Creneau.objects.filter(
-                planning__cis=planification.cis,
+        planifications = [p for p in planifications if p.cis_id == cis.pk]
+    if not planifications:
+        return 0
+    cis_ids = {p.cis_id for p in planifications}
+    versions = {}
+    for v in VersionGabarit.objects.filter(
+        gabarit_id__in={p.gabarit_id for p in planifications}, publiee_le__isnull=False
+    ).order_by("gabarit_id", "-numero"):
+        versions.setdefault(v.gabarit_id, v)
+    engins_par_cis = {}
+    for e in Engin.objects.filter(cis_id__in=cis_ids).exclude(statut=StatutEngin.REFORME).select_related("type"):
+        engins_par_cis.setdefault(e.cis_id, []).append(e)
+    creneaux_par_cis = {}
+    if any(p.periodicite == Periodicite.PRISE_DE_GARDE for p in planifications):
+        for c in (
+            Creneau.objects.filter(
+                planning__cis_id__in=cis_ids,
                 planning__etat=Planning.Etat.PUBLIE,
                 debut__gte=instant_local(jour, time.min),
                 debut__lt=instant_local(jour + timedelta(days=1), time.min),
-            ).prefetch_related("engins")
-            for creneau in creneaux:
-                armes = set(creneau.engins.values_list("pk", flat=True))
+            )
+            .select_related("planning")
+            .prefetch_related("engins")
+        ):
+            creneaux_par_cis.setdefault(c.planning.cis_id, []).append(c)
+    existantes = set(
+        Fiche.objects.filter(planification__in=planifications, prevue_le=jour).values_list(
+            "planification_id", "engin_id", "creneau_id"
+        )
+    )
+    creees = 0
+    for planification in planifications:
+        version = versions.get(planification.gabarit_id)
+        if version is None:
+            continue
+        if planification.engin_id:
+            engins = [planification.engin] if planification.engin.statut != StatutEngin.REFORME else []
+        else:
+            engins = [
+                e
+                for e in engins_par_cis.get(planification.cis_id, [])
+                if not planification.gabarit.type_engin_id or e.type_id == planification.gabarit.type_engin_id
+            ]
+        if planification.periodicite == Periodicite.PRISE_DE_GARDE:
+            for creneau in creneaux_par_cis.get(planification.cis_id, []):
+                armes = {e.pk for e in creneau.engins.all()}
                 for engin in engins:
                     if armes and engin.pk not in armes:
                         continue
-                    creees += _creer_fiche(planification, version, engin, jour, creneau.debut, creneau)[1]
+                    creees += _creer_fiche(planification, version, engin, jour, creneau.debut, creneau, existantes)[1]
         elif _du_jour(planification, jour):
             debut = instant_local(jour, HEURE_DEFAUT)
             creneau = creneau_en_cours(planification.cis, debut)
             for engin in engins or [None]:
-                creees += _creer_fiche(planification, version, engin, jour, debut, creneau)[1]
+                creees += _creer_fiche(planification, version, engin, jour, debut, creneau, existantes)[1]
     return creees
 
 

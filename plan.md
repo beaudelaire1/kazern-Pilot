@@ -78,6 +78,59 @@ Mesures sur la base de démo (Matoury, 40 agents), avant et après correction.
 | `/verifications/` | 80 (13 sur les affectations) | à reprendre | page retirée du menu en P1 ; le choix d'engin sera refait avec un chargement groupé |
 | Autres pages principales (accueil, parc, personnel, compétences, confirmations, registre, paramétrage, visites, habillement, dossiers, documents) | 6 à 51 | — | pas de répétition au-delà de 5 |
 
+### 3.3 Diagnostic « le système est lent » (2026-12-09, 20 h 30 UTC)
+
+**Poste de travail.** Mesures avec `Get-Process` et `Win32_OperatingSystem` :
+- mémoire engagée : 27,3 Go sur une limite de 28,5 Go ;
+- RAM libre : 745 Mo sur 8 Go ;
+- compression mémoire : 1,5 Go.
+
+C'est la cause principale : Windows pagine sur le disque.
+
+| Programme | Mémoire engagée |
+|---|---|
+| Fenêtre de l'application Claude | 9,2 Go (un seul processus) |
+| VS Code (15 processus) | 2,8 Go |
+| WSL et Docker | 2,3 Go |
+| Chrome (23 processus) | 1,9 Go |
+| ChatGPT | 0,9 Go |
+
+Côté application, les deux `runserver` (avec leur rechargeur) ne pèsent que 150 Mo. Conteneurs : PostgreSQL 94 Mo, Redis 6 Mo, CPU proche de 0 %.
+
+**Base de données.** `select 1` met 1,2 ms (médiane sur 20 essais) : la latence de PostgreSQL dans Docker n'est pas en cause.
+
+**Serveur**, mesuré avec le client de test sur la base de démo, connecté. Le temps retenu est le meilleur de 2 essais, pris sur un poste saturé, donc bruité.
+
+| Page | Avant | Après |
+|---|---|---|
+| `/verifications/` (chef, garde, matériel) | 80 req., 307 à 489 ms | 30 req., 179 à 217 ms |
+| `/planning/` (tous) | 32 req., jusqu'à 323 ms | 24 req., 116 à 174 ms |
+| `/rh/` (rh) | 52 req., 401 ms | 48 req., 235 ms |
+| `/rh/formations/` | 44 req., 332 ms | 40 req., 206 ms |
+| Accueil agent | 26 req., 500 ms | 26 req., 153 ms |
+
+Les 37 pages mesurées répondent toutes sous 300 ms après correction, sauf `/rh/` côté chef (398 ms dans une mesure bruitée).
+
+**Causes corrigées.**
+- `verifications.services.planifier` tournait à chaque ouverture de « Mes vérifications » avec :
+  - une requête par planification, par version et par engin ;
+  - un `get_or_create` qui évaluait ses `defaults`, c'est-à-dire l'agent assigné et la dotation, même pour une fiche existante.
+
+  Désormais tout est chargé en lot et les fiches existantes sont lues en une requête.
+- `reassigner` faisait une requête par fiche. Il est remplacé par `reassigner_lot`, qui en fait une.
+- `Agent.__str__` lisait le grade, une requête par fiche affichée. Il est désormais chargé avec `select_related("assignee_a__grade")`.
+- Les règles de planification faisaient 10 requêtes. Elles n'en font plus qu'une, avec `valeurs_parametres`.
+- RH : les règles de compétences étaient chargées 2 fois, et les types d'engins passent en sous-requête.
+
+**Vérifié et écarté (mesuré, pas en cause).**
+- Celery est en mode immédiat, mais aucune tâche n'est appelée pendant l'affichage des pages mesurées.
+- Pas de barre de debug installée.
+- Le rendu SVG n'est pas encore en place (P2).
+
+**Garde-fou.** `core/tests/test_budget_requetes.py` borne le nombre de requêtes de 15 pages courantes sur la démo complète.
+
+**Reste à faire.** La cible de 15 requêtes par page n'est pas atteinte partout. Ce qui reste correspond à des requêtes distinctes, une par bloc : session, droits, notifications, widgets. Ce ne sont pas des N+1. L'accueil du chef (51 requêtes) sera reconstruit en P6.
+
 ## 4. Notes qualité par domaine (sur 100)
 
 Barème : cible 95, minimum 90. Note justifiée par les mesures du § 3.
@@ -85,7 +138,7 @@ Barème : cible 95, minimum 90. Note justifiée par les mesures du § 3.
 | Domaine | Avant | Après | Justification (mesures) | Forces | Faiblesses et corrections |
 |---|---|---|---|---|---|
 | Sécurité | 92 | 93 | `check --deploy` sans erreur, pip-audit et npm audit à 0, CSP stricte sans `unsafe-inline`, 2FA par rôle, verrouillage après échecs de connexion, journal d'audit immuable, chiffrement des pièces et des secrets TOTP | Moindre privilège par vue, refus journalisés | 2FA désactivée sur les comptes de démo (R2) ; pas encore de test d'intrusion (incrément 10) |
-| Performance | 82 | 90 | N+1 mesurés puis corrigés : 227 → 49 (RH), 220 → 40, 133 → 33, 42 → 32 | Calculs d'éligibilité en lot | `/verifications/` (80 requêtes) et l'accueil du chef (51) restent à regrouper (B1, P6) |
+| Performance | 82 | 92 (après diagnostic) | N+1 mesurés puis corrigés : 227 → 49 (RH), 220 → 40, 133 → 33, 42 → 32 | Calculs d'éligibilité en lot | `/verifications/` (80 requêtes) et l'accueil du chef (51) restent à regrouper (B1, P6) |
 | Maintenabilité | 90 | 91 | Applications découpées par domaine, services, sélecteurs et vues séparés, réutilisation (moteur d'éligibilité, exports, documents) | Code en français cohérent avec le métier | Surbrillance du menu déclarative (`couvre`, préfixe d'URL) depuis P1 |
 | UX/UI | 76 | 86 (après P1) | P1 : menu opérant (mobile et bureau), surbrillance dans les sous-pages, une icône par module, infobulles, personnel en cartes, fiche imprimable et en PDF, demandes de confirmation | Charte soignée, thèmes clair et sombre, états vides | **Encore sous 90** : graphiques peu lisibles (P2), accueil du chef de centre (P6), profil aptitude (P8) |
 | Infra et déploiement | 84 | 84 | Dockerfile avec HEALTHCHECK, sonde `/sante/`, secrets obligatoires en prod, logs sur la sortie standard | Démarrage refusé sans secret | Coolify, sauvegardes et procédure de retour arrière à écrire (incrément 10, D5). Sous 90, assumé jusqu'à l'incrément 10 |
@@ -217,7 +270,7 @@ Preuves P1 :
 
 ## 9. BACKLOG technique (hors P1 à P9)
 
-- [ ] B1 `/verifications/` : 13 requêtes répétées sur les affectations ; regrouper (avec P1.3).
+- [x] B1 **terminée** (80 → 30 requêtes, § 3.3) — `/verifications/` : 13 requêtes répétées sur les affectations ; regrouper (avec P1.3).
 - [ ] B2 Remesurer toutes les pages principales après P1 et P2.
 - [ ] B3 Pages publiques (connexion, invitation) : vérifier `noindex`.
 - [x] B4 Les dépendances de dev (pytest-cov, pip-audit) sont figées dans requirements/dev.txt — **terminée**.

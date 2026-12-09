@@ -104,14 +104,14 @@ def a_faire(request):
     fiches = (
         Fiche.objects.filter(cis=cis, prevue_le__range=(aujourd_hui - timedelta(days=1), aujourd_hui))
         .exclude(statut=Fiche.Statut.ANNULEE)
-        .select_related("engin__type", "version__gabarit", "planification", "assignee_a", "creneau__modele")
+        .select_related("engin__type", "version__gabarit", "planification", "assignee_a__grade", "creneau__modele")
         .order_by("statut", "echeance")
     )
     fiches = [f for f in fiches if f.statut == Fiche.Statut.A_FAIRE or f.prevue_le == aujourd_hui]
+    services.reassigner_lot(fiches)  # la feuille de garde a pu changer depuis la création des fiches
     postes = services.postes_tenus(agent, {f.creneau_id for f in fiches if f.creneau_id})
     droits = {}
     for f in fiches:
-        services.reassigner(f)  # la feuille de garde a pu changer depuis la création de la fiche
         f.retard = f.en_retard(maintenant)
         f.a_moi = services.fiche_de_l_agent(f, agent, postes)
         f.droit = droit(request, f, droits) if f.statut == Fiche.Statut.A_FAIRE else None

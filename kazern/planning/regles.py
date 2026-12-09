@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 
-from kazern.organisation.selectors import valeur_parametre
+from kazern.organisation.selectors import valeurs_parametres
 
 DEFAUTS = {
     "planning.repos_min_heures": 11,
@@ -26,8 +26,10 @@ class Regles:
 
 
 def regles(cis, a_la_date: date) -> Regles:
+    valeurs = valeurs_parametres(DEFAUTS, cis, a_la_date)  # une requête pour toutes les règles
+
     def v(cle):
-        return valeur_parametre(cle, cis, a_la_date, defaut=DEFAUTS[cle])
+        return valeurs[cle]
 
     return Regles(
         repos_min_heures=float(v("planning.repos_min_heures")),

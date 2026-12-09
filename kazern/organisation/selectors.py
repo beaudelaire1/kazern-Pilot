@@ -29,6 +29,23 @@ def valeur_parametre(cle: str, cis: CIS, a_la_date: date, defaut=_ABSENT):
     return defaut
 
 
+def valeurs_parametres(defauts: dict, cis: CIS, a_la_date: date) -> dict:
+    """Plusieurs clés en une requête, mêmes règles que `valeur_parametre` (CIS d'abord, puis la plus récente)."""
+    resultat = dict(defauts)
+    trouvees = set()
+    lignes = (
+        Parametre.objects.filter(cle__in=list(defauts), sdis_id=cis.groupement.sdis_id, date_effet__lte=a_la_date)
+        .filter(Q(cis=cis) | Q(cis__isnull=True))
+        .order_by("cle", F("cis_id").desc(nulls_last=True), "-date_effet")
+        .values_list("cle", "valeur")
+    )
+    for cle, valeur in lignes:
+        if cle not in trouvees:
+            resultat[cle] = valeur
+            trouvees.add(cle)
+    return resultat
+
+
 def sdis_de_l_instance():
     """Une instance = un SDIS (spec 21.3)."""
     from .models import SDIS

@@ -51,11 +51,11 @@ def incomplets(agents, cis, jour=None) -> list[Incomplet]:
         manques = [o for o in espace.obligations_competences(contextes[agent.id], regles, jour) if o.etat in EN_RETARD]
         if manques or agent.id in absences:
             resultat.append(Incomplet(agent=agent, manques=manques, absences=absences.get(agent.id, [])))
-    _postes_perdus(resultat, cis, contextes)
+    _postes_perdus(resultat, cis, contextes, regles)
     return sorted(resultat, key=lambda i: (-len(i.postes_perdus), -len(i.manques), i.agent.nom))
 
 
-def _postes_perdus(lignes: list[Incomplet], cis, contextes) -> None:
+def _postes_perdus(lignes: list[Incomplet], cis, contextes, regles) -> None:
     """Postes d'armement du centre que l'agent ne peut plus tenir alors qu'il en détient les compétences."""
     if not lignes:
         return
@@ -64,17 +64,16 @@ def _postes_perdus(lignes: list[Incomplet], cis, contextes) -> None:
     from kazern.planning.selectors import exigence_du_poste
 
     maintenant = timezone.now()
-    types = Engin.objects.filter(cis=cis).exclude(statut="reforme").values_list("type_id", flat=True).distinct()
+    types = Engin.objects.filter(cis=cis).exclude(statut="reforme").values("type_id")
     postes = (
-        PosteArmement.objects.filter(type_engin_id__in=list(types))
+        PosteArmement.objects.filter(type_engin_id__in=types)
         .select_related("type_engin")
         .prefetch_related("competences", "titres")
         .order_by("type_engin__code", "ordre")
     )
     agents = [ligne.agent for ligne in lignes]
     par_agent = {ligne.agent.id: ligne for ligne in lignes}
-    # Contextes et règles chargés une seule fois pour tous les postes (pas de requête par poste).
-    regles = charger_regles(agents[0].sdis_id)
+    # Contextes chargés une seule fois pour tous les postes ; règles reçues de l'appelant.
     instantanes = charger_contextes([a.id for a in agents], maintenant, maintenant)
     for poste in postes:
         exigence = exigence_du_poste(poste)
