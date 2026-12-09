@@ -220,7 +220,12 @@ Preuves P2 :
   - 142 ms (2,1 s au premier appel, poste saturé en mémoire) ;
   - 6 graphiques dessinés, 1 vide.
 - Tests : 29 verts (moteur, période, séries, droits, export).
-- **Contrôle visuel dans Chrome non fait.** Le poste n'avait plus que 48 Mo de RAM libre (31,3 Go engagés) et Chrome sans interface ne chargeait plus. À refaire quand la mémoire sera libérée.
+- Contrôle visuel dans Chrome, refait à 21 h 20 une fois la mémoire libérée :
+  - 7 graphiques, 0 erreur dans la console, export téléchargé ;
+  - clair et sombre lisibles.
+- Corrections après ce contrôle :
+  - une série toute à zéro est retirée de la légende sans changer la couleur des autres (statuts JSP et service civique absents de la démo) ;
+  - le créneau est nommé quand il n'y en a qu'un.
 
 ### P3 — Disponibilités et remplacements
 - [ ] P3.1 Le sapeur déclare une disponibilité de jour, de nuit ou libre (début et fin). Il fait de même pour l'astreinte.

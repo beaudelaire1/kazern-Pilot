@@ -294,7 +294,8 @@ def disponibilites_par_creneau(cis, periode: Periode) -> Graphique:
     return Graphique(
         cle="disponibilites-creneau",
         titre="Disponibilités par jour et par créneau",
-        description=f"Nombre moyen d'agents disponibles par jour de la semaine et par créneau, {periode.libelle}.",
+        description=f"Nombre moyen d'agents disponibles par jour de la semaine et par créneau, {periode.libelle}."
+        + (f" Créneau : {modeles[0].libelle}." if len(modeles) == 1 else ""),
         categories=list(JOURS_COURTS),
         series=[Serie(m.libelle, [moyenne(j, m) for j in range(7)]) for m in modeles],
         empile=False,

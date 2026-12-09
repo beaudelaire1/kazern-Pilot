@@ -101,7 +101,7 @@ def test_effectif_par_statut_et_aptitude(org, fabrique):
     assert sum(statut.totaux()) == 3
     aptitude = donnees.effectif_par_aptitude(cis, periode)
     par_etat = {s.libelle: sum(s.valeurs) for s in aptitude.series}
-    assert par_etat == {"Apte": 0, "Inapte": 1, "Sans décision valide": 2}
+    assert par_etat == {"Inapte": 1, "Sans décision valide": 2}  # « Apte » à zéro : série retirée
 
 
 @pytest.mark.django_db
@@ -159,7 +159,7 @@ def test_export_excel_journalise(client, org, fabrique):
     assert reponse.status_code == 200
     assert reponse["Content-Disposition"].startswith('attachment; filename="effectif-statut-')
     feuille = load_workbook(BytesIO(reponse.content)).active
-    assert [c.value for c in feuille[1]][:2] == ["Grade", "Sapeur-pompier professionnel"]
+    assert [c.value for c in feuille[1]][:2] == ["Grade", "Sapeur-pompier volontaire"]
     assert EvenementAudit.objects.filter(action=EvenementAudit.Action.EXPORT, acteur=chef).exists()
 
 
@@ -177,3 +177,9 @@ def test_activite_compte_les_interventions_validees(org):
     assert donnees.activite_mensuelle(org["a"], periode, [Fausse()]).series[0].valeurs == [0, 1, 0]
     tranche = donnees.interventions_par_tranche(org["a"], periode, [Fausse()])
     assert tranche.series[0].valeurs[1] == 1  # 4 h 30 : tranche 3-6 h
+
+
+def test_serie_vide_retiree_sans_changer_les_couleurs():
+    g = _graphique(series=[Serie("Un", [1, 2]), Serie("Vide", [0, 0]), Serie("Trois", [0, 1])])
+    assert g.legende == [("serie-1", "Un"), ("serie-3", "Trois")]
+    assert 'class="marque serie-3"' in str(g.svg) and "serie-2" not in str(g.svg)

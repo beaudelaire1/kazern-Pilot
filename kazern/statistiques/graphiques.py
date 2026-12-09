@@ -24,6 +24,7 @@ ECART = 2  # espace entre deux segments ou deux barres voisines
 class Serie:
     libelle: str
     valeurs: list[float]
+    rang: int = 0  # couleur `serie-<rang>` : fixée par l'ordre déclaré, conservée si une série vide est retirée
 
 
 @dataclass
@@ -42,6 +43,14 @@ class Graphique:
     note: str = ""
     ident: str = field(default_factory=lambda: f"g{uuid.uuid4().hex[:8]}")
 
+    def __post_init__(self):
+        for i, serie in enumerate(self.series, start=1):
+            serie.rang = serie.rang or i
+        # Une série toute à zéro n'apporte rien (ni barre, ni ligne de légende) ; les couleurs des autres ne bougent pas.
+        pleines = [serie for serie in self.series if any(serie.valeurs)]
+        if pleines:
+            self.series = pleines
+
     @property
     def vide(self) -> bool:
         return not any(v for s in self.series for v in s.valeurs)
@@ -55,7 +64,7 @@ class Graphique:
 
     @property
     def legende(self) -> list[tuple[str, str]]:
-        return [(f"serie-{i + 1}", s.libelle) for i, s in enumerate(self.series)] if len(self.series) > 1 else []
+        return [(f"serie-{s.rang}", s.libelle) for s in self.series] if len(self.series) > 1 else []
 
     @property
     def entetes(self) -> list[str]:
@@ -157,7 +166,7 @@ def _vertical(g: Graphique, graduation, haut) -> tuple[int, str]:
         if g.empile:
             largeur = min(44, bande * 0.62)
             y = base
-            for k, s in enumerate(g.series):
+            for s in g.series:
                 v = s.valeurs[i]
                 if not v:
                     continue
@@ -165,7 +174,12 @@ def _vertical(g: Graphique, graduation, haut) -> tuple[int, str]:
                 y -= h
                 parties.append(
                     _rect(
-                        centre - largeur / 2, y, largeur, max(h - ECART, min(h, 1)), f"serie-{k + 1}", _info(g, i, s, v)
+                        centre - largeur / 2,
+                        y,
+                        largeur,
+                        max(h - ECART, min(h, 1)),
+                        f"serie-{s.rang}",
+                        _info(g, i, s, v),
                     )
                 )
             total = sum(s.valeurs[i] for s in g.series)
@@ -179,7 +193,7 @@ def _vertical(g: Graphique, graduation, haut) -> tuple[int, str]:
                 v = s.valeurs[i]
                 x = centre - groupe / 2 + k * largeur
                 h = v / haut * hauteur_trace
-                parties.append(_rect(x, base - h, largeur - ECART, h, f"serie-{k + 1}", _info(g, i, s, v)))
+                parties.append(_rect(x, base - h, largeur - ECART, h, f"serie-{s.rang}", _info(g, i, s, v)))
                 if v and largeur >= 18:
                     parties.append(_texte(x + (largeur - ECART) / 2, base - h - 5, nombre(v), "valeur"))
     return hauteur, "".join(parties)
@@ -201,12 +215,12 @@ def _horizontal(g: Graphique, graduation, haut) -> tuple[int, str]:
         y = dessus + i * ligne + (ligne - epaisseur) / 2
         parties.append(_texte(gauche - 8, y + epaisseur / 2 + 4, categorie, "libelle-axe", "end"))
         x = gauche
-        for k, s in enumerate(g.series):
+        for s in g.series:
             v = s.valeurs[i]
             if not v:
                 continue
             longueur = v / haut * largeur_trace
-            parties.append(_rect(x, y, longueur - ECART, epaisseur, f"serie-{k + 1}", _info(g, i, s, v)))
+            parties.append(_rect(x, y, longueur - ECART, epaisseur, f"serie-{s.rang}", _info(g, i, s, v)))
             x += longueur
         total = sum(s.valeurs[i] for s in g.series)
         parties.append(_texte(x + 6, y + epaisseur / 2 + 4, nombre(total, g.unite), "valeur", "start"))
