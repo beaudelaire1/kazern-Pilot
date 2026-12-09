@@ -1,0 +1,31 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Compteurs — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Compteurs{% endblock %}
+{% block contenu %}
+{% include "planning/_onglets.html" %}
+<div class="barre-outils">
+  <form class="filtres verre" method="get">
+    {% if centres|length > 1 %}<label>Centre <select name="cis" data-soumission-auto>{% for c in centres %}<option value="{{ c.pk }}"{% if c.pk == cis.pk %} selected{% endif %}>{{ c.nom }}</option>{% endfor %}</select></label>{% endif %}
+    <label>Période <select name="periode" data-soumission-auto>{% for cle, libelle in periodes.items %}<option value="{{ cle }}"{% if cle == periode %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select></label>
+    <noscript><button class="bouton bouton--discret" type="submit">Afficher</button></noscript>
+  </form>
+  <p class="texte-doux">Du {{ debut|date:"d/m/Y" }} au {{ fin|date:"d/m/Y" }} · pénibilité moyenne {{ moyenne_penibilite|floatformat:1 }}</p>
+</div>
+<section class="verre carte carte--table">
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Agent</th><th scope="col">Statut</th><th scope="col">Heures (garde + astreinte)</th><th scope="col">Gardes</th><th scope="col">Nuits</th><th scope="col">Week-ends</th><th scope="col">Fériés</th><th scope="col">Équité</th></tr></thead>
+    <tbody>
+      {% for agent, c in lignes %}
+        <tr>
+          <td><a class="lien-fort" href="{% url 'personnel:fiche' agent.uid %}">{{ agent.nom|upper }} {{ agent.prenom }}</a></td>
+          <td>{{ agent.get_statut_display }}</td>
+          <td><div class="jauge"><progress max="{{ maxi }}" value="{{ c.heures_total }}"></progress><span class="chiffres">{{ c.heures_garde|floatformat:"0" }} h{% if c.heures_astreinte %} + {{ c.heures_astreinte|floatformat:"0" }} h{% endif %}</span></div></td>
+          <td class="chiffres">{{ c.gardes }}</td><td class="chiffres">{{ c.nuits }}</td><td class="chiffres">{{ c.week_ends }}</td><td class="chiffres">{{ c.feries }}</td>
+          <td>{% with p=c.nuits|add:c.week_ends|add:c.feries %}{% if p > seuil_equite %}{% etat "attente" "Au-dessus" %}{% else %}{% etat "ok" "Équilibré" %}{% endif %}{% endwith %}</td>
+        </tr>
+      {% empty %}<tr><td colspan="8"><p class="vide">Aucun agent sur la période.</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

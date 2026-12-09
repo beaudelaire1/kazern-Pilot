@@ -17,7 +17,7 @@ class Module:
 
 MODULES = (
     Module("Tableau de bord", "tableau", "core:accueil", 1),
-    Module("Planning des gardes", "calendrier", None, 3),
+    Module("Planning des gardes", "calendrier", "planning:calendrier", 3),
     Module("Confirmations", "coche", None, 4),
     Module("Personnel", "personnes", "personnel:annuaire", 2),
     Module("Compétences et formation", "diplome", "competences:referentiel", 2),

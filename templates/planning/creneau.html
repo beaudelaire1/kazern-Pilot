@@ -1,0 +1,76 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}{{ creneau.modele.libelle }} du {{ creneau.debut|date:"d/m/Y" }}{% endblock %}
+{% block titre_page %}Armement du créneau{% endblock %}
+{% block contenu %}
+{% include "planning/_onglets.html" %}
+<a class="lien-retour" href="{% url 'planning:calendrier' %}?cis={{ creneau.planning.cis_id }}&mois={{ creneau.planning.mois|date:'Y-m' }}">{% icone "fleche-gauche" %}Calendrier</a>
+
+<section class="verre carte entete-fiche">
+  <div class="avatar avatar--creneau" aria-hidden="true">{{ creneau.modele.code }}</div>
+  <div class="entete-fiche-texte">
+    <p class="surtitre">{{ creneau.planning.cis.nom }} · {{ creneau.get_regime_display }}</p>
+    <h2 class="titre-section">{{ creneau.modele.libelle }}</h2>
+    <p class="texte-doux">Du {{ creneau.debut|date:"l j F à H:i" }} au {{ creneau.fin|date:"l j F à H:i" }}</p>
+    {% if verrouille %}{% etat "inactif" "Verrouillé : créneau terminé ou planning verrouillé" %}{% elif creneau.planning.etat == "brouillon" %}{% etat "attente" "Brouillon" %}{% else %}{% etat "ok" "Publié : toute modification est notifiée" %}{% endif %}
+  </div>
+  <div class="actions-page">
+    <a class="bouton bouton--discret" href="{% url 'planning:jour' %}?cis={{ creneau.planning.cis_id }}&jour={{ creneau.debut|date:'Y-m-d' }}">{% icone "imprimer" %}Feuille du jour</a>
+  </div>
+</section>
+
+<div class="grille-armement">
+  {% for bloc in engins %}
+    <section class="verre carte carte-engin">
+      <div class="carte-entete">
+        <h3 class="carte-titre">{% icone "engin" %} {{ bloc.engin.indicatif }}</h3>
+        {% if bloc.armable %}{% etat "ok" "Armé" %}{% else %}{% etat "alerte" "Non armable" %}{% endif %}
+      </div>
+      <ul class="liste-postes">
+        {% for ligne in bloc.lignes %}
+          <li class="poste{% if not ligne.affectation and ligne.obligatoire %} poste--vide{% endif %}">
+            <div class="poste-fonction"><strong>{{ ligne.poste }}</strong>{% if not ligne.obligatoire %}<small>facultatif</small>{% endif %}</div>
+            <div class="poste-titulaire">
+              {% if ligne.affectation %}
+                <span>{{ ligne.affectation.agent.grade.code|default:"" }} <strong>{{ ligne.affectation.agent.nom|upper }}</strong> {{ ligne.affectation.agent.prenom }}</span>
+                {% if ligne.affectation.justification_derogation %}<span class="puce puce--forte" title="{{ ligne.affectation.justification_derogation }}">Dérogation</span>{% endif %}
+              {% else %}
+                <span class="texte-doux">Non pourvu</span>
+              {% endif %}
+            </div>
+            {% if planifier %}
+              <div class="poste-actions">
+                <button class="bouton-icone bouton-icone--fort" type="button"
+                  hx-get="{% url 'planning:candidats' creneau.pk %}?engin={{ ligne.engin_id }}&poste={{ ligne.poste_id }}"
+                  hx-target="#panneau-candidats" hx-swap="innerHTML" data-ouvre-panneau>
+                  {% if ligne.affectation %}{% icone "personnes" libelle="Remplacer "|add:ligne.poste %}{% else %}{% icone "plus" libelle="Affecter "|add:ligne.poste %}{% endif %}
+                </button>
+                {% if ligne.affectation %}
+                  <form method="post" action="{% url 'planning:retirer' ligne.affectation.pk %}">{% csrf_token %}
+                    <button class="bouton-icone" type="submit">{% icone "croix" libelle="Retirer du poste" %}</button>
+                  </form>
+                {% endif %}
+              </div>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% empty %}
+    <p class="vide">Aucun engin armé sur ce créneau.</p>
+  {% endfor %}
+  {% if renforts %}
+    <section class="verre carte">
+      <h3 class="carte-titre">Renforts</h3>
+      <ul class="liste-lignes">{% for a in renforts %}<li class="ligne verre">{{ a.agent }}</li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+</div>
+
+{% if planifier %}
+<section class="verre carte panneau-candidats" id="panneau-candidats" aria-live="polite">
+  <h3 class="carte-titre">Candidats</h3>
+  <p class="texte-doux">Choisissez « Affecter » sur un poste : les agents du centre s'affichent avec leur éligibilité, leur disponibilité et les alertes de repos, de plafond et d'équité.</p>
+</section>
+{% endif %}
+{% endblock %}

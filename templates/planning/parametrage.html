@@ -1,0 +1,85 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Paramétrage du planning — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Paramétrage{% endblock %}
+{% block contenu %}
+{% include "planning/_onglets.html" %}
+<div class="barre-outils">{% include "planning/_choix_cis.html" %}<p class="texte-doux">Créneaux, engins armés, équipes et cycles de {{ cis.nom }}. Les modifications s'appliquent aux plannings créés ensuite.</p></div>
+
+<div class="grille-fiche grille-fiche--large">
+  <section class="verre carte" id="modele">
+    <div class="carte-entete"><h3 class="carte-titre">{% icone "horloge" %} Créneaux</h3></div>
+    <ul class="liste-lignes">
+      {% for m in modeles %}
+        <li class="ligne verre"><span class="pastille-code">{{ m.code }}</span>
+          <div class="ligne-texte"><strong>{{ m.libelle }}</strong><span class="bloc texte-doux">{{ m.heure_debut|time:"H:i" }} · {{ m.duree_heures }} h · {{ m.get_regime_display }}{% if m.nuit %} · nuit{% endif %}{% if m.jours != "1111111" %} · jours {{ m.jours }}{% endif %}</span></div>
+          {% if not m.actif %}{% etat "inactif" "Inactif" %}{% endif %}
+          <a class="bouton-icone" href="?cis={{ cis.pk }}&objet=modele&pk={{ m.pk }}#modele">{% icone "crayon" libelle="Modifier" %}</a></li>
+      {% empty %}<li class="vide">Aucun créneau : ajoutez par exemple « Garde 24 h » à 07:30.</li>{% endfor %}
+    </ul>
+    <details class="volet"{% if objet_ouvert == "modele" %} open{% endif %}><summary class="bouton bouton--discret">{% icone "plus" %}{% if formulaires.modele.instance.pk %}Modifier {{ formulaires.modele.instance.code }}{% else %}Ajouter un créneau{% endif %}</summary>
+      <form class="formulaire formulaire--grille" method="post">{% csrf_token %}<input type="hidden" name="objet" value="modele"><input type="hidden" name="cis" value="{{ cis.pk }}">{% if formulaires.modele.instance.pk %}<input type="hidden" name="pk" value="{{ formulaires.modele.instance.pk }}">{% endif %}
+        {% include "partials/formulaire.html" with formulaire=formulaires.modele %}
+        <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Enregistrer</button></div>
+      </form>
+    </details>
+  </section>
+
+  <section class="verre carte" id="engin">
+    <div class="carte-entete"><h3 class="carte-titre">{% icone "engin" %} Engins et postes</h3></div>
+    <ul class="liste-lignes">
+      {% for e in engins %}
+        <li class="ligne verre ligne--formulaire">
+          <div class="ligne-texte"><strong>{{ e.indicatif }}</strong>
+            <span class="bloc texte-doux">{{ e.type.libelle }}{% if e.numero_parc %} · parc {{ e.numero_parc }}{% endif %}</span>
+            <span class="cellule-puces">{% for p in e.type.postes.all %}<span class="puce" title="{% for c in p.competences.all %}{{ c.code }} {% endfor %}">{{ p.libelle }}</span>{% endfor %}</span></div>
+          {% if e.statut == "en_service" %}{% etat "ok" e.get_statut_display %}{% elif e.statut == "maintenance" %}{% etat "maintenance" e.get_statut_display %}{% else %}{% etat "inactif" e.get_statut_display %}{% endif %}
+          <a class="bouton-icone" href="?cis={{ cis.pk }}&objet=engin&pk={{ e.pk }}#engin">{% icone "crayon" libelle="Modifier" %}</a>
+        </li>
+      {% empty %}<li class="vide">Aucun engin.</li>{% endfor %}
+    </ul>
+    <details class="volet"{% if objet_ouvert == "engin" %} open{% endif %}><summary class="bouton bouton--discret">{% icone "plus" %}{% if formulaires.engin.instance.pk %}Modifier {{ formulaires.engin.instance }}{% else %}Ajouter un engin{% endif %}</summary>
+      <form class="formulaire formulaire--grille" method="post">{% csrf_token %}<input type="hidden" name="objet" value="engin"><input type="hidden" name="cis" value="{{ cis.pk }}">{% if formulaires.engin.instance.pk %}<input type="hidden" name="pk" value="{{ formulaires.engin.instance.pk }}">{% endif %}
+        {% include "partials/formulaire.html" with formulaire=formulaires.engin %}
+        <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Enregistrer</button></div>
+      </form>
+    </details>
+  </section>
+
+  <section class="verre carte" id="equipe">
+    <div class="carte-entete"><h3 class="carte-titre">{% icone "personnes" %} Équipes SPP</h3></div>
+    <ul class="liste-lignes">
+      {% for eq in equipes %}
+        <li class="ligne verre"><span class="pastille-code">{{ eq.nom }}</span>
+          <div class="ligne-texte"><span class="cellule-puces">{% for a in eq.membres.all %}<span class="puce">{{ a.nom|upper }} {{ a.prenom|first }}.</span>{% empty %}<span class="texte-doux">Aucun membre</span>{% endfor %}</span></div>
+          <a class="bouton-icone" href="?cis={{ cis.pk }}&objet=equipe&pk={{ eq.pk }}#equipe">{% icone "crayon" libelle="Modifier" %}</a></li>
+      {% empty %}<li class="vide">Aucune équipe. Les SPV n'en ont pas besoin : ils déclarent leurs disponibilités.</li>{% endfor %}
+    </ul>
+    <details class="volet"{% if objet_ouvert == "equipe" %} open{% endif %}><summary class="bouton bouton--discret">{% icone "plus" %}{% if formulaires.equipe.instance.pk %}Modifier l'équipe {{ formulaires.equipe.instance.nom }}{% else %}Ajouter une équipe{% endif %}</summary>
+      <form class="formulaire" method="post">{% csrf_token %}<input type="hidden" name="objet" value="equipe"><input type="hidden" name="cis" value="{{ cis.pk }}">{% if formulaires.equipe.instance.pk %}<input type="hidden" name="pk" value="{{ formulaires.equipe.instance.pk }}">{% endif %}
+        {% include "partials/formulaire.html" with formulaire=formulaires.equipe %}
+        <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Enregistrer</button></div>
+      </form>
+    </details>
+  </section>
+
+  <section class="verre carte" id="cycle">
+    <div class="carte-entete"><h3 class="carte-titre">{% icone "calendrier" %} Cycles</h3></div>
+    <ul class="liste-lignes">
+      {% for c in cycles %}
+        <li class="ligne verre"><div class="ligne-texte"><strong>{{ c.libelle }}</strong>
+          <span class="bloc texte-doux">{{ c.modele.libelle }} · depuis le {{ c.date_reference|date:"d/m/Y" }}</span>
+          <span class="cellule-puces">{% for id in c.sequence %}<span class="puce">{% if id %}{% for k, v in noms_equipes.items %}{% if k == id %}{{ v }}{% endif %}{% endfor %}{% else %}—{% endif %}</span>{% endfor %}</span></div>
+          {% if c.actif %}{% etat "ok" "Actif" %}{% else %}{% etat "inactif" "Inactif" %}{% endif %}
+          <a class="bouton-icone" href="?cis={{ cis.pk }}&objet=cycle&pk={{ c.pk }}#cycle">{% icone "crayon" libelle="Modifier" %}</a></li>
+      {% empty %}<li class="vide">Aucun cycle.</li>{% endfor %}
+    </ul>
+    <details class="volet"{% if objet_ouvert == "cycle" %} open{% endif %}><summary class="bouton bouton--discret">{% icone "plus" %}{% if formulaires.cycle.instance.pk %}Modifier le cycle{% else %}Ajouter un cycle{% endif %}</summary>
+      <form class="formulaire" method="post">{% csrf_token %}<input type="hidden" name="objet" value="cycle"><input type="hidden" name="cis" value="{{ cis.pk }}">{% if formulaires.cycle.instance.pk %}<input type="hidden" name="pk" value="{{ formulaires.cycle.instance.pk }}">{% endif %}
+        {% include "partials/formulaire.html" with formulaire=formulaires.cycle %}
+        <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Enregistrer</button></div>
+      </form>
+    </details>
+  </section>
+</div>
+{% endblock %}

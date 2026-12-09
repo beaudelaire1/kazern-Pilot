@@ -1,0 +1,74 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Mes gardes{% endblock %}
+{% block titre_page %}Mes gardes{% endblock %}
+{% block contenu %}
+{% include "planning/_onglets.html" %}
+{% if not agent %}
+  <section class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "utilisateur" %}</span>
+    <h3 class="carte-titre">Aucune fiche agent liée à votre compte</h3><p class="texte-doux">Votre planning individuel apparaîtra dès que les RH auront rattaché votre compte à votre fiche.</p></section>
+{% else %}
+<div class="grille-fiche">
+  <section class="verre carte carte-prochaine">
+    <p class="surtitre">Prochaine garde</p>
+    {% if prochaine %}
+      <h2 class="titre-section">{{ prochaine.debut|date:"l j F" }}</h2>
+      <p class="prochaine-horaire chiffres">{{ prochaine.debut|date:"H:i" }} → {{ prochaine.fin|date:"D j H:i" }}</p>
+      <p><span class="pastille-code">{{ prochaine.creneau.modele.code }}</span> {{ prochaine.creneau.planning.cis.nom }} · {% if prochaine.poste %}{{ prochaine.engin }} — {{ prochaine.poste.libelle }}{% else %}Renfort{% endif %}</p>
+    {% else %}
+      <p class="vide">Aucune garde publiée dans les quatre prochains mois.</p>
+    {% endif %}
+  </section>
+  <section class="verre carte">
+    <p class="surtitre">{{ libelle_mois }}</p>
+    <h3 class="carte-titre">Mes compteurs</h3>
+    <dl class="compteurs-mini">
+      <div><dt>Heures de garde</dt><dd class="chiffres">{{ compteur.heures_garde|floatformat:"0" }}</dd></div>
+      <div><dt>Astreinte</dt><dd class="chiffres">{{ compteur.heures_astreinte|floatformat:"0" }}</dd></div>
+      <div><dt>Nuits</dt><dd class="chiffres">{{ compteur.nuits }}</dd></div>
+      <div><dt>Week-ends</dt><dd class="chiffres">{{ compteur.week_ends }}</dd></div>
+      <div><dt>Fériés</dt><dd class="chiffres">{{ compteur.feries }}</dd></div>
+    </dl>
+  </section>
+  <section class="verre carte">
+    <h3 class="carte-titre">Agenda du téléphone</h3>
+    <p class="texte-doux">Abonnez votre agenda (Google, Apple, Outlook) à vos gardes publiées. Le lien est secret : ne le partagez pas. Vous pouvez le révoquer à tout moment.</p>
+    {% if url_ics %}
+      <label class="champ"><span>Votre lien (affiché une seule fois)</span><input class="champ-copie" readonly value="{{ url_ics }}" data-selection-auto></label>
+    {% endif %}
+    <form class="actions-formulaire" method="post" action="{% url 'planning:regenerer_ics' %}">{% csrf_token %}
+      <button class="bouton bouton--discret" type="submit" name="action" value="regenerer">{% icone "calendrier" %}{% if ics_actif %}Nouveau lien{% else %}Créer mon lien{% endif %}</button>
+      {% if ics_actif %}<button class="bouton bouton--discret" type="submit" name="action" value="revoquer">{% icone "croix" %}Révoquer</button>{% endif %}
+    </form>
+  </section>
+</div>
+
+<section class="verre carte carte--table">
+  <div class="carte-entete"><h3 class="carte-titre">À venir</h3><a class="bouton bouton--discret" href="{% url 'planning:disponibilites' %}">{% icone "coche" %}Mes disponibilités</a></div>
+  <ul class="liste-gardes">
+    {% for g in a_venir %}
+      <li class="garde verre">
+        <div class="garde-date"><span class="garde-jour">{{ g.debut|date:"d" }}</span><span class="garde-mois">{{ g.debut|date:"M" }}</span></div>
+        <div class="ligne-texte">
+          <strong><span class="pastille-code">{{ g.creneau.modele.code }}</span> {{ g.debut|date:"l H:i" }} → {{ g.fin|date:"H:i" }}</strong>
+          <span class="bloc texte-doux">{{ g.creneau.planning.cis.nom }} · {% if g.poste %}{{ g.engin }} — {{ g.poste.libelle }}{% else %}Renfort{% endif %}</span>
+        </div>
+        {% if g.pk in echanges_en_cours %}{% etat "attente" "Échange en cours" %}
+        {% else %}<a class="bouton bouton--discret bouton--petit" href="{% url 'planning:demander_echange' g.pk %}">{% icone "fleche-droite" %}<span>Échanger</span></a>{% endif %}
+      </li>
+    {% empty %}
+      <li class="vide">Aucune garde à venir.</li>
+    {% endfor %}
+  </ul>
+</section>
+
+{% if passees %}
+<section class="verre carte carte--table">
+  <h3 class="carte-titre">Dernières gardes</h3>
+  <div class="table-defilante"><table class="table">
+    <tbody>{% for g in passees %}<tr><td class="chiffres">{{ g.debut|date:"D d/m H:i" }}</td><td>{{ g.creneau.modele.libelle }}</td><td>{% if g.poste %}{{ g.engin }} — {{ g.poste.libelle }}{% else %}Renfort{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

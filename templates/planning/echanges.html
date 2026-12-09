@@ -1,0 +1,64 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Échanges de gardes{% endblock %}
+{% block titre_page %}Échanges et remplacements{% endblock %}
+{% block contenu %}
+{% include "planning/_onglets.html" %}
+<p class="texte-doux note-info">{% icone "fleche-droite" %} Un échange suit trois étapes : votre demande, l'accord du remplaçant, puis la validation du chef après contrôle d'éligibilité. Pour demander un échange, ouvrez « Mes gardes ».</p>
+
+<div class="grille-fiche">
+  <section class="verre carte">
+    <h3 class="carte-titre">On vous sollicite</h3>
+    <ul class="liste-lignes">
+      {% for e in a_repondre %}
+        <li class="ligne verre ligne--formulaire">
+          <div class="ligne-texte"><strong>{{ e.demandeur }}</strong>
+            <span class="bloc texte-doux">{{ e.affectation.creneau.modele.libelle }} du {{ e.affectation.debut|date:"D d/m H:i" }} · {{ e.affectation.engin|default:"" }} {{ e.affectation.poste.libelle|default:"renfort" }}</span>
+            {% if e.motif %}<span class="bloc">« {{ e.motif }} »</span>{% endif %}</div>
+          <form class="formulaire-en-ligne" method="post" action="{% url 'planning:repondre_echange' e.pk %}">{% csrf_token %}
+            <button class="bouton bouton--principal bouton--petit" name="reponse" value="oui">{% icone "coche" %}<span>J'accepte</span></button>
+            <button class="bouton bouton--discret bouton--petit" name="reponse" value="non">{% icone "croix" %}<span>Je refuse</span></button>
+          </form>
+        </li>
+      {% empty %}<li class="vide">Aucune demande en attente de votre réponse.</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="verre carte">
+    <h3 class="carte-titre">Mes demandes</h3>
+    <ul class="liste-lignes">
+      {% for e in mes_demandes %}
+        <li class="ligne verre"><div class="ligne-texte"><strong>→ {{ e.remplacant }}</strong>
+          <span class="bloc texte-doux">{{ e.affectation.creneau.modele.code }} du {{ e.affectation.debut|date:"D d/m H:i" }}</span></div>
+          {% if e.etat == "valide" %}{% etat "ok" e.get_etat_display %}{% elif e.etat == "refuse" or e.etat == "annule" %}{% etat "inactif" e.get_etat_display %}{% else %}{% etat "attente" e.get_etat_display %}{% endif %}
+        </li>
+      {% empty %}<li class="vide">Vous n'avez demandé aucun échange.</li>{% endfor %}
+    </ul>
+  </section>
+
+  {% if valideur %}
+  <section class="verre carte carte--large">
+    <h3 class="carte-titre">À valider</h3>
+    <ul class="liste-lignes">
+      {% for e in a_valider %}
+        <li class="ligne verre ligne--formulaire">
+          <div class="ligne-texte"><strong>{{ e.demandeur }} → {{ e.remplacant }}</strong>
+            <span class="bloc texte-doux">{{ e.affectation.creneau.planning.cis.nom }} · {{ e.affectation.creneau.modele.libelle }} du {{ e.affectation.debut|date:"D d/m H:i" }} · {{ e.affectation.engin|default:"" }} {{ e.affectation.poste.libelle|default:"renfort" }}</span></div>
+          <form class="formulaire-en-ligne" method="post" action="{% url 'planning:valider_echange' e.pk %}">{% csrf_token %}
+            <label class="sr-only" for="j{{ e.pk }}">Justification si alerte</label>
+            <input id="j{{ e.pk }}" name="justification" placeholder="Justification (si alerte)">
+            <button class="bouton bouton--principal bouton--petit" name="decision" value="valider">{% icone "coche" %}<span>Valider</span></button>
+            <button class="bouton bouton--discret bouton--petit" name="decision" value="refuser">{% icone "croix" %}<span>Refuser</span></button>
+          </form>
+        </li>
+      {% empty %}<li class="vide">Aucun échange en attente de validation.</li>{% endfor %}
+    </ul>
+    {% if historique %}
+      <details class="historique"><summary>Derniers échanges traités</summary>
+        <ul class="liste-lignes">{% for e in historique %}<li class="ligne"><span class="ligne-texte">{{ e.demandeur }} → {{ e.remplacant }} · {{ e.affectation.debut|date:"d/m" }}</span>{% if e.etat == "valide" %}{% etat "ok" e.get_etat_display %}{% else %}{% etat "inactif" e.get_etat_display %}{% endif %}</li>{% endfor %}</ul>
+      </details>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

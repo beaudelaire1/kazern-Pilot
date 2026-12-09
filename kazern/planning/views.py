@@ -1,0 +1,786 @@
+"""Vues du planning des gardes (spec 4) : fines, contrôle rôle + périmètre systématique."""
+
+from datetime import date, datetime, timedelta
+
+from dateutil.relativedelta import relativedelta
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from kazern.comptes.models import Role
+from kazern.comptes.perimetre import a_role, cis_accessibles
+from kazern.core.temps import fuseau
+from kazern.core.vues import refuser
+from kazern.materiel.models import Engin, PosteArmement
+from kazern.organisation.models import CIS
+from kazern.personnel.models import Agent
+
+from . import forms, selectors, services
+from .models import (
+    AffectationGarde,
+    Creneau,
+    Cycle,
+    Disponibilite,
+    Echange,
+    Equipe,
+    JetonCalendrier,
+    ModeleCreneau,
+    Planning,
+)
+from .regles import regles as regles_planning
+
+ROLES_PLANIFICATION = (Role.CHEF_CENTRE, Role.ADMINISTRATEUR)
+ROLES_VALIDATION_ECHANGE = (Role.CHEF_CENTRE, Role.CHEF_GARDE, Role.ADMINISTRATEUR)
+MOIS = [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+]
+JOURS_COURTS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
+
+
+# --- Outils ---------------------------------------------------------------------------------------
+
+
+def _mois(request) -> date:
+    try:
+        annee, mois = request.GET.get("mois", "").split("-")
+        return date(int(annee), int(mois), 1)
+    except (ValueError, TypeError):
+        return timezone.localdate().replace(day=1)
+
+
+def _jour(request) -> date:
+    try:
+        return date.fromisoformat(request.GET.get("jour", ""))
+    except ValueError:
+        return timezone.localdate()
+
+
+def libelle_mois(mois: date) -> str:
+    return f"{MOIS[mois.month - 1]} {mois.year}"
+
+
+def _agent_connecte(request) -> Agent | None:
+    return Agent.objects.filter(utilisateur=request.user).select_related("grade").first()
+
+
+def _cis(request, roles=None) -> tuple[CIS, list[CIS]]:
+    """CIS choisi dans le périmètre (paramètre, sinon mémorisé en session, sinon le premier)."""
+    ids = cis_accessibles(request.user, roles)
+    agent = _agent_connecte(request)
+    if agent:
+        ids |= set(agent.affectations.values_list("cis_id", flat=True)) if roles is None else set()
+    centres = list(CIS.objects.filter(pk__in=ids).order_by("nom"))
+    if not centres:
+        refuser(request, "aucun centre dans le périmètre")
+    voulu = request.GET.get("cis") or request.POST.get("cis") or request.session.get("kp_cis")
+    choisi = next((c for c in centres if str(c.pk) == str(voulu)), centres[0])
+    request.session["kp_cis"] = choisi.pk
+    return choisi, centres
+
+
+def _exiger(request, roles, cis_id, objet=None):
+    if not a_role(request.user, roles, cis_id):
+        refuser(request, "rôle insuffisant pour ce centre", objet)
+
+
+def _peut_planifier(request, cis_id) -> bool:
+    return a_role(request.user, ROLES_PLANIFICATION, cis_id)
+
+
+def _erreurs(request, erreur: services.ErreurPlanning):
+    for motif in erreur.motifs:
+        messages.error(request, motif[:1].upper() + motif[1:])
+
+
+# --- Calendrier mensuel du centre (spec 4.6, 19.6) --------------------------------------------------
+
+
+@login_required
+def calendrier(request):
+    cis, centres = _cis(request)
+    mois = _mois(request)
+    planifier = _peut_planifier(request, cis.pk)
+    planning = Planning.objects.filter(cis=cis, mois=mois).first()
+    if planning and planning.etat == Planning.Etat.BROUILLON and not planifier:
+        planning = None  # un brouillon n'est visible que du chef de centre
+    regles = regles_planning(cis, mois)
+    semaines = selectors.grille_mensuelle(planning, regles.feries_locaux) if planning else []
+    cases = [c for s in semaines for j in s if j.dans_le_mois for c in j.cases]
+    contexte = {
+        "cis": cis,
+        "centres": centres,
+        "mois": mois,
+        "libelle_mois": libelle_mois(mois),
+        "precedent": mois - relativedelta(months=1),
+        "suivant": mois + relativedelta(months=1),
+        "planning": planning,
+        "semaines": semaines,
+        "jours_courts": JOURS_COURTS,
+        "planifier": planifier,
+        "modeles_actifs": ModeleCreneau.objects.filter(cis=cis, actif=True).exists(),
+        "synthese": {
+            "creneaux": len(cases),
+            "complets": sum(c.etat == "ok" for c in cases),
+            "partiels": sum(c.etat == "attente" for c in cases),
+            "critiques": sum(c.etat == "alerte" for c in cases),
+            "postes": sum(c.total for c in cases),
+            "pourvus": sum(c.pourvus for c in cases),
+        },
+        "limite_dispos": services.date_limite_disponibilites(cis, mois),
+    }
+    return render(request, "planning/calendrier.html", contexte)
+
+
+@login_required
+@require_POST
+def creer_planning(request):
+    cis, _ = _cis(request, ROLES_PLANIFICATION)
+    _exiger(request, ROLES_PLANIFICATION, cis.pk)
+    mois = _mois(request) if request.GET.get("mois") else date.fromisoformat(request.POST["mois"] + "-01")
+    planning = services.creer_planning(cis, mois)
+    messages.success(request, f"Planning de {libelle_mois(mois)} prêt : {planning.creneaux.count()} créneaux.")
+    return redirect(f"{reverse('planning:calendrier')}?cis={cis.pk}&mois={mois:%Y-%m}")
+
+
+def _planning(request, pk, roles=ROLES_PLANIFICATION) -> Planning:
+    planning = get_object_or_404(Planning.objects.select_related("cis__groupement"), pk=pk)
+    _exiger(request, roles, planning.cis_id, planning)
+    return planning
+
+
+@login_required
+def generation(request, pk):
+    """Aperçu de la proposition automatique : aucune écriture avant validation (spec 4.3, 21.5)."""
+    planning = _planning(request, pk)
+    if request.method == "POST":
+        if planning.etat == Planning.Etat.VERROUILLE:
+            messages.error(request, "Planning verrouillé.")
+        else:
+            proposition = services.appliquer_proposition(planning, request.user)
+            messages.success(
+                request,
+                f"{len(proposition.affectations)} affectations enregistrées ; {len(proposition.non_pourvus)} postes restent à pourvoir.",
+            )
+        return redirect(f"{reverse('planning:calendrier')}?cis={planning.cis_id}&mois={planning.mois:%Y-%m}")
+    proposition = services.generer_proposition(planning)
+    creneaux = {c.id: c for c in planning.creneaux.select_related("modele")}
+    agents = {
+        a.id: a
+        for a in Agent.objects.filter(pk__in={p.agent_id for p in proposition.affectations}).select_related("grade")
+    }
+    engins = {e.id: e for e in Engin.objects.filter(cis=planning.cis)}
+    postes = {p.id: p for p in PosteArmement.objects.filter(type_engin__sdis=planning.cis.groupement.sdis_id)}
+    par_creneau: dict[int, dict] = {}
+    for p in proposition.affectations:
+        bloc = par_creneau.setdefault(p.creneau_id, {"creneau": creneaux[p.creneau_id], "lignes": [], "manques": []})
+        bloc["lignes"].append((engins[p.engin_id], postes[p.poste_id], agents[p.agent_id]))
+    for creneau_id, engin_id, poste_id, raison in proposition.non_pourvus:
+        bloc = par_creneau.setdefault(creneau_id, {"creneau": creneaux[creneau_id], "lignes": [], "manques": []})
+        bloc["manques"].append((engins[engin_id], postes[poste_id], raison))
+    blocs = sorted(par_creneau.values(), key=lambda b: b["creneau"].debut)
+    charge: dict[int, int] = {}
+    for p in proposition.affectations:
+        charge[p.agent_id] = charge.get(p.agent_id, 0) + 1
+    return render(
+        request,
+        "planning/generation.html",
+        {
+            "planning": planning,
+            "libelle_mois": libelle_mois(planning.mois),
+            "blocs": blocs,
+            "nb_affectations": len(proposition.affectations),
+            "nb_manques": len(proposition.non_pourvus),
+            "charge": sorted(((agents[a], n) for a, n in charge.items()), key=lambda x: (-x[1], x[0].nom)),
+        },
+    )
+
+
+@login_required
+@require_POST
+def publier(request, pk):
+    planning = _planning(request, pk)
+    try:
+        notifies = services.publier(planning, request.user)
+        messages.success(request, f"Planning publié. {notifies} agents prévenus.")
+    except services.ErreurPlanning as erreur:
+        _erreurs(request, erreur)
+    return redirect(f"{reverse('planning:calendrier')}?cis={planning.cis_id}&mois={planning.mois:%Y-%m}")
+
+
+# --- Créneau : armement et affectation manuelle (spec 4.3, 4.4) --------------------------------
+
+
+def _creneau(request, pk) -> Creneau:
+    creneau = get_object_or_404(Creneau.objects.select_related("modele", "planning__cis"), pk=pk)
+    cis_id = creneau.planning.cis_id
+    if cis_id not in cis_accessibles(request.user):
+        refuser(request, "créneau hors périmètre", creneau)
+    if creneau.planning.etat == Planning.Etat.BROUILLON and not _peut_planifier(request, cis_id):
+        raise Http404
+    return creneau
+
+
+@login_required
+def creneau(request, pk):
+    creneau = _creneau(request, pk)
+    engins, renforts = selectors.armement(creneau)
+    return render(
+        request,
+        "planning/creneau.html",
+        {
+            "creneau": creneau,
+            "engins": engins,
+            "renforts": renforts,
+            "planifier": _peut_planifier(request, creneau.planning.cis_id) and not services.est_verrouille(creneau),
+            "verrouille": services.est_verrouille(creneau),
+        },
+    )
+
+
+@login_required
+def candidats(request, pk):
+    """Fragment htmx : agents du centre classés, avec verdict d'éligibilité et alertes pour un poste."""
+    creneau = _creneau(request, pk)
+    _exiger(request, ROLES_PLANIFICATION, creneau.planning.cis_id, creneau)
+    engin = get_object_or_404(Engin, pk=request.GET.get("engin"), cis_id=creneau.planning.cis_id)
+    poste = get_object_or_404(PosteArmement, pk=request.GET.get("poste"), type_engin_id=engin.type_id)
+    occupant = AffectationGarde.objects.filter(creneau=creneau, engin=engin, poste=poste).first()
+    presents = selectors.presences([creneau]).par_creneau.get(creneau.id, set())
+    agents = list(
+        selectors.agents_du_cis_sur_periode(creneau.planning.cis_id, creneau.debut.date(), creneau.fin.date()).order_by(
+            "nom", "prenom"
+        )
+    )
+    verdicts = services.verifier_lot(creneau, poste, agents, occupant.pk if occupant else None)
+    lignes = [
+        {
+            "agent": agent,
+            "bloquants": verdicts[agent.id][1],
+            "alertes": verdicts[agent.id][2],
+            "infos": verdicts[agent.id][0].alertes,
+            "present": agent.id in presents,
+            "titulaire": bool(occupant and occupant.agent_id == agent.id),
+        }
+        for agent in agents
+    ]
+    lignes.sort(key=lambda x: (bool(x["bloquants"]), not x["present"], bool(x["alertes"]), x["agent"].nom))
+    return render(
+        request,
+        "planning/_candidats.html",
+        {
+            "creneau": creneau,
+            "engin": engin,
+            "poste": poste,
+            "occupant": occupant,
+            "groupes": [
+                {"lignes": [x for x in lignes if not x["bloquants"]], "replie": False},
+                {"lignes": [x for x in lignes if x["bloquants"]], "replie": True},
+            ],
+        },
+    )
+
+
+@login_required
+@require_POST
+def affecter(request, pk):
+    creneau = _creneau(request, pk)
+    _exiger(request, ROLES_PLANIFICATION, creneau.planning.cis_id, creneau)
+    engin = get_object_or_404(Engin, pk=request.POST.get("engin"), cis_id=creneau.planning.cis_id)
+    poste = get_object_or_404(PosteArmement, pk=request.POST.get("poste"), type_engin_id=engin.type_id)
+    agent = get_object_or_404(
+        selectors.agents_du_cis_sur_periode(creneau.planning.cis_id, creneau.debut.date(), creneau.fin.date()),
+        pk=request.POST.get("agent"),
+    )
+    occupant = AffectationGarde.objects.filter(creneau=creneau, engin=engin, poste=poste).first()
+    try:
+        services.affecter(
+            creneau, engin, poste, agent, request.user, request.POST.get("justification", ""), remplace=occupant
+        )
+        messages.success(request, f"{agent} affecté : {engin} — {poste.libelle}.")
+    except services.JustificationRequise as erreur:
+        messages.warning(request, "Justification obligatoire : " + " ; ".join(erreur.motifs))
+    except services.ErreurPlanning as erreur:
+        _erreurs(request, erreur)
+    return redirect("planning:creneau", pk=creneau.pk)
+
+
+@login_required
+@require_POST
+def retirer(request, pk):
+    affectation = get_object_or_404(AffectationGarde.objects.select_related("creneau__planning", "agent"), pk=pk)
+    _exiger(request, ROLES_PLANIFICATION, affectation.creneau.planning.cis_id, affectation)
+    try:
+        services.retirer(affectation, request.user, request.POST.get("motif", ""))
+        messages.success(request, f"{affectation.agent} retiré du poste.")
+    except services.ErreurPlanning as erreur:
+        _erreurs(request, erreur)
+    return redirect("planning:creneau", pk=affectation.creneau_id)
+
+
+# --- Feuille de garde du jour (spec 4.6 : imprimable, consultable hors ligne) -------------------
+
+
+@login_required
+def feuille_du_jour(request):
+    cis, centres = _cis(request)
+    jour = _jour(request)
+    blocs = []
+    for c in selectors.creneaux_du_jour(cis.pk, jour):
+        if c.planning.etat == Planning.Etat.BROUILLON and not _peut_planifier(request, cis.pk):
+            continue
+        engins, renforts = selectors.armement(c)
+        blocs.append({"creneau": c, "engins": engins, "renforts": renforts})
+    return render(
+        request,
+        "planning/feuille_du_jour.html",
+        {
+            "cis": cis,
+            "centres": centres,
+            "jour": jour,
+            "veille": jour - timedelta(days=1),
+            "lendemain": jour + timedelta(days=1),
+            "blocs": blocs,
+            "edite_le": timezone.now(),
+            "aujourd_hui": jour == timezone.localdate(),
+        },
+    )
+
+
+@login_required
+def pdf_planning(request, pk):
+    """Export PDF imprimable du planning mensuel (spec 4.6), au format paysage."""
+    planning = get_object_or_404(Planning.objects.select_related("cis"), pk=pk)
+    if planning.cis_id not in cis_accessibles(request.user):
+        refuser(request, "planning hors périmètre", planning)
+    if planning.etat == Planning.Etat.BROUILLON and not _peut_planifier(request, planning.cis_id):
+        raise Http404
+    from weasyprint import HTML
+
+    tz = fuseau()
+    jours = []
+    jour = planning.mois
+    affectations = (
+        AffectationGarde.objects.filter(creneau__planning=planning)
+        .select_related("creneau__modele", "agent__grade", "engin", "poste")
+        .order_by("debut", "engin__ordre", "poste__ordre")
+    )
+    par_jour: dict[date, list] = {}
+    for a in affectations:
+        par_jour.setdefault(a.debut.astimezone(tz).date(), []).append(a)
+    while jour.month == planning.mois.month:
+        jours.append((jour, par_jour.get(jour, [])))
+        jour += timedelta(days=1)
+    html = render_to_string(
+        "planning/pdf_planning.html",
+        {"planning": planning, "libelle_mois": libelle_mois(planning.mois), "jours": jours, "edite_le": timezone.now()},
+        request=request,
+    )
+    pdf = HTML(string=html, base_url=request.build_absolute_uri("/")).write_pdf()
+    reponse = HttpResponse(pdf, content_type="application/pdf")
+    reponse["Content-Disposition"] = f'inline; filename="planning-{planning.cis.code}-{planning.mois:%Y-%m}.pdf"'
+    return reponse
+
+
+# --- Planning individuel et flux ICS (spec 4.6) -------------------------------------------------
+
+
+@login_required
+def mes_gardes(request):
+    agent = _agent_connecte(request)
+    if agent is None:
+        return render(request, "planning/mes_gardes.html", {"agent": None})
+    maintenant = timezone.now()
+    a_venir = list(selectors.gardes_de_l_agent(agent, maintenant, maintenant + timedelta(days=120)))
+    passees = list(selectors.gardes_de_l_agent(agent, maintenant - timedelta(days=60), maintenant))[::-1]
+    echanges_en_cours = set(
+        Echange.objects.filter(
+            affectation__in=a_venir, etat__in=[Echange.Etat.DEMANDE, Echange.Etat.ACCEPTE]
+        ).values_list("affectation_id", flat=True)
+    )
+    debut_mois = datetime.combine(timezone.localdate().replace(day=1), datetime.min.time(), tzinfo=fuseau())
+    compteur = selectors.compteurs([agent.id], debut_mois, debut_mois + relativedelta(months=1)).get(agent.id)
+    jeton = request.session.pop("kp_jeton_ics", None)
+    return render(
+        request,
+        "planning/mes_gardes.html",
+        {
+            "agent": agent,
+            "a_venir": a_venir,
+            "prochaine": a_venir[0] if a_venir else None,
+            "passees": passees[:10],
+            "echanges_en_cours": echanges_en_cours,
+            "compteur": compteur,
+            "jeton_ics": jeton,
+            "url_ics": request.build_absolute_uri(reverse("planning:ics", args=[jeton])) if jeton else None,
+            "ics_actif": JetonCalendrier.objects.filter(agent=agent).exists(),
+            "libelle_mois": libelle_mois(timezone.localdate().replace(day=1)),
+        },
+    )
+
+
+@login_required
+@require_POST
+def regenerer_ics(request):
+    agent = _agent_connecte(request)
+    if agent is None:
+        refuser(request, "compte sans fiche agent")
+    if request.POST.get("action") == "revoquer":
+        JetonCalendrier.objects.filter(agent=agent).delete()
+        messages.success(request, "Lien d'agenda révoqué : les agendas abonnés ne se mettront plus à jour.")
+    else:
+        request.session["kp_jeton_ics"] = JetonCalendrier.regenerer(agent)
+        messages.success(request, "Nouveau lien d'agenda créé. L'ancien ne fonctionne plus.")
+    return redirect("planning:mes_gardes")
+
+
+def _ics_texte(valeur: str) -> str:
+    return valeur.replace("\\", "\\\\").replace(";", r"\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+def ics(request, jeton):
+    """Flux public par URL secrète : n'expose que les gardes publiées de l'agent (spec 4.6)."""
+    ligne = (
+        JetonCalendrier.objects.filter(empreinte=JetonCalendrier.empreinte_de(jeton)).select_related("agent").first()
+    )
+    if ligne is None:
+        raise Http404
+    maintenant = timezone.now()
+    gardes = selectors.gardes_de_l_agent(ligne.agent, maintenant - timedelta(days=60), maintenant + timedelta(days=365))
+    hote = request.get_host().split(":")[0]
+    lignes = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Kazern Pilot//Gardes//FR",
+        "CALSCALE:GREGORIAN",
+        "X-WR-CALNAME:Mes gardes",
+    ]
+    horodatage = maintenant.strftime("%Y%m%dT%H%M%SZ")
+    for g in gardes:
+        poste = f"{g.engin} — {g.poste.libelle}" if g.poste else "Renfort"
+        lignes += [
+            "BEGIN:VEVENT",
+            f"UID:garde-{g.pk}@{hote}",
+            f"DTSTAMP:{horodatage}",
+            f"DTSTART:{g.debut.astimezone(fuseau('UTC')):%Y%m%dT%H%M%SZ}",
+            f"DTEND:{g.fin.astimezone(fuseau('UTC')):%Y%m%dT%H%M%SZ}",
+            f"SUMMARY:{_ics_texte(g.creneau.modele.libelle + ' — ' + poste)}",
+            f"LOCATION:{_ics_texte(g.creneau.planning.cis.nom)}",
+            "END:VEVENT",
+        ]
+    lignes.append("END:VCALENDAR")
+    reponse = HttpResponse("\r\n".join(lignes) + "\r\n", content_type="text/calendar; charset=utf-8")
+    reponse["Cache-Control"] = "private, max-age=900"
+    return reponse
+
+
+# --- Disponibilités prévisionnelles des SPV (spec 4.2) -------------------------------------------
+
+
+@login_required
+def disponibilites(request):
+    agent = _agent_connecte(request)
+    if agent is None:
+        return render(request, "planning/disponibilites.html", {"agent": None})
+    centres = list(CIS.objects.filter(affectations__agent=agent).distinct().order_by("nom"))
+    if not centres:
+        return render(request, "planning/disponibilites.html", {"agent": agent, "centres": []})
+    voulu = request.GET.get("cis") or request.POST.get("cis")
+    cis = next((c for c in centres if str(c.pk) == str(voulu)), centres[0])
+    mois = _mois(request) if request.GET.get("mois") else timezone.localdate().replace(day=1) + relativedelta(months=1)
+    modeles = list(ModeleCreneau.objects.filter(cis=cis, actif=True))
+    deja = set(
+        Disponibilite.objects.filter(
+            agent=agent, cis=cis, jour__gte=mois, jour__lt=mois + relativedelta(months=1)
+        ).values_list("modele_id", "jour")
+    )
+    regles = regles_planning(cis, mois)
+    from kazern.core.feries import est_ferie
+
+    semaines, jour = [], mois - timedelta(days=mois.weekday())
+    while jour < mois + relativedelta(months=1):
+        semaine = []
+        for _ in range(7):
+            semaine.append(
+                {
+                    "jour": jour,
+                    "dans_le_mois": jour.month == mois.month,
+                    "ferie": est_ferie(jour, regles.feries_locaux),
+                    "creneaux": [
+                        {"modele": m, "dispo": (m.pk, jour) in deja} for m in modeles if m.jours[jour.weekday()] == "1"
+                    ],
+                }
+            )
+            jour += timedelta(days=1)
+        semaines.append(semaine)
+    limite = services.date_limite_disponibilites(cis, mois)
+    ouverte = services.saisie_ouverte(cis, mois)
+    return render(
+        request,
+        "planning/disponibilites.html",
+        {
+            "agent": agent,
+            "cis": cis,
+            "centres": centres,
+            "mois": mois,
+            "libelle_mois": libelle_mois(mois),
+            "precedent": mois - relativedelta(months=1),
+            "suivant": mois + relativedelta(months=1),
+            "semaines": semaines,
+            "jours_courts": JOURS_COURTS,
+            "ouverte": ouverte,
+            "limite": limite,
+            "libelle_saisie": f"Saisie ouverte jusqu'au {limite:%d/%m/%Y}"
+            if ouverte
+            else f"Saisie close depuis le {limite:%d/%m/%Y}",
+            "nb": len(deja),
+            "modeles": modeles,
+        },
+    )
+
+
+@login_required
+@require_POST
+def basculer_disponibilite(request):
+    agent = _agent_connecte(request)
+    if agent is None:
+        refuser(request, "compte sans fiche agent")
+    modele = get_object_or_404(ModeleCreneau.objects.select_related("cis"), pk=request.POST.get("modele"))
+    if not agent.affectations.filter(cis=modele.cis).exists():
+        refuser(request, "centre hors affectation", modele)
+    jour = date.fromisoformat(request.POST.get("jour", ""))
+    voulu = request.POST.get("dispo") == "1"
+    erreur = None
+    try:
+        services.basculer_disponibilite(agent, modele.cis, modele, jour, voulu)
+    except services.ErreurPlanning as e:
+        erreur = e.motifs[0]
+        voulu = not voulu
+    if request.headers.get("HX-Request"):
+        return render(
+            request,
+            "planning/_dispo_bouton.html",
+            {"c": {"modele": modele, "dispo": voulu}, "jour": jour, "erreur": erreur, "ouverte": erreur is None},
+        )
+    if erreur:
+        messages.error(request, erreur)
+    return redirect(f"{reverse('planning:disponibilites')}?cis={modele.cis_id}&mois={jour:%Y-%m}")
+
+
+@login_required
+@require_POST
+def copier_semaine(request):
+    agent = _agent_connecte(request)
+    if agent is None:
+        refuser(request, "compte sans fiche agent")
+    cis = get_object_or_404(CIS, pk=request.POST.get("cis"), affectations__agent=agent)
+    lundi = date.fromisoformat(request.POST.get("lundi", ""))
+    try:
+        n = services.copier_semaine(agent, cis, lundi)
+        messages.success(request, f"Semaine du {lundi:%d/%m} recopiée sur le reste du mois ({n} créneaux).")
+    except services.ErreurPlanning as erreur:
+        _erreurs(request, erreur)
+    mois = (lundi + timedelta(days=6)).replace(day=1)
+    return redirect(f"{reverse('planning:disponibilites')}?cis={cis.pk}&mois={mois:%Y-%m}")
+
+
+# --- Échanges et remplacements (spec 4.5) -----------------------------------------------------
+
+
+@login_required
+def echanges(request):
+    agent = _agent_connecte(request)
+    cis_valides = cis_accessibles(request.user, ROLES_VALIDATION_ECHANGE)
+    base = Echange.objects.select_related(
+        "affectation__creneau__modele",
+        "affectation__creneau__planning__cis",
+        "affectation__engin",
+        "affectation__poste",
+        "demandeur",
+        "remplacant",
+    )
+    contexte = {
+        "agent": agent,
+        "a_repondre": base.filter(remplacant=agent, etat=Echange.Etat.DEMANDE) if agent else [],
+        "mes_demandes": base.filter(demandeur=agent).order_by("-cree_le")[:20] if agent else [],
+        "a_valider": base.filter(etat=Echange.Etat.ACCEPTE, affectation__creneau__planning__cis_id__in=cis_valides),
+        "historique": base.filter(affectation__creneau__planning__cis_id__in=cis_valides).exclude(
+            etat__in=[Echange.Etat.DEMANDE, Echange.Etat.ACCEPTE]
+        )[:20],
+        "valideur": bool(cis_valides),
+    }
+    return render(request, "planning/echanges.html", contexte)
+
+
+@login_required
+def demander_echange(request, pk):
+    agent = _agent_connecte(request)
+    affectation = get_object_or_404(
+        AffectationGarde.objects.select_related("creneau__modele", "creneau__planning__cis", "engin", "poste"), pk=pk
+    )
+    if agent is None or affectation.agent_id != agent.pk:
+        refuser(request, "garde d'un autre agent", affectation)
+    agents = (
+        selectors.agents_du_cis_sur_periode(
+            affectation.creneau.planning.cis_id, affectation.debut.date(), affectation.fin.date()
+        )
+        .exclude(pk=agent.pk)
+        .order_by("nom", "prenom")
+    )
+    formulaire = forms.FormulaireEchange(request.POST or None, agents=agents)
+    if request.method == "POST" and formulaire.is_valid():
+        try:
+            services.demander_echange(
+                affectation, agent, formulaire.cleaned_data["remplacant"], formulaire.cleaned_data["motif"]
+            )
+            messages.success(request, "Demande envoyée. Votre remplaçant doit l'accepter, puis le chef la valider.")
+            return redirect("planning:echanges")
+        except services.ErreurPlanning as erreur:
+            for motif in erreur.motifs:
+                formulaire.add_error("remplacant", motif)
+    return render(request, "planning/demander_echange.html", {"affectation": affectation, "formulaire": formulaire})
+
+
+@login_required
+@require_POST
+def repondre_echange(request, pk):
+    echange = get_object_or_404(Echange, pk=pk)
+    agent = _agent_connecte(request)
+    try:
+        services.repondre_echange(echange, agent, request.POST.get("reponse") == "oui")
+        messages.success(request, "Réponse enregistrée.")
+    except services.ErreurPlanning as erreur:
+        _erreurs(request, erreur)
+    return redirect("planning:echanges")
+
+
+@login_required
+@require_POST
+def valider_echange(request, pk):
+    echange = get_object_or_404(Echange.objects.select_related("affectation__creneau__planning"), pk=pk)
+    _exiger(request, ROLES_VALIDATION_ECHANGE, echange.affectation.creneau.planning.cis_id, echange)
+    try:
+        services.valider_echange(
+            echange,
+            request.user,
+            request.POST.get("decision") == "valider",
+            request.POST.get("commentaire", ""),
+            request.POST.get("justification", ""),
+        )
+        messages.success(request, "Décision enregistrée, agents prévenus.")
+    except services.JustificationRequise as erreur:
+        messages.warning(request, "Justification obligatoire : " + " ; ".join(erreur.motifs))
+    except services.ErreurPlanning as erreur:
+        _erreurs(request, erreur)
+    return redirect("planning:echanges")
+
+
+# --- Compteurs (spec 4.7) ----------------------------------------------------------------------
+
+
+PERIODES = {"mois": "Mois en cours", "30": "30 derniers jours", "90": "90 derniers jours", "365": "12 derniers mois"}
+
+
+@login_required
+def compteurs(request):
+    cis, centres = _cis(request, ROLES_VALIDATION_ECHANGE)
+    _exiger(request, ROLES_VALIDATION_ECHANGE, cis.pk)
+    periode = request.GET.get("periode", "mois")
+    if periode not in PERIODES:
+        periode = "mois"
+    tz = fuseau()
+    aujourd_hui = timezone.localdate()
+    if periode == "mois":
+        debut_jour = aujourd_hui.replace(day=1)
+        fin_jour = debut_jour + relativedelta(months=1)
+    else:
+        fin_jour = aujourd_hui + timedelta(days=1)
+        debut_jour = fin_jour - timedelta(days=int(periode))
+    debut = datetime.combine(debut_jour, datetime.min.time(), tzinfo=tz)
+    fin = datetime.combine(fin_jour, datetime.min.time(), tzinfo=tz)
+    agents = list(selectors.agents_du_cis_sur_periode(cis.pk, debut_jour, fin_jour).order_by("nom", "prenom"))
+    regles = regles_planning(cis, aujourd_hui)
+    valeurs = selectors.compteurs([a.id for a in agents], debut, fin, regles.feries_locaux)
+    lignes = [(a, valeurs[a.id]) for a in agents]
+    maxi = max((c.heures_total for _, c in lignes), default=0) or 1
+    moyenne = sum(c.nuits + c.week_ends + c.feries for _, c in lignes) / len(lignes) if lignes else 0
+    return render(
+        request,
+        "planning/compteurs.html",
+        {
+            "cis": cis,
+            "centres": centres,
+            "periode": periode,
+            "periodes": PERIODES,
+            "lignes": lignes,
+            "maxi": maxi,
+            "moyenne_penibilite": moyenne,
+            "seuil_equite": moyenne + regles.ecart_equite,
+            "debut": debut_jour,
+            "fin": fin_jour - timedelta(days=1),
+        },
+    )
+
+
+# --- Paramétrage du centre (spec 4.1) ---------------------------------------------------------
+
+
+@login_required
+def parametrage(request):
+    cis, centres = _cis(request, ROLES_PLANIFICATION)
+    _exiger(request, ROLES_PLANIFICATION, cis.pk)
+    sdis = cis.groupement.sdis
+    agents = selectors.agents_du_cis_sur_periode(cis.pk, timezone.localdate(), timezone.localdate()).order_by("nom")
+    objet = request.POST.get("objet") or request.GET.get("objet")
+    instance_pk = request.POST.get("pk") or request.GET.get("pk")
+    classes = {
+        "modele": (forms.FormulaireModeleCreneau, ModeleCreneau, {}),
+        "engin": (forms.FormulaireEngin, Engin, {"sdis": sdis}),
+        "equipe": (forms.FormulaireEquipe, Equipe, {"agents": agents}),
+        "cycle": (forms.FormulaireCycle, Cycle, {"cis": cis}),
+    }
+    formulaires = {}
+    for cle, (classe, modele, options) in classes.items():
+        instance = modele.objects.filter(pk=instance_pk, cis=cis).first() if objet == cle and instance_pk else None
+        donnees = request.POST if request.method == "POST" and objet == cle else None
+        formulaires[cle] = classe(donnees, instance=instance, prefix=cle, **options)
+    if request.method == "POST" and objet in formulaires:
+        formulaire = formulaires[objet]
+        if formulaire.is_valid():
+            if objet != "cycle":
+                formulaire.instance.cis = cis
+            formulaire.save()
+            messages.success(request, "Paramétrage enregistré.")
+            return redirect(f"{reverse('planning:parametrage')}?cis={cis.pk}#{objet}")
+    return render(
+        request,
+        "planning/parametrage.html",
+        {
+            "cis": cis,
+            "centres": centres,
+            "modeles": ModeleCreneau.objects.filter(cis=cis),
+            "engins": Engin.objects.filter(cis=cis)
+            .select_related("type")
+            .prefetch_related("type__postes__competences"),
+            "equipes": Equipe.objects.filter(cis=cis).prefetch_related("membres"),
+            "cycles": Cycle.objects.filter(cis=cis).select_related("modele"),
+            "noms_equipes": dict(Equipe.objects.filter(cis=cis).values_list("id", "nom")),
+            "formulaires": formulaires,
+            "objet_ouvert": objet if request.method == "POST" or instance_pk else None,
+        },
+    )

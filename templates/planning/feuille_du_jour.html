@@ -1,0 +1,57 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Garde du {{ jour|date:"d/m/Y" }} — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Feuille de garde{% endblock %}
+{% block contenu %}
+<div class="ecran-seulement">{% include "planning/_onglets.html" %}</div>
+
+<section class="verre carte entete-planning">
+  <div class="entete-planning-texte">
+    <p class="surtitre">{{ cis.nom }}{% if aujourd_hui %} · aujourd'hui{% endif %}</p>
+    <div class="navigation-mois">
+      <a class="bouton-icone ecran-seulement" href="?cis={{ cis.pk }}&jour={{ veille|date:'Y-m-d' }}">{% icone "fleche-gauche" libelle="Jour précédent" %}</a>
+      <h2 class="titre-section titre-mois">{{ jour|date:"l j F Y" }}</h2>
+      <a class="bouton-icone ecran-seulement" href="?cis={{ cis.pk }}&jour={{ lendemain|date:'Y-m-d' }}">{% icone "fleche-droite" libelle="Jour suivant" %}</a>
+    </div>
+    <p class="texte-doux impression-seulement">Édité le {{ edite_le|date:"d/m/Y à H:i" }}</p>
+  </div>
+  <div class="ecran-seulement">{% include "planning/_choix_cis.html" %}</div>
+  <div class="actions-page ecran-seulement">
+    <button class="bouton bouton--discret" type="button" data-imprimer>{% icone "imprimer" %}Imprimer</button>
+  </div>
+</section>
+<p class="etat etat--ok ecran-seulement hors-ligne-info">{% icone "hors-ligne" %}<span>Cette page reste consultable sans réseau une fois ouverte.</span></p>
+
+{% for b in blocs %}
+  <section class="verre carte feuille">
+    <div class="carte-entete">
+      <h3 class="carte-titre"><span class="pastille-code">{{ b.creneau.modele.code }}</span> {{ b.creneau.modele.libelle }}</h3>
+      <span class="texte-doux chiffres">{{ b.creneau.debut|date:"H:i" }} → {{ b.creneau.fin|date:"D H:i" }}</span>
+    </div>
+    <div class="grille-armement">
+      {% for e in b.engins %}
+        <div class="carte-engin carte-engin--feuille">
+          <div class="carte-entete"><h4 class="engin-titre">{% icone "engin" %} {{ e.engin.indicatif }}</h4>{% if e.armable %}{% etat "ok" "Armé" %}{% else %}{% etat "alerte" "Non armable" %}{% endif %}</div>
+          <table class="table table--feuille">
+            <tbody>
+              {% for l in e.lignes %}
+                <tr{% if not l.affectation and l.obligatoire %} class="ligne-vide"{% endif %}>
+                  <th scope="row">{{ l.poste }}</th>
+                  <td>{% if l.affectation %}{{ l.affectation.agent.grade.code|default:"" }} <strong>{{ l.affectation.agent.nom|upper }}</strong> {{ l.affectation.agent.prenom }}{% else %}<span class="texte-alerte">Non pourvu</span>{% endif %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endfor %}
+    </div>
+    {% if b.renforts %}<p><strong>Renforts :</strong> {% for a in b.renforts %}{{ a.agent }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  </section>
+{% empty %}
+  <section class="verre carte etat-vide">
+    <span class="etat-vide-icone">{% icone "engin" %}</span>
+    <h3 class="carte-titre">Aucune garde publiée ce jour</h3>
+    <p class="texte-doux">Le planning de ce mois n'est pas encore publié, ou aucun créneau n'est défini pour cette date.</p>
+  </section>
+{% endfor %}
+{% endblock %}

@@ -67,6 +67,8 @@ PROFILS = [
     ("spv", "SAP1", ["EQ_SAP", "EQ_INC", "EQ_SR"], ["B"]),
     ("spv", "SAP1", ["EQ_SAP", "EQ_INC", "FDF1"], []),
     ("spv", "SAP2", ["EQ_SAP"], []),
+    ("spv", "SGT", ["EQ_SAP", "EQ_INC", "CE_INC", "CA_SAP", "CA_INC1", "COD_VSAV", "COD_VL"], ["B"]),
+    ("spv", "CCH", ["EQ_SAP", "EQ_INC", "CE_INC", "COD_PL", "COD_FPT", "COD_VSAV", "COD_VL"], ["B", "C"]),
 ]
 
 
@@ -77,7 +79,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--mot-de-passe", default="Demo-Kazern-973", help="Mot de passe des comptes de démonstration"
         )
-        parser.add_argument("--agents", type=int, default=20)
+        parser.add_argument("--agents", type=int, default=40)
 
     @transaction.atomic
     def handle(self, *args, mot_de_passe, agents, **options):
@@ -107,7 +109,7 @@ class Command(BaseCommand):
                 matricule=f"973{i:04d}",
                 defaults={
                     "nom": NOMS[i % len(NOMS)],
-                    "prenom": PRENOMS[i % len(PRENOMS)],
+                    "prenom": PRENOMS[(i + 7 * (i // len(NOMS))) % len(PRENOMS)],
                     "statut": statut,
                     "grade": grades[grade],
                     "date_entree": date(2010 + i % 12, 1 + i % 12, 1),
@@ -171,8 +173,76 @@ class Command(BaseCommand):
                 Agent.objects.filter(matricule=f"973{indice:04d}", utilisateur__isnull=True).update(
                     utilisateur=utilisateur
                 )
+        self._planning(sdis, cayenne, matoury, aleatoire)
         self.stdout.write(
             self.style.SUCCESS(
                 f"Démo prête : comptes chef, garde, rh, agent, aptitude (mot de passe : {mot_de_passe})."
             )
         )
+
+    def _planning(self, sdis, cayenne, matoury, aleatoire):
+        """Engins, créneaux, équipes SPP en 24/48, disponibilités SPV, planning du mois généré et publié."""
+        from datetime import time
+
+        from dateutil.relativedelta import relativedelta
+
+        from kazern.core.temps import periode_creneau
+        from kazern.materiel.models import Engin, TypeEngin
+        from kazern.planning import services
+        from kazern.planning.models import Cycle, Disponibilite, Equipe, ModeleCreneau, Planning
+
+        if ModeleCreneau.objects.filter(cis__in=[cayenne, matoury]).exists():
+            return
+        types = {t.code: t for t in TypeEngin.objects.filter(sdis=sdis)}
+        for cis, engins in ((cayenne, ["VSAV", "FPT", "VL"]), (matoury, ["VSAV", "CCF"])):
+            for ordre, code in enumerate(engins):
+                Engin.objects.create(
+                    cis=cis,
+                    type=types[code],
+                    indicatif=f"{code} {cis.code}",
+                    numero_parc=f"{cis.code}-{ordre + 1:02d}",
+                    ordre=ordre,
+                )
+        garde = ModeleCreneau.objects.create(
+            cis=cayenne, libelle="Garde 24 h", code="24H", heure_debut=time(7, 30), duree_heures=24
+        )
+        ModeleCreneau.objects.create(
+            cis=matoury, libelle="Jour", code="J", heure_debut=time(7), duree_heures=12, ordre=0
+        )
+        nuit = ModeleCreneau.objects.create(
+            cis=matoury, libelle="Nuit", code="N", heure_debut=time(19), duree_heures=12, nuit=True, ordre=1
+        )
+        spp = list(
+            Agent.objects.filter(affectations__cis=cayenne, affectations__principale=True, statut="spp").order_by(
+                "matricule"
+            )
+        )
+        equipes = []
+        for indice, nom in enumerate("ABC"):
+            equipe = Equipe.objects.create(cis=cayenne, nom=nom)
+            equipe.membres.set(spp[indice::3])
+            equipes.append(equipe.pk)
+        aujourd_hui = timezone.localdate()
+        mois = aujourd_hui.replace(day=1)
+        Cycle.objects.create(cis=cayenne, libelle="SPP 24/48", modele=garde, date_reference=mois, sequence=equipes)
+        # Disponibilités prévisionnelles des SPV : environ un créneau sur trois.
+        for cis, modeles in ((cayenne, [garde]), (matoury, list(ModeleCreneau.objects.filter(cis=matoury)))):
+            spv = Agent.objects.filter(affectations__cis=cis, statut="spv").distinct()
+            for agent in spv:
+                jour = mois
+                while jour < mois + relativedelta(months=2):
+                    for modele in modeles:
+                        if aleatoire.random() < (0.45 if modele == nuit else 0.33):
+                            debut, fin = periode_creneau(jour, modele.heure_debut, timedelta(hours=modele.duree_heures))
+                            Disponibilite.objects.get_or_create(
+                                agent=agent, modele=modele, jour=jour, defaults={"cis": cis, "debut": debut, "fin": fin}
+                            )
+                    jour += timedelta(days=1)
+        chef = get_user_model().objects.get(username="chef")
+        for cis in (cayenne, matoury):
+            planning = services.creer_planning(cis, mois)
+            services.appliquer_proposition(planning, chef)
+            if cis == cayenne:
+                services.publier(planning, chef)
+            services.creer_planning(cis, mois + relativedelta(months=1))
+        self.stdout.write(f"Plannings créés : {Planning.objects.count()}")

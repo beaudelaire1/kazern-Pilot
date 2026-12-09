@@ -1,0 +1,295 @@
+"""Lectures du planning : postes à pourvoir, candidats, compteurs (spec 4.3, 4.7)."""
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+
+from django.db.models import Q
+
+from kazern.competences.eligibilite import Exigence
+from kazern.core.feries import est_ferie
+from kazern.core.temps import duree_heures, fuseau
+from kazern.personnel.models import Agent
+
+from .models import AffectationGarde, Creneau, Cycle, Disponibilite, Regime
+
+
+@dataclass(frozen=True)
+class PosteAPourvoir:
+    creneau_id: int
+    engin_id: int
+    engin: str
+    poste_id: int
+    poste: str
+    fonction: str
+    ordre: tuple
+    exigence: Exigence
+
+
+def exigence_du_poste(poste) -> Exigence:
+    return Exigence(
+        libelle=f"{poste.type_engin.code} — {poste.libelle}",
+        competences=tuple(sorted(c.id for c in poste.competences.all())),
+        titres=tuple(sorted(t.id for t in poste.titres.all())),
+        fonction=poste.get_fonction_display().lower(),
+    )
+
+
+def postes_du_creneau(creneau: Creneau) -> list[PosteAPourvoir]:
+    postes = []
+    engins = (
+        creneau.engins.select_related("type")
+        .prefetch_related("type__postes__competences", "type__postes__titres")
+        .order_by("ordre", "indicatif")
+    )
+    for engin in engins:
+        for poste in engin.type.postes.all():
+            postes.append(
+                PosteAPourvoir(
+                    creneau_id=creneau.id,
+                    engin_id=engin.id,
+                    engin=engin.indicatif,
+                    poste_id=poste.id,
+                    poste=poste.libelle,
+                    fonction=poste.fonction,
+                    ordre=(engin.ordre, engin.id, poste.ordre, poste.id),
+                    exigence=exigence_du_poste(poste),
+                )
+            )
+    return postes
+
+
+def agents_du_cis_sur_periode(cis_id: int, debut: date, fin: date):
+    """Agents affectés (principal ou secondaire) au CIS à un moment de la période."""
+    return (
+        Agent.objects.filter(actif=True, affectations__cis_id=cis_id, affectations__debut__lte=fin)
+        .filter(Q(affectations__fin__isnull=True) | Q(affectations__fin__gte=debut))
+        .distinct()
+        .select_related("grade")
+    )
+
+
+@dataclass
+class Presences:
+    """Qui est disponible pour quel créneau : équipe de garde du cycle ou disponibilité déclarée."""
+
+    par_creneau: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
+
+
+def presences(creneaux: list[Creneau]) -> Presences:
+    resultat = Presences()
+    if not creneaux:
+        return resultat
+    cis_id = creneaux[0].planning.cis_id
+    tz = fuseau()
+    cycles = list(Cycle.objects.filter(cis_id=cis_id, actif=True).prefetch_related())
+    from .models import Equipe
+
+    membres = {e.id: set(e.membres.values_list("id", flat=True)) for e in Equipe.objects.filter(cis_id=cis_id)}
+    debut = min(c.debut for c in creneaux)
+    fin = max(c.fin for c in creneaux)
+    dispos = list(
+        Disponibilite.objects.filter(cis_id=cis_id, debut__lt=fin, fin__gt=debut).values_list(
+            "agent_id", "debut", "fin"
+        )
+    )
+    for creneau in creneaux:
+        jour = creneau.debut.astimezone(tz).date()
+        for cycle in cycles:
+            if cycle.modele_id == creneau.modele_id:
+                equipe_id = cycle.equipe_du_jour(jour)
+                if equipe_id:
+                    resultat.par_creneau[creneau.id] |= membres.get(equipe_id, set())
+        for agent_id, d_debut, d_fin in dispos:
+            if d_debut <= creneau.debut and d_fin >= creneau.fin:
+                resultat.par_creneau[creneau.id].add(agent_id)
+    return resultat
+
+
+# --- Compteurs (spec 4.7) ---------------------------------------------------------------------
+
+
+@dataclass
+class Compteur:
+    heures_garde: float = 0
+    heures_astreinte: float = 0
+    gardes: int = 0
+    nuits: int = 0
+    week_ends: int = 0
+    feries: int = 0
+
+    @property
+    def heures_total(self):
+        return self.heures_garde + self.heures_astreinte
+
+
+def caracteriser(debut: datetime, fin: datetime, nuit: bool, feries_locaux=()) -> tuple[bool, bool, bool]:
+    tz = fuseau()
+    local = debut.astimezone(tz)
+    jours = {local.date(), (fin - timedelta(seconds=1)).astimezone(tz).date()}
+    week_end = any(j.weekday() >= 5 for j in jours)
+    ferie = any(est_ferie(j, feries_locaux) for j in jours)
+    return nuit, week_end, ferie
+
+
+def compteurs(agent_ids, debut: datetime, fin: datetime, feries_locaux=()) -> dict[int, Compteur]:
+    resultat = {agent_id: Compteur() for agent_id in agent_ids}
+    affectations = AffectationGarde.objects.filter(agent_id__in=agent_ids, debut__lt=fin, fin__gt=debut).select_related(
+        "creneau__modele"
+    )
+    for a in affectations:
+        c = resultat[a.agent_id]
+        heures = duree_heures(a.debut, a.fin)
+        if a.regime == Regime.ASTREINTE:
+            c.heures_astreinte += heures
+        else:
+            c.heures_garde += heures
+        c.gardes += 1
+        nuit, week_end, ferie = caracteriser(
+            a.debut, a.fin, a.creneau.modele.nuit or a.creneau.modele.duree_heures >= 24, feries_locaux
+        )
+        c.nuits += nuit
+        c.week_ends += week_end
+        c.feries += ferie
+    return resultat
+
+
+def affectations_du_creneau(creneau: Creneau):
+    return creneau.affectations.select_related("agent__grade", "engin", "poste")
+
+
+# --- Vues : calendrier mensuel, feuille de garde, planning individuel (spec 4.6) -----------------
+
+
+@dataclass
+class CaseCreneau:
+    creneau: Creneau
+    pourvus: int
+    total: int
+    manquants: int  # postes obligatoires non tenus
+
+    @property
+    def etat(self) -> str:
+        if self.total == 0:
+            return "inactif"
+        if self.manquants:
+            return "alerte"
+        if self.pourvus < self.total:
+            return "attente"
+        return "ok"
+
+
+@dataclass
+class JourCalendrier:
+    jour: date
+    dans_le_mois: bool
+    aujourd_hui: bool
+    ferie: bool
+    week_end: bool
+    cases: list[CaseCreneau] = field(default_factory=list)
+    equipe: str = ""
+
+
+def grille_mensuelle(planning, feries_locaux=(), aujourd_hui: date | None = None) -> list[list[JourCalendrier]]:
+    """Semaines (lundi → dimanche) couvrant le mois, avec taux de remplissage de chaque créneau."""
+    from django.db.models import Count
+
+    from .models import Equipe
+
+    tz = fuseau()
+    creneaux = (
+        planning.creneaux.select_related("modele")
+        .prefetch_related("engins__type__postes")
+        .annotate(nb_pourvus=Count("affectations", filter=Q(affectations__poste__isnull=False)))
+    )
+    par_jour: dict[date, list[CaseCreneau]] = defaultdict(list)
+    tenus = defaultdict(set)
+    for creneau_id, engin_id, poste_id in AffectationGarde.objects.filter(creneau__planning=planning).values_list(
+        "creneau_id", "engin_id", "poste_id"
+    ):
+        tenus[creneau_id].add((engin_id, poste_id))
+    for c in creneaux:
+        postes = [(e.id, p) for e in c.engins.all() for p in e.type.postes.all()]
+        manquants = sum(1 for e_id, p in postes if p.obligatoire and (e_id, p.id) not in tenus[c.id])
+        par_jour[c.debut.astimezone(tz).date()].append(CaseCreneau(c, c.nb_pourvus, len(postes), manquants))
+    cycles = list(Cycle.objects.filter(cis_id=planning.cis_id, actif=True))
+    noms = dict(Equipe.objects.filter(cis_id=planning.cis_id).values_list("id", "nom"))
+    aujourd_hui = aujourd_hui or datetime.now(tz).date()
+    debut = planning.mois - timedelta(days=planning.mois.weekday())
+    semaines, jour = [], debut
+    while jour.month == planning.mois.month or jour < planning.mois:
+        semaine = []
+        for _ in range(7):
+            equipes = [noms.get(c.equipe_du_jour(jour), "") for c in cycles]
+            semaine.append(
+                JourCalendrier(
+                    jour=jour,
+                    dans_le_mois=jour.month == planning.mois.month,
+                    aujourd_hui=jour == aujourd_hui,
+                    ferie=est_ferie(jour, feries_locaux),
+                    week_end=jour.weekday() >= 5,
+                    cases=sorted(par_jour.get(jour, []), key=lambda c: (c.creneau.modele.ordre, c.creneau.debut)),
+                    equipe=" / ".join(e for e in equipes if e),
+                )
+            )
+            jour += timedelta(days=1)
+        semaines.append(semaine)
+    return semaines
+
+
+@dataclass
+class LignePoste:
+    engin_id: int
+    poste_id: int
+    poste: str
+    fonction: str
+    obligatoire: bool
+    affectation: AffectationGarde | None
+
+
+@dataclass
+class EnginArme:
+    engin: object
+    lignes: list[LignePoste]
+
+    @property
+    def armable(self) -> bool:
+        return all(ligne.affectation for ligne in self.lignes if ligne.obligatoire)
+
+
+def armement(creneau: Creneau) -> tuple[list[EnginArme], list[AffectationGarde]]:
+    """Feuille de garde d'un créneau : par engin, chaque poste et son titulaire ; puis les renforts."""
+    affectations = list(affectations_du_creneau(creneau))
+    par_poste = {(a.engin_id, a.poste_id): a for a in affectations if a.poste_id}
+    engins = []
+    for engin in creneau.engins.select_related("type").prefetch_related("type__postes").order_by("ordre", "indicatif"):
+        lignes = [
+            LignePoste(
+                engin.id, p.id, p.libelle, p.get_fonction_display(), p.obligatoire, par_poste.get((engin.id, p.id))
+            )
+            for p in engin.type.postes.all()
+        ]
+        engins.append(EnginArme(engin, lignes))
+    renforts = [a for a in affectations if not a.poste_id]
+    return engins, renforts
+
+
+def creneaux_du_jour(cis_id: int, jour: date):
+    tz = fuseau()
+    debut = datetime.combine(jour, datetime.min.time(), tzinfo=tz)
+    return (
+        Creneau.objects.filter(planning__cis_id=cis_id, debut__gte=debut, debut__lt=debut + timedelta(days=1))
+        .select_related("modele", "planning__cis")
+        .order_by("debut", "modele__ordre")
+    )
+
+
+def gardes_de_l_agent(agent, debut: datetime, fin: datetime, publies_seulement=True):
+    from .models import Planning
+
+    qs = AffectationGarde.objects.filter(agent=agent, debut__lt=fin, fin__gt=debut).select_related(
+        "creneau__modele", "creneau__planning__cis", "engin", "poste"
+    )
+    if publies_seulement:
+        qs = qs.exclude(creneau__planning__etat=Planning.Etat.BROUILLON)
+    return qs.order_by("debut")

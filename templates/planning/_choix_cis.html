@@ -1,0 +1,11 @@
+{% if centres|length > 1 %}
+<form class="filtres verre" method="get">
+  {% for cle, valeur in extra_get %}<input type="hidden" name="{{ cle }}" value="{{ valeur }}">{% endfor %}
+  <label>Centre
+    <select name="cis" data-soumission-auto>
+      {% for c in centres %}<option value="{{ c.pk }}"{% if c.pk == cis.pk %} selected{% endif %}>{{ c.nom }}</option>{% endfor %}
+    </select>
+  </label>
+  <noscript><button class="bouton bouton--discret" type="submit">Afficher</button></noscript>
+</form>
+{% endif %}

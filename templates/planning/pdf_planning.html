@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Planning {{ planning.cis.nom }} — {{ libelle_mois }}</title>
+<style>
+  @page { size: A4 landscape; margin: 12mm 10mm 14mm; @bottom-right { content: "Page " counter(page) " / " counter(pages); font-size: 8pt; color: #555; } @bottom-left { content: "Kazern Pilot — édité le {{ edite_le|date:'d/m/Y H:i' }}"; font-size: 8pt; color: #555; } }
+  body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 8.5pt; color: #111827; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #b3121f; padding-bottom: 4mm; margin-bottom: 4mm; }
+  h1 { font-size: 18pt; margin: 0; text-transform: uppercase; letter-spacing: .03em; }
+  .etat { font-weight: bold; color: #b3121f; text-transform: uppercase; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #0f172a; color: #fff; text-align: left; padding: 2mm; font-size: 8pt; text-transform: uppercase; }
+  td { border-bottom: 1px solid #d1d5db; padding: 1.4mm 2mm; vertical-align: top; }
+  tr.we td { background: #f3f4f6; }
+  td.jour { width: 22mm; font-weight: bold; white-space: nowrap; }
+  .a { display: inline-block; margin: 0 3mm .6mm 0; white-space: nowrap; }
+  .code { font-weight: bold; color: #b3121f; }
+  .vide { color: #9ca3af; }
+</style></head>
+<body>
+<header>
+  <div><div>{{ planning.cis.nom }}</div><h1>Planning des gardes — {{ libelle_mois }}</h1></div>
+  <div class="etat">{{ planning.get_etat_display }}</div>
+</header>
+<table>
+  <thead><tr><th>Jour</th><th>Affectations (créneau · engin · poste · agent)</th></tr></thead>
+  <tbody>
+  {% for jour, affectations in jours %}
+    <tr class="{% if jour.weekday >= 5 %}we{% endif %}">
+      <td class="jour">{{ jour|date:"D d/m" }}</td>
+      <td>{% for a in affectations %}<span class="a"><span class="code">{{ a.creneau.modele.code }}</span> {{ a.engin.indicatif }} · {{ a.poste.libelle|default:"renfort" }} : <strong>{{ a.agent.nom|upper }}</strong> {{ a.agent.prenom }}</span>{% empty %}<span class="vide">—</span>{% endfor %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</body></html>

@@ -1,0 +1,55 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Mes disponibilités — {{ libelle_mois }}{% endblock %}
+{% block titre_page %}Mes disponibilités{% endblock %}
+{% block contenu %}
+{% include "planning/_onglets.html" %}
+{% if not agent or not centres %}
+  <section class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span>
+    <h3 class="carte-titre">Saisie indisponible</h3><p class="texte-doux">Votre compte n'est rattaché à aucune fiche agent ou à aucun centre.</p></section>
+{% else %}
+<section class="verre carte entete-planning">
+  <div class="entete-planning-texte">
+    <p class="surtitre">{{ cis.nom }} · disponibilités prévisionnelles</p>
+    <div class="navigation-mois">
+      <a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ precedent|date:'Y-m' }}">{% icone "fleche-gauche" libelle="Mois précédent" %}</a>
+      <h2 class="titre-section titre-mois">{{ libelle_mois }}</h2>
+      <a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ suivant|date:'Y-m' }}">{% icone "fleche-droite" libelle="Mois suivant" %}</a>
+    </div>
+    {% if ouverte %}{% etat "a_faire" libelle_saisie %}{% else %}{% etat "inactif" libelle_saisie %}{% endif %}
+  </div>
+  {% include "planning/_choix_cis.html" %}
+  <div class="compteur-dispos"><span class="tuile-valeur">{{ nb }}</span><span class="tuile-aide">créneau{{ nb|pluralize:"x" }} déclaré{{ nb|pluralize }}</span></div>
+</section>
+<p class="texte-doux note-info">{% icone "alerte" %} Ces disponibilités servent à construire le planning du mois. Votre disponibilité instantanée, elle, reste à déclarer dans mySTART+.</p>
+
+<section class="verre carte calendrier calendrier--dispos" aria-label="Disponibilités de {{ libelle_mois }}">
+  <div class="calendrier-grille" role="table">
+    <div class="calendrier-ligne calendrier-ligne--entete calendrier-ligne--action" role="row">
+      {% for j in jours_courts %}<div class="calendrier-entete" role="columnheader">{{ j }}</div>{% endfor %}<div class="calendrier-entete" role="columnheader"><span class="sr-only">Actions</span></div>
+    </div>
+    {% for semaine in semaines %}
+      <div class="calendrier-ligne calendrier-ligne--action" role="row">
+        {% for j in semaine %}
+          <div role="cell" class="jour{% if not j.dans_le_mois %} jour--hors-mois{% endif %}{% if j.ferie or j.jour.weekday >= 5 %} jour--repos{% endif %}">
+            <div class="jour-entete"><span class="jour-nom">{{ j.jour|date:"D" }}</span><span class="jour-numero">{{ j.jour.day }}</span>{% if j.ferie %}<span class="puce puce--forte">Férié</span>{% endif %}</div>
+            {% if j.dans_le_mois %}
+              <div class="jour-dispos">{% for c in j.creneaux %}{% include "planning/_dispo_bouton.html" with jour=j.jour erreur=None %}{% endfor %}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+        <div role="cell" class="jour jour--action">
+          {% if ouverte %}
+          <form method="post" action="{% url 'planning:copier_semaine' %}">{% csrf_token %}
+            <input type="hidden" name="cis" value="{{ cis.pk }}"><input type="hidden" name="lundi" value="{{ semaine.0.jour|date:'Y-m-d' }}">
+            <button class="bouton-icone" type="submit" title="Recopier cette semaine sur les suivantes">{% icone "telechargement" libelle="Recopier cette semaine sur les suivantes" %}</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+  <p class="legende texte-doux">Touchez un créneau pour vous déclarer disponible, touchez-le à nouveau pour retirer. La flèche en bout de ligne recopie la semaine sur le reste du mois.{% for m in modeles %} <span class="puce">{{ m.code }} = {{ m.libelle }} ({{ m.heure_debut|time:"H:i" }}, {{ m.duree_heures }} h)</span>{% endfor %}</p>
+</section>
+{% endif %}
+{% endblock %}

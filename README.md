@@ -23,9 +23,9 @@ Comptes de démonstration (données fictives), mot de passe `Demo-Kazern-973` :
 
 | Identifiant | Rôle | À tester |
 |-------------|------|----------|
-| `agent` | Agent SPV, Cayenne | tableau de bord, mes données, notifications |
+| `agent` | Agent SPV, Cayenne | mes gardes, disponibilités (mobile), échanges, mes données |
 | `garde` | Chef de garde, Cayenne | annuaire avec coordonnées, conformité des compétences |
-| `chef` | Chef de centre, Cayenne | double authentification, création d'agent, échéances, éligibilité |
+| `chef` | Chef de centre, Cayenne | planning : calendrier, proposition automatique, armement, publication, paramétrage ; agents, échéances |
 | `rh` | Gestionnaire RH, groupement | fiches, aptitude, documents, demandes de rectification |
 | `aptitude` | Référent aptitude (SSSM) | décisions d'aptitude |
 
@@ -83,6 +83,10 @@ kazern/core/       socle : intergiciels (CSP, corrélation, santé), charte, nav
 kazern/comptes/    utilisateur personnalisé, connexion avec verrouillage progressif
 kazern/organisation/  SDIS → groupements → CIS, paramètres datés (aucune constante métier en dur)
 kazern/audit/      journal d'audit en ajout seul
+kazern/personnel/  fiche agent, aptitude, absences, documents chiffrés, échéances
+kazern/competences/ référentiel, états calculés, moteur d'éligibilité (fonction pure)
+kazern/materiel/   types d'engins, postes d'armement, parc
+kazern/planning/   créneaux, cycles, disponibilités, génération déterministe, échanges, PDF, ICS
 assets/kazern.css  source Tailwind : jetons de la charte + composants glassmorphism
 templates/         gabarits Django + htmx
 static/            JS natif, htmx, polices et icônes auto-hébergées

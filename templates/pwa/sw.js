@@ -1,8 +1,10 @@
 {% load static %}/* Service worker Kazern Pilot — écrit en interne (spec 21.1). Version {{ version }}.
- * Stratégie du socle : coquille statique en cache, pages en réseau d'abord avec repli
- * hors ligne. Le cache de la garde du jour et la file de synchronisation (IndexedDB)
- * arriveront avec les incréments 3 et 5. */
+ * Stratégie : coquille statique en cache, pages en réseau d'abord avec repli hors ligne.
+ * La feuille de garde du jour (spec 4.6) et « Mes gardes » sont mises en cache à chaque
+ * consultation : elles restent lisibles et imprimables sans réseau. */
 const CACHE = "kazern-{{ version }}";
+const CACHE_GARDE = "kazern-garde";
+const PAGES_GARDE = ["/planning/jour/", "/planning/mes-gardes/"];
 const COQUILLE = [
   "{% static 'css/kazern.css' %}",
   "{% static 'js/kazern.js' %}",
@@ -19,7 +21,7 @@ self.addEventListener("install", (evenement) => {
 self.addEventListener("activate", (evenement) => {
   evenement.waitUntil(
     caches.keys()
-      .then((cles) => Promise.all(cles.filter((cle) => cle !== CACHE).map((cle) => caches.delete(cle))))
+      .then((cles) => Promise.all(cles.filter((cle) => cle !== CACHE && cle !== CACHE_GARDE).map((cle) => caches.delete(cle))))
       .then(() => self.clients.claim())
   );
 });
@@ -28,6 +30,25 @@ self.addEventListener("fetch", (evenement) => {
   const requete = evenement.request;
   if (requete.method !== "GET" || new URL(requete.url).origin !== self.location.origin) return;
 
+  const chemin = new URL(requete.url).pathname;
+  if (requete.mode === "navigate" && PAGES_GARDE.includes(chemin)) {
+    evenement.respondWith(
+      fetch(requete)
+        .then((reponse) => {
+          if (reponse.ok) {
+            const copie = reponse.clone();
+            caches.open(CACHE_GARDE).then((cache) => cache.put(requete, copie));
+          }
+          return reponse;
+        })
+        .catch(() =>
+          caches.open(CACHE_GARDE).then((cache) =>
+            cache.match(requete).then((r) => r || cache.match(requete, { ignoreSearch: true })).then((r) => r || caches.match("/hors-ligne/"))
+          )
+        )
+    );
+    return;
+  }
   if (requete.mode === "navigate") {
     evenement.respondWith(fetch(requete).catch(() => caches.match("/hors-ligne/")));
     return;

@@ -1,0 +1,52 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Proposition automatique — {{ libelle_mois }}{% endblock %}
+{% block titre_page %}Proposition automatique{% endblock %}
+{% block contenu %}
+{% include "planning/_onglets.html" %}
+<a class="lien-retour" href="{% url 'planning:calendrier' %}?cis={{ planning.cis_id }}&mois={{ planning.mois|date:'Y-m' }}">{% icone "fleche-gauche" %}Calendrier</a>
+
+<section class="verre carte entete-fiche">
+  <div class="entete-fiche-texte">
+    <p class="surtitre">{{ planning.cis.nom }} · {{ libelle_mois }}</p>
+    <h2 class="titre-section">Aperçu avant validation</h2>
+    <p class="texte-doux">Rien n'est encore enregistré. La proposition complète les postes vides des créneaux à venir : éligibilité, disponibilités, absences, repos, plafonds et équité (nuits, week-ends, fériés). Mêmes données, même proposition. Vous pourrez ensuite modifier chaque poste.</p>
+  </div>
+  <form method="post">{% csrf_token %}
+    <button class="bouton bouton--principal" type="submit"{% if not nb_affectations %} disabled{% endif %}>{% icone "coche" %}Valider {{ nb_affectations }} affectation{{ nb_affectations|pluralize }}</button>
+  </form>
+</section>
+
+<ul class="grille-tuiles grille-tuiles--compacte">
+  <li class="tuile verre"><p class="tuile-aide">Affectations proposées</p><p class="tuile-valeur">{{ nb_affectations }}</p>{% etat "ok" "Sans alerte" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Postes non pourvus</p><p class="tuile-valeur">{{ nb_manques }}</p>{% if nb_manques %}{% etat "alerte" "À traiter à la main" %}{% else %}{% etat "ok" "Aucun" %}{% endif %}</li>
+</ul>
+
+<div class="grille-fiche">
+  <section class="verre carte carte--large">
+    <h3 class="carte-titre">Détail par créneau</h3>
+    <div class="table-defilante"><table class="table">
+      <thead><tr><th scope="col">Créneau</th><th scope="col">Affectations proposées</th><th scope="col">Non pourvus</th></tr></thead>
+      <tbody>
+        {% for b in blocs %}
+          <tr>
+            <td class="chiffres"><strong>{{ b.creneau.modele.code }}</strong> {{ b.creneau.debut|date:"D d/m H:i" }}</td>
+            <td><div class="cellule-puces">{% for engin, poste, agent in b.lignes %}<span class="puce" title="{{ engin }} — {{ poste.libelle }}">{{ engin.type.code }} {{ poste.libelle }} : {{ agent.nom|upper }}</span>{% endfor %}</div></td>
+            <td><div class="cellule-puces">{% for engin, poste, raison in b.manques %}<span class="puce puce--forte" title="{{ raison }}">{{ engin.type.code }} {{ poste.libelle }}</span>{% empty %}<span class="texte-doux">—</span>{% endfor %}</div></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="3"><p class="vide">Tous les postes des créneaux à venir sont déjà tenus.</p></td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  {% if charge %}
+  <section class="verre carte">
+    <h3 class="carte-titre">Répartition proposée</h3>
+    <ul class="liste-barres">
+      {% for agent, n in charge %}<li><span>{{ agent.nom|upper }} {{ agent.prenom|first }}.</span><span class="barre-valeur" data-largeur="{{ n }}"><progress max="{{ charge.0.1 }}" value="{{ n }}"></progress></span><span class="chiffres">{{ n }}</span></li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

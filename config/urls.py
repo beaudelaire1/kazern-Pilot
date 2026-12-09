@@ -13,6 +13,7 @@ urlpatterns = [
     path("notifications/", include("kazern.notifications.urls")),
     path("personnel/", include("kazern.personnel.urls")),
     path("competences/", include("kazern.competences.urls")),
+    path("planning/", include("kazern.planning.urls")),
     path("sw.js", core_views.service_worker, name="service_worker"),
     path("manifest.webmanifest", core_views.manifeste, name="manifeste"),
     path(settings.ADMIN_URL, admin.site.urls),

@@ -60,6 +60,39 @@ COMPETENCES = [
     ("CYNO", "Cynotechnie", "specialite", "", 12, 20, [], []),
 ]
 
+# Types d'engins et postes d'armement : code, libellé, [(poste, fonction, compétences, titres)]
+TYPES_ENGINS = [
+    (
+        "VSAV",
+        "Véhicule de secours et d'assistance aux victimes",
+        [
+            ("Chef d'agrès", "chef_agres", ["CA_SAP"], []),
+            ("Conducteur", "conducteur", ["COD_VSAV"], ["B"]),
+            ("Équipier", "equipier", ["EQ_SAP"], []),
+        ],
+    ),
+    (
+        "FPT",
+        "Fourgon pompe-tonne",
+        [
+            ("Chef d'agrès", "chef_agres", ["CA_INC1"], []),
+            ("Conducteur", "conducteur", ["COD_FPT"], ["C"]),
+            ("Chef d'équipe", "chef_equipe", ["CE_INC"], []),
+            ("Équipier", "equipier", ["EQ_INC"], []),
+        ],
+    ),
+    (
+        "CCF",
+        "Camion-citerne feux de forêts",
+        [
+            ("Chef d'agrès", "chef_agres", ["FDF2"], []),
+            ("Conducteur", "conducteur", ["COD_CCF"], ["C"]),
+            ("Équipier", "equipier", ["FDF1"], []),
+        ],
+    ),
+    ("VL", "Véhicule léger", [("Conducteur", "conducteur", ["COD_VL"], ["B"], False)]),
+]
+
 
 def charger(sdis) -> dict:
     from kazern.competences.models import Competence
@@ -90,4 +123,26 @@ def charger(sdis) -> dict:
     for code, *_, prerequis, titres_requis in COMPETENCES:
         competences[code].prerequis.set([competences[p] for p in prerequis])
         competences[code].titres_requis.set([titres[t] for t in titres_requis])
-    return {"competences": competences, "titres": titres}
+    types_engins = charger_types_engins(sdis, competences, titres)
+    return {"competences": competences, "titres": titres, "types_engins": types_engins}
+
+
+def charger_types_engins(sdis, competences, titres) -> dict:
+    from kazern.materiel.models import PosteArmement, TypeEngin
+
+    types = {}
+    for code, libelle, postes in TYPES_ENGINS:
+        types[code], cree = TypeEngin.objects.get_or_create(sdis=sdis, code=code, defaults={"libelle": libelle})
+        if not cree:
+            continue  # postes déjà paramétrés : on ne touche pas au paramétrage local
+        for ordre, (poste, fonction, codes_comp, codes_titres, *option) in enumerate(postes):
+            p = PosteArmement.objects.create(
+                type_engin=types[code],
+                libelle=poste,
+                fonction=fonction,
+                ordre=ordre,
+                obligatoire=option[0] if option else True,
+            )
+            p.competences.set([competences[c] for c in codes_comp])
+            p.titres.set([titres[t] for t in codes_titres])
+    return types

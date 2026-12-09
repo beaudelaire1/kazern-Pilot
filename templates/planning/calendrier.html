@@ -1,0 +1,97 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Planning {{ libelle_mois }} — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Planning des gardes{% endblock %}
+{% block contenu %}
+{% include "planning/_onglets.html" %}
+
+<section class="verre carte entete-planning">
+  <div class="entete-planning-texte">
+    <p class="surtitre">{{ cis.nom }}</p>
+    <div class="navigation-mois">
+      <a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ precedent|date:'Y-m' }}">{% icone "fleche-gauche" libelle="Mois précédent" %}</a>
+      <h2 class="titre-section titre-mois">{{ libelle_mois }}</h2>
+      <a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ suivant|date:'Y-m' }}">{% icone "fleche-droite" libelle="Mois suivant" %}</a>
+    </div>
+    {% if planning %}
+      {% if planning.etat == "publie" %}{% etat "ok" "Publié" %}{% elif planning.etat == "verrouille" %}{% etat "inactif" "Verrouillé" %}{% else %}{% etat "attente" "Brouillon : visible du seul chef de centre" %}{% endif %}
+    {% endif %}
+  </div>
+  {% include "planning/_choix_cis.html" with extra_get=None %}
+  <div class="actions-page">
+    {% if planning %}
+      <a class="bouton bouton--discret" href="{% url 'planning:pdf' planning.pk %}" target="_blank" rel="noopener">{% icone "imprimer" %}PDF</a>
+      {% if planifier and planning.etat != "verrouille" %}
+        <a class="bouton bouton--discret" href="{% url 'planning:generation' planning.pk %}">{% icone "graphique" %}Proposition automatique</a>
+      {% endif %}
+      {% if planifier and planning.etat == "brouillon" %}
+        <form method="post" action="{% url 'planning:publier' planning.pk %}">{% csrf_token %}
+          <button class="bouton bouton--principal" type="submit">{% icone "coche" %}Publier</button>
+        </form>
+      {% endif %}
+    {% endif %}
+  </div>
+</section>
+
+{% if planning %}
+<ul class="grille-tuiles grille-tuiles--compacte" aria-label="Synthèse du mois">
+  <li class="tuile verre"><p class="tuile-aide">Postes pourvus</p><p class="tuile-valeur">{{ synthese.pourvus }}<small>/{{ synthese.postes }}</small></p></li>
+  <li class="tuile verre"><p class="tuile-aide">Créneaux complets</p><p class="tuile-valeur">{{ synthese.complets }}</p>{% etat "ok" "Armement complet" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Créneaux partiels</p><p class="tuile-valeur">{{ synthese.partiels }}</p>{% etat "attente" "Postes facultatifs vides" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Créneaux critiques</p><p class="tuile-valeur">{{ synthese.critiques }}</p>{% etat "alerte" "Poste obligatoire vide" %}</li>
+</ul>
+
+<section class="verre carte calendrier" aria-label="Calendrier de {{ libelle_mois }}">
+  <div class="calendrier-grille" role="table">
+    <div class="calendrier-ligne calendrier-ligne--entete" role="row">
+      {% for j in jours_courts %}<div class="calendrier-entete" role="columnheader">{{ j }}</div>{% endfor %}
+    </div>
+    {% for semaine in semaines %}
+      <div class="calendrier-ligne" role="row">
+        {% for j in semaine %}
+          <div role="cell" class="jour{% if not j.dans_le_mois %} jour--hors-mois{% endif %}{% if j.aujourd_hui %} jour--aujourdhui{% endif %}{% if j.week_end or j.ferie %} jour--repos{% endif %}">
+            <div class="jour-entete">
+              <a class="jour-numero" href="{% url 'planning:jour' %}?cis={{ cis.pk }}&jour={{ j.jour|date:'Y-m-d' }}" aria-label="Feuille de garde du {{ j.jour|date:'l j F' }}">{{ j.jour.day }}</a>
+              {% if j.ferie %}<span class="puce puce--forte">Férié</span>{% endif %}
+              {% if j.equipe %}<span class="puce" title="Équipe de garde">Éq. {{ j.equipe }}</span>{% endif %}
+            </div>
+            {% if j.dans_le_mois %}
+              <ul class="jour-creneaux">
+                {% for case in j.cases %}
+                  <li><a class="pastille-creneau pastille-creneau--{{ case.etat }}" href="{% url 'planning:creneau' case.creneau.pk %}"
+                    aria-label="{{ case.creneau.modele.libelle }} : {{ case.pourvus }} postes sur {{ case.total }}{% if case.manquants %}, {{ case.manquants }} obligatoires vides{% endif %}">
+                    <span class="pastille-code">{{ case.creneau.modele.code }}</span>
+                    <span class="pastille-compte">{{ case.pourvus }}/{{ case.total }}</span>
+                    {% if case.etat == "alerte" %}{% icone "alerte" %}{% elif case.etat == "ok" %}{% icone "coche" %}{% else %}{% icone "horloge" %}{% endif %}
+                  </a></li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </div>
+  <p class="legende texte-doux">{% etat "ok" "Complet" %} {% etat "attente" "Partiel" %} {% etat "alerte" "Poste obligatoire vide" %} — cliquez sur un créneau pour voir et modifier l'armement, sur un jour pour sa feuille de garde.</p>
+</section>
+{% else %}
+<section class="verre carte etat-vide">
+  <span class="etat-vide-icone">{% icone "calendrier" %}</span>
+  <h3 class="carte-titre">Aucun planning pour {{ libelle_mois }}</h3>
+  {% if planifier %}
+    {% if modeles_actifs %}
+      <p class="texte-doux">Les créneaux seront créés à partir des modèles actifs du centre, avec les engins en service. Les SPV peuvent saisir leurs disponibilités jusqu'au {{ limite_dispos|date:"d/m/Y" }}.</p>
+      <form method="post" action="{% url 'planning:creer' %}">{% csrf_token %}
+        <input type="hidden" name="cis" value="{{ cis.pk }}"><input type="hidden" name="mois" value="{{ mois|date:'Y-m' }}">
+        <button class="bouton bouton--principal" type="submit">{% icone "plus" %}Créer le planning de {{ libelle_mois }}</button>
+      </form>
+    {% else %}
+      <p class="texte-doux">Commencez par définir les créneaux et les engins du centre.</p>
+      <a class="bouton bouton--principal" href="{% url 'planning:parametrage' %}?cis={{ cis.pk }}">{% icone "reglages" %}Paramétrer le centre</a>
+    {% endif %}
+  {% else %}
+    <p class="texte-doux">Le planning n'est pas encore publié par le chef de centre.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

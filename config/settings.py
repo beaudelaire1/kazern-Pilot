@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "whitenoise.runserver_nostatic",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
     # Applications Kazern Pilot (découpage spec 21.4)
     "kazern.core",
     "kazern.comptes",
@@ -41,6 +42,8 @@ INSTALLED_APPS = [
     "kazern.notifications",
     "kazern.personnel",
     "kazern.competences",
+    "kazern.materiel",
+    "kazern.planning",
 ]
 
 MIDDLEWARE = [
@@ -75,16 +78,17 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "kazern.core.context_processors.interface",
+                "kazern.planning.context_processors.onglets",
             ],
         },
     },
 ]
 
 # --- Base de données -------------------------------------------------------------
-# PostgreSQL 16+ en recette et production (spec 21.1). SQLite toléré en dev rapide.
+# PostgreSQL 16+ partout, développement compris (spec 21.1) : contraintes d'exclusion et RLS en dépendent.
 DATABASES = {
     "default": env.base_de_donnees(
-        env.chaine("DATABASE_URL", f"sqlite:///{BASE_DIR / 'db.sqlite3'}" if DEBUG else None)
+        env.chaine("DATABASE_URL", "postgres://kazern:kazern@localhost:5432/kazern" if DEBUG else None)
     )
 }
 DATABASES["default"]["CONN_MAX_AGE"] = env.entier("DATABASE_CONN_MAX_AGE", 60)
@@ -164,6 +168,11 @@ CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_BEAT_SCHEDULE = {
     "personnel-desactiver-sortants": {"task": "kazern.personnel.tasks.desactiver_sortants", "schedule": 6 * 3600},
     "personnel-alerter-echeances": {"task": "kazern.personnel.tasks.alerter_echeances", "schedule": 24 * 3600},
+    "planning-verrouiller": {"task": "kazern.planning.tasks.verrouiller_plannings_termines", "schedule": 6 * 3600},
+    "planning-relancer-disponibilites": {
+        "task": "kazern.planning.tasks.relancer_disponibilites",
+        "schedule": 24 * 3600,
+    },
 }
 
 # --- E-mail transactionnel (spec 14.1) ---------------------------------------------
