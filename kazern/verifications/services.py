@@ -317,6 +317,8 @@ def droit_de_saisie(agent, *, cis_id: int, engin: Engin | None, fonction: str = 
     if not postes:
         return DroitSaisie(True)
     motifs = []
+    # Le motif affiché est celui du poste le plus proche de la partie (l'équipier pour la cellule).
+    postes.sort(key=lambda p: p.fonction != fonction)
     for poste in postes:
         verdict = evaluer_agent(agent, exigence_du_poste(poste), instant, instant)
         if verdict:
