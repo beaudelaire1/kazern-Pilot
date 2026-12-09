@@ -1,0 +1,15 @@
+{% extends "planning/_lien_base.html" %}
+{% load kazern %}
+{% block lien %}
+<form method="post" class="formulaire">{% csrf_token %}
+  {% if oui %}
+    <p class="lien-question">Confirmez-vous votre présence à votre prochaine garde ?</p>
+    <button class="bouton bouton--principal bouton--large bouton--geant" type="submit">{% icone "coche" %}Je confirme</button>
+  {% else %}
+    <p class="lien-question">Vous ne pourrez pas assurer votre prochaine garde ?</p>
+    <div class="champ"><label for="motif">Motif (facultatif)</label><input id="motif" name="motif" maxlength="200" placeholder="Ex. raison professionnelle"></div>
+    <button class="bouton bouton--alerte bouton--large bouton--geant" type="submit">{% icone "croix" %}Je ne pourrai pas</button>
+  {% endif %}
+</form>
+<p class="connexion-pied texte-doux">Lien personnel à usage unique. Pour voir le détail de la garde, connectez-vous à l'application.</p>
+{% endblock %}

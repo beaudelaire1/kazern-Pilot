@@ -6,7 +6,10 @@
 <section class="verre carte">
   <div class="carte-entete">
     <h2 class="carte-titre">Mes notifications</h2>
-    <form method="post" action="{% url 'notifications:tout_lu' %}">{% csrf_token %}<button class="bouton bouton--discret" type="submit">{% icone "coche" %}Tout marquer comme lu</button></form>
+    <div class="actions-page">
+      <a class="bouton bouton--discret" href="{% url 'notifications:preferences' %}">{% icone "reglages" %}Préférences</a>
+      <form method="post" action="{% url 'notifications:tout_lu' %}">{% csrf_token %}<button class="bouton bouton--discret" type="submit">{% icone "coche" %}Tout marquer comme lu</button></form>
+    </div>
   </div>
   <ul class="liste-lignes">
     {% for n in notifications %}

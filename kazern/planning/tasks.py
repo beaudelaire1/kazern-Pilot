@@ -13,3 +13,10 @@ def verrouiller_plannings_termines() -> int:
 @shared_task
 def relancer_disponibilites() -> int:
     return services.relancer_disponibilites()
+
+
+@shared_task
+def traiter_confirmations() -> dict:
+    from .confirmations import traiter_confirmations as traiter
+
+    return traiter()

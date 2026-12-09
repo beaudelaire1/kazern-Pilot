@@ -229,6 +229,15 @@ def affecter(
     except IntegrityError as erreur:
         # Contrainte d'exclusion : écriture concurrente qui chevauche (spec 21.6).
         raise ErreurBloquante("déjà affecté sur un créneau qui chevauche") from erreur
+    from .confirmations import marquer_remplacees
+    from .models import Confirmation
+
+    if remplace is not None:
+        # L'ancien titulaire n'a plus à confirmer : sa demande est close comme « remplacée ».
+        Confirmation.objects.filter(affectation=affectation).exclude(agent=agent).update(
+            affectation=None, etat=Confirmation.Etat.REMPLACEE
+        )
+    marquer_remplacees(creneau, engin, poste, agent)
     if ancien is not None and creneau.planning.etat == Planning.Etat.PUBLIE:
         _notifier_agent(ancien, "Garde retirée", f"Vous êtes remplacé : {_libelle(affectation)}.")
     journaliser(
@@ -248,12 +257,12 @@ def affecter(
 
 
 @transaction.atomic
-def retirer(affectation: AffectationGarde, acteur, motif: str = "") -> None:
+def retirer(affectation: AffectationGarde, acteur, motif: str = "", notifier_agent: bool = True) -> None:
     if est_verrouille(affectation.creneau):
         raise ErreurBloquante("créneau verrouillé")
     planning = affectation.creneau.planning
     avant = {"agent": affectation.agent_id, "creneau": affectation.creneau_id, "poste": affectation.poste_id}
-    if planning.etat == Planning.Etat.PUBLIE:
+    if planning.etat == Planning.Etat.PUBLIE and notifier_agent:
         _notifier_modification(affectation, "Garde retirée", f"Vous n'êtes plus affecté : {_libelle(affectation)}.")
     journaliser(
         EvenementAudit.Action.SUPPRESSION, acteur=acteur, objet=affectation, avant=avant, apres={"motif": motif}

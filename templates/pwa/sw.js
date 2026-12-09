@@ -57,3 +57,32 @@ self.addEventListener("fetch", (evenement) => {
     evenement.respondWith(caches.match(requete).then((reponse) => reponse || fetch(requete)));
   }
 });
+
+/* Notifications push (spec 14.1) : affichage, puis ouverture de l'écran concerné au toucher. */
+self.addEventListener("push", (evenement) => {
+  let donnees = {};
+  try { donnees = evenement.data ? evenement.data.json() : {}; } catch (e) { donnees = { titre: "Kazern Pilot" }; }
+  evenement.waitUntil(
+    self.registration.showNotification(donnees.titre || "Kazern Pilot", {
+      body: donnees.message || "",
+      icon: "{% static 'img/icone.svg' %}",
+      badge: "{% static 'img/icone.svg' %}",
+      tag: donnees.id ? "kp-" + donnees.id : undefined,
+      requireInteraction: Boolean(donnees.critique),
+      data: { lien: donnees.lien || "/notifications/" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (evenement) => {
+  evenement.notification.close();
+  const cible = new URL(evenement.notification.data.lien, self.location.origin).href;
+  evenement.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((fenetres) => {
+      for (const fenetre of fenetres) {
+        if (fenetre.url === cible && "focus" in fenetre) return fenetre.focus();
+      }
+      return self.clients.openWindow(cible);
+    })
+  );
+});

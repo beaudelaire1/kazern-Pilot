@@ -413,6 +413,11 @@ def mes_gardes(request):
             affectation__in=a_venir, etat__in=[Echange.Etat.DEMANDE, Echange.Etat.ACCEPTE]
         ).values_list("affectation_id", flat=True)
     )
+    from .models import Confirmation
+
+    confirmations = {c.creneau_id: c for c in Confirmation.objects.filter(agent=agent, debut__gt=maintenant)}
+    for g in a_venir:
+        g.confirmation = confirmations.get(g.creneau_id)
     debut_mois = datetime.combine(timezone.localdate().replace(day=1), datetime.min.time(), tzinfo=fuseau())
     compteur = selectors.compteurs([agent.id], debut_mois, debut_mois + relativedelta(months=1)).get(agent.id)
     jeton = request.session.pop("kp_jeton_ics", None)

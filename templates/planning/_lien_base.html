@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load kazern %}
+{% block titre %}Confirmation de garde{% endblock %}
+{% block classe_corps %}page-centree{% endblock %}
+{% block corps %}
+<main id="contenu" class="panneau-connexion verre panneau-lien" tabindex="-1">
+  <div class="connexion-entete">
+    <span class="marque-logo marque-logo--grand">{% icone "flamme" %}</span>
+    <h1 class="connexion-titre"><strong>Kazern</strong> Pilot</h1>
+  </div>
+  {% block lien %}{% endblock %}
+</main>
+{% endblock %}

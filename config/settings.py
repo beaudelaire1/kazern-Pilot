@@ -119,6 +119,15 @@ KAZERN_URL_PUBLIQUE = (
 )
 KAZERN_INVITATION_JOURS = env.entier("KAZERN_INVITATION_JOURS", 7)
 
+# Notifications (spec 14) : SMS derrière un adaptateur, Web Push avec clés VAPID
+# (python manage.py generer_cles_vapid).
+KAZERN_SMS_BACKEND = env.chaine("KAZERN_SMS_BACKEND", "kazern.notifications.canaux.SMSConsole")
+KAZERN_SMS_INDICATIF = env.chaine("KAZERN_SMS_INDICATIF", "+594")
+KAZERN_VAPID_PRIVEE = env.chaine("KAZERN_VAPID_PRIVEE", "")
+KAZERN_VAPID_CONTACT = env.chaine("KAZERN_VAPID_CONTACT", "mailto:ne-pas-repondre@localhost")
+# Secret des liens de confirmation (spec 21.5) : par défaut dérivé de SECRET_KEY.
+KAZERN_SECRET_LIENS = env.chaine("KAZERN_SECRET_LIENS", "")
+
 # Verrouillage progressif après tentatives répétées (spec 1.2).
 KAZERN_CONNEXION_ESSAIS_MAX = env.entier("KAZERN_CONNEXION_ESSAIS_MAX", 5)
 KAZERN_CONNEXION_VERROU_SECONDES = env.entier("KAZERN_CONNEXION_VERROU_SECONDES", 300)
@@ -173,6 +182,8 @@ CELERY_BEAT_SCHEDULE = {
         "task": "kazern.planning.tasks.relancer_disponibilites",
         "schedule": 24 * 3600,
     },
+    "planning-confirmations": {"task": "kazern.planning.tasks.traiter_confirmations", "schedule": 10 * 60},
+    "notifications-envois-differes": {"task": "kazern.notifications.tasks.traiter_envois_differes", "schedule": 60},
 }
 
 # --- E-mail transactionnel (spec 14.1) ---------------------------------------------

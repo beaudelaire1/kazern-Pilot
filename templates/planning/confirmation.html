@@ -1,0 +1,36 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Confirmer ma garde{% endblock %}
+{% block titre_page %}Confirmer ma garde{% endblock %}
+{% block contenu %}
+<section class="verre carte carte-confirmation">
+  <div class="carte-prochaine carte-prochaine--interne">
+    <p class="surtitre">{{ c.creneau.planning.cis.nom }}</p>
+    <h2 class="titre-section">{{ c.debut|date:"l j F" }}</h2>
+    <p class="prochaine-horaire chiffres">{{ c.creneau.debut|date:"H:i" }} → {{ c.creneau.fin|date:"D j H:i" }}</p>
+    <p><span class="pastille-code">{{ c.creneau.modele.code }}</span> {% if c.poste %}{{ c.engin }} — {{ c.poste.libelle }}{% else %}Renfort{% endif %}</p>
+  </div>
+  {% if c.etat == "confirmee" %}{% etat "ok" "Présence confirmée" %}
+  {% elif c.etat == "refusee" %}{% etat "attente" "Vous avez indiqué ne pas pouvoir venir" %}
+  {% elif c.etat == "remplacee" %}{% etat "inactif" "Vous avez été remplacé" %}
+  {% elif c.etat == "non_confirmee" %}{% etat "alerte" "Non confirmée : votre chef de garde attend votre réponse" %}
+  {% else %}{% etat "attente" "En attente de votre réponse" %}{% endif %}
+
+  {% if ouverte %}
+  <div class="choix-confirmation">
+    <form method="post">{% csrf_token %}<input type="hidden" name="reponse" value="oui">
+      <button class="bouton bouton--principal bouton--large bouton--geant" type="submit">{% icone "coche" %}Je confirme</button>
+    </form>
+    <details class="volet-refus">
+      <summary class="bouton bouton--discret bouton--large bouton--geant">{% icone "croix" %}Je ne pourrai pas</summary>
+      <form method="post" class="formulaire">{% csrf_token %}<input type="hidden" name="reponse" value="non">
+        <div class="champ"><label for="motif">Motif (facultatif)</label><input id="motif" name="motif" maxlength="200"></div>
+        <button class="bouton bouton--alerte bouton--large" type="submit">Libérer mon poste</button>
+        <p class="champ-aide">Votre poste est libéré et votre chef de garde reçoit aussitôt la liste des remplaçants possibles.</p>
+      </form>
+    </details>
+  </div>
+  {% endif %}
+  <a class="lien-retour" href="{% url 'planning:mes_gardes' %}">{% icone "fleche-gauche" %}Mes gardes</a>
+</section>
+{% endblock %}

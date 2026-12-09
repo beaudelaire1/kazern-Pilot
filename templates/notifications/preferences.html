@@ -1,0 +1,35 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Préférences de notification{% endblock %}
+{% block titre_page %}Notifications{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'notifications:liste' %}">{% icone "fleche-gauche" %}Mes notifications</a>
+<div class="grille-fiche">
+  <section class="verre carte">
+    <h2 class="carte-titre">Mes canaux</h2>
+    <p class="texte-doux">Les notifications s'affichent toujours dans l'application. Choisissez en plus comment être prévenu.</p>
+    <form class="formulaire" method="post">{% csrf_token %}
+      {% include "partials/formulaire.html" with formulaire=formulaire %}
+      {% if not telephone %}<p class="champ-aide">{% icone "alerte" %} Aucun numéro de téléphone sur votre fiche : les SMS ne peuvent pas vous parvenir.</p>{% endif %}
+      <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">{% icone "coche" %}Enregistrer</button></div>
+    </form>
+  </section>
+  <section class="verre carte">
+    <h2 class="carte-titre">Notifications push</h2>
+    <p class="texte-doux">Recevez les demandes de confirmation et les alertes sur cet appareil, même application fermée. Sans lecture rapide, un SMS prend le relais pour les confirmations.</p>
+    {% if cle_vapid %}
+      <button class="bouton bouton--principal" type="button" data-activer-push data-cle="{{ cle_vapid }}" data-url="{% url 'notifications:abonner_push' %}">{% icone "cloche" %}Activer sur cet appareil</button>
+      <p class="champ-aide" data-etat-push role="status"></p>
+    {% else %}
+      {% etat "inactif" "Push non configuré sur ce serveur (clés VAPID absentes)" %}
+    {% endif %}
+    <ul class="liste-lignes">
+      {% for a in abonnements %}
+        <li class="ligne verre">{% icone "cloche" %}<div class="ligne-texte"><strong>{{ a.agent_utilisateur|truncatechars:60|default:"Appareil" }}</strong><span class="bloc texte-doux">depuis le {{ a.cree_le|date:"d/m/Y" }}</span></div>
+          <form method="post" action="{% url 'notifications:desabonner_push' a.pk %}">{% csrf_token %}<button class="bouton-icone" type="submit">{% icone "croix" libelle="Retirer cet appareil" %}</button></form></li>
+      {% empty %}<li class="vide">Aucun appareil abonné.</li>{% endfor %}
+    </ul>
+    <form method="post" action="{% url 'notifications:tester' %}">{% csrf_token %}<button class="bouton bouton--discret" type="submit">{% icone "message" %}M'envoyer une notification de test</button></form>
+  </section>
+</div>
+{% endblock %}

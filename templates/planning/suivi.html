@@ -1,0 +1,17 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Confirmations — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Confirmations{% endblock %}
+{% block contenu %}
+<div class="barre-outils">
+  <form class="filtres verre" method="get">
+    {% if centres|length > 1 %}<label>Centre <select name="cis" data-soumission-auto>{% for c in centres %}<option value="{{ c.pk }}"{% if c.pk == cis.pk %} selected{% endif %}>{{ c.nom }}</option>{% endfor %}</select></label>{% endif %}
+    <label>Période <select name="periode" data-soumission-auto>{% for cle, libelle in periodes.items %}<option value="{{ cle }}"{% if cle == periode %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select></label>
+    <noscript><button class="bouton bouton--discret" type="submit">Afficher</button></noscript>
+  </form>
+  <p class="texte-doux">{% icone "horloge" %} Mis à jour automatiquement à chaque réponse.</p>
+</div>
+<div id="suivi" hx-get="{% url 'confirmations:suivi' %}?cis={{ cis.pk }}&periode={{ periode }}" hx-trigger="every 30s" hx-swap="innerHTML">
+  {% include "planning/_suivi_lignes.html" %}
+</div>
+{% endblock %}

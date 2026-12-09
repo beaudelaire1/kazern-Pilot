@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, views_confirmations
 
 app_name = "planning"
 urlpatterns = [
@@ -16,6 +16,7 @@ urlpatterns = [
     path("affectation/<int:pk>/echange/", views.demander_echange, name="demander_echange"),
     path("jour/", views.feuille_du_jour, name="jour"),
     path("mes-gardes/", views.mes_gardes, name="mes_gardes"),
+    path("confirmation/<int:pk>/", views_confirmations.confirmation, name="confirmation"),
     path("agenda/", views.regenerer_ics, name="regenerer_ics"),
     path("agenda/<str:jeton>.ics", views.ics, name="ics"),
     path("disponibilites/", views.disponibilites, name="disponibilites"),

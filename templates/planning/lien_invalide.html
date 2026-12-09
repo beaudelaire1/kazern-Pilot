@@ -1,0 +1,7 @@
+{% extends "planning/_lien_base.html" %}
+{% load kazern %}
+{% block lien %}
+{% etat "inactif" "Ce lien n'est plus valide." %}
+<p class="texte-doux">Il a déjà été utilisé, a expiré au début de la garde, ou il est incomplet. Ouvrez l'application pour répondre.</p>
+<a class="bouton bouton--principal bouton--large" href="{% url 'planning:mes_gardes' %}">Ouvrir mes gardes</a>
+{% endblock %}

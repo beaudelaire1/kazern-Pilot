@@ -227,3 +227,57 @@ class JetonCalendrier(models.Model):
         jeton = secrets.token_urlsafe(32)
         cls.objects.update_or_create(agent=agent, defaults={"empreinte": cls.empreinte_de(jeton)})
         return jeton
+
+
+class Confirmation(models.Model):
+    """Confirmation de présence avant la garde (spec 5, cycle de vie 21.10).
+
+    Les champs de la garde sont recopiés : si l'agent refuse, son affectation est supprimée
+    (poste libéré) mais la trace de la demande et de la réponse demeure.
+    """
+
+    class Etat(models.TextChoices):
+        ATTENTE = "attente", "En attente"
+        CONFIRMEE = "confirmee", "Confirmée"
+        REFUSEE = "refusee", "Refusée"
+        NON_CONFIRMEE = "non_confirmee", "Non confirmée"
+        REMPLACEE = "remplacee", "Remplacée"
+
+    affectation = models.ForeignKey(
+        AffectationGarde, on_delete=models.SET_NULL, null=True, blank=True, related_name="confirmations"
+    )
+    creneau = models.ForeignKey(Creneau, on_delete=models.CASCADE, related_name="confirmations")
+    engin = models.ForeignKey("materiel.Engin", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    poste = models.ForeignKey(
+        "materiel.PosteArmement", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    agent = models.ForeignKey("personnel.Agent", on_delete=models.CASCADE, related_name="confirmations")
+    debut = models.DateTimeField()
+    etat = models.CharField(max_length=15, choices=Etat.choices, default=Etat.ATTENTE)
+    demandee_le = models.DateTimeField(auto_now_add=True)
+    relance_veille_le = models.DateTimeField(null=True, blank=True)
+    relance_finale_le = models.DateTimeField(null=True, blank=True)
+    repondu_le = models.DateTimeField(null=True, blank=True)
+    canal_reponse = models.CharField(max_length=20, blank=True)
+    motif = models.CharField("motif", max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["debut"]
+        constraints = [models.UniqueConstraint(fields=["creneau", "agent"], name="confirmation_unique")]
+
+    def __str__(self):
+        return f"Confirmation {self.agent} — {self.creneau}"
+
+    @property
+    def en_alerte(self) -> bool:
+        return self.etat in (self.Etat.REFUSEE, self.Etat.NON_CONFIRMEE)
+
+
+class JetonConfirmation(models.Model):
+    """Nonce d'un lien signé (spec 21.5) : consommé en base, donc inutilisable deux fois."""
+
+    confirmation = models.ForeignKey(Confirmation, on_delete=models.CASCADE, related_name="jetons")
+    action = models.CharField(max_length=10)  # oui | non
+    nonce = models.CharField(max_length=32, unique=True)
+    expire_le = models.DateTimeField()
+    consomme_le = models.DateTimeField(null=True, blank=True)

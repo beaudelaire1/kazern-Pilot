@@ -63,6 +63,47 @@
     if (evenement.target.matches && evenement.target.matches("[data-selection-auto]")) evenement.target.select();
   });
 
+  /* Abonnement aux notifications push (spec 14.1). */
+  function octetsDepuisBase64(texte) {
+    var rembourre = (texte + "===".slice((texte.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+    var brut = window.atob(rembourre);
+    var sortie = new Uint8Array(brut.length);
+    for (var i = 0; i < brut.length; i++) sortie[i] = brut.charCodeAt(i);
+    return sortie;
+  }
+  var boutonPush = document.querySelector("[data-activer-push]");
+  if (boutonPush) {
+    var etatPush = document.querySelector("[data-etat-push]");
+    var dire = function (texte) { if (etatPush) etatPush.textContent = texte; };
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      boutonPush.disabled = true;
+      dire("Ce navigateur ne gère pas les notifications push. Sur iPhone, ajoutez d'abord l'application à l'écran d'accueil.");
+    }
+    boutonPush.addEventListener("click", function () {
+      var jeton = "";
+      try { jeton = JSON.parse(document.body.getAttribute("hx-headers"))["X-CSRFToken"]; } catch (e) { jeton = ""; }
+      Notification.requestPermission().then(function (permission) {
+        if (permission !== "granted") { dire("Autorisation refusée : réactivez-la dans les réglages du navigateur."); return null; }
+        return navigator.serviceWorker.ready.then(function (enregistrement) {
+          return enregistrement.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: octetsDepuisBase64(boutonPush.dataset.cle)
+          });
+        }).then(function (abonnement) {
+          return fetch(boutonPush.dataset.url, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": jeton },
+            body: JSON.stringify(abonnement)
+          });
+        }).then(function (reponse) {
+          if (reponse && reponse.ok) { dire("Notifications activées sur cet appareil."); window.location.reload(); }
+          else dire("L'abonnement n'a pas pu être enregistré.");
+        });
+      }).catch(function () { dire("L'abonnement a échoué. Réessayez plus tard."); });
+    });
+  }
+
   /* PWA installable (spec 19.1). */
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {

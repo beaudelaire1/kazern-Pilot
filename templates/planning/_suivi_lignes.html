@@ -1,0 +1,41 @@
+{% load kazern %}
+<ul class="grille-tuiles grille-tuiles--compacte">
+  <li class="tuile verre"><p class="tuile-aide">Confirmées</p><p class="tuile-valeur">{{ compte.confirmees }}</p>{% etat "ok" "Présence assurée" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">En attente</p><p class="tuile-valeur">{{ compte.attente }}</p>{% etat "attente" "Demande envoyée" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Refus et sans réponse</p><p class="tuile-valeur">{{ compte.alertes }}</p>{% if compte.alertes %}{% etat "alerte" "À traiter" %}{% else %}{% etat "ok" "Aucune" %}{% endif %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Pas encore demandées</p><p class="tuile-valeur">{{ compte.a_venir }}</p>{% etat "inactif" "Avant J-X" %}</li>
+</ul>
+<section class="verre carte carte--table">
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Garde</th><th scope="col">Poste</th><th scope="col">Agent</th><th scope="col">État</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+      {% for l in lignes %}
+        {% with c=l.confirmation %}
+        <tr{% if c.en_alerte %} class="ligne-alerte"{% endif %}>
+          <td class="chiffres"><span class="pastille-code pastille-code--sombre">{{ l.creneau.modele.code }}</span> {{ l.debut|date:"D d/m H:i" }}</td>
+          <td>{% if l.affectation %}{{ l.affectation.engin|default:"" }} {{ l.affectation.poste.libelle|default:"Renfort" }}{% elif c %}{{ c.engin|default:"" }} {{ c.poste.libelle|default:"" }}{% endif %}</td>
+          <td><strong>{{ l.agent.nom|upper }}</strong> {{ l.agent.prenom }}{% if c.motif %}<span class="bloc texte-doux">« {{ c.motif }} »</span>{% endif %}</td>
+          <td>
+            {% if not c %}{% etat "inactif" "Pas encore demandée" %}
+            {% elif c.etat == "confirmee" %}{% etat "ok" "Confirmée" %}
+            {% elif c.etat == "attente" %}{% etat "attente" "En attente" %}
+            {% elif c.etat == "refusee" %}{% etat "alerte" "Refusée : poste libéré" %}
+            {% elif c.etat == "non_confirmee" %}{% etat "alerte" "Non confirmée" %}
+            {% else %}{% etat "ok" "Remplacée" %}{% endif %}
+          </td>
+          <td class="cellule-actions">
+            {% if c.en_alerte %}<a class="bouton bouton--principal bouton--petit" href="{% url 'planning:creneau' l.creneau.pk %}">{% icone "personnes" %}<span>Remplaçants</span></a>{% endif %}
+            {% if c.etat == "attente" or c.etat == "non_confirmee" %}
+              <form method="post" action="{% url 'confirmations:relancer' c.pk %}">{% csrf_token %}<input type="hidden" name="retour" value="{{ request.get_full_path }}">
+                <button class="bouton-icone" type="submit">{% icone "cloche" libelle="Relancer l'agent" %}</button></form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endwith %}
+      {% empty %}
+        <tr><td colspan="5"><p class="vide">Aucune garde publiée sur la période.</p></td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="legende texte-doux">Dernière mise à jour : {{ maj|time:"H:i:s" }}</p>
+</section>

@@ -246,3 +246,17 @@ class Command(BaseCommand):
                 services.publier(planning, chef)
             services.creer_planning(cis, mois + relativedelta(months=1))
         self.stdout.write(f"Plannings créés : {Planning.objects.count()}")
+        self._confirmations(cayenne)
+
+    def _confirmations(self, cayenne):
+        """Demandes de confirmation des prochains jours, avec quelques réponses déjà reçues."""
+        from kazern.planning import confirmations
+        from kazern.planning.models import Confirmation
+
+        confirmations.traiter_confirmations()
+        for indice, c in enumerate(Confirmation.objects.filter(creneau__planning__cis=cayenne).order_by("debut", "pk")):
+            if indice % 3 == 0:
+                confirmations.repondre(c, True, canal="demo")
+            elif indice == 4:
+                confirmations.repondre(c, False, "Contrainte professionnelle", canal="demo")
+        self.stdout.write(f"Confirmations demandées : {Confirmation.objects.count()}")

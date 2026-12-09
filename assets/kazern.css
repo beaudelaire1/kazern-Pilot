@@ -640,6 +640,24 @@
   .liste-barres progress::-webkit-progress-value { background: var(--color-brand-600); }
   .liste-barres progress::-moz-progress-bar { background: var(--color-brand-600); }
 
+  /* Confirmation de présence (spec 5, 19.6 : notification → écran unique) */
+  .bouton--alerte { background: var(--color-etat-alerte); color: #fff; }
+  .bouton--alerte:hover { filter: brightness(1.08); }
+  .bouton--geant { min-height: 3.75rem; font-size: 1.1rem; }
+  .carte-confirmation { max-width: 36rem; margin-inline: auto; width: 100%; }
+  .carte-prochaine--interne { padding: 1.25rem; border-radius: 0.9rem; }
+  .choix-confirmation { display: flex; flex-direction: column; gap: 0.75rem; }
+  .volet-refus > summary { list-style: none; cursor: pointer; }
+  .volet-refus > summary::-webkit-details-marker { display: none; }
+  .volet-refus[open] > summary { margin-bottom: 0.75rem; }
+  .panneau-lien { text-align: center; }
+  .lien-question { font-family: var(--font-titre); font-size: 1.6rem; font-weight: 600; line-height: 1.15; }
+  .garde-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-left: auto; }
+  .garde-actions form { display: contents; }
+  .ligne-alerte td { background: rgb(200 30 30 / 0.07); }
+  .cellule-actions { display: flex; align-items: center; gap: 0.25rem; justify-content: flex-end; }
+  .pastille-code--sombre { background: var(--color-navy-800); color: #fff; }
+
   @media print {
     .barre-laterale, .barre-haute, .ecran-seulement, .bandeau-hors-ligne, .decor, .messages { display: none !important; }
     .impression-seulement { display: block; }

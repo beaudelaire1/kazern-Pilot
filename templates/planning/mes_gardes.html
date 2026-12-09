@@ -53,8 +53,18 @@
           <strong><span class="pastille-code">{{ g.creneau.modele.code }}</span> {{ g.debut|date:"l H:i" }} → {{ g.fin|date:"H:i" }}</strong>
           <span class="bloc texte-doux">{{ g.creneau.planning.cis.nom }} · {% if g.poste %}{{ g.engin }} — {{ g.poste.libelle }}{% else %}Renfort{% endif %}</span>
         </div>
-        {% if g.pk in echanges_en_cours %}{% etat "attente" "Échange en cours" %}
-        {% else %}<a class="bouton bouton--discret bouton--petit" href="{% url 'planning:demander_echange' g.pk %}">{% icone "fleche-droite" %}<span>Échanger</span></a>{% endif %}
+        <div class="garde-actions">
+          {% with c=g.confirmation %}
+          {% if c.etat == "confirmee" %}{% etat "ok" "Confirmée" %}
+          {% elif c.etat == "attente" or c.etat == "non_confirmee" %}
+            <form method="post" action="{% url 'planning:confirmation' c.pk %}">{% csrf_token %}<input type="hidden" name="reponse" value="oui">
+              <button class="bouton bouton--principal bouton--petit" type="submit">{% icone "coche" %}<span>Je confirme</span></button></form>
+            <a class="bouton bouton--discret bouton--petit" href="{% url 'planning:confirmation' c.pk %}">{% icone "croix" %}<span>Je ne pourrai pas</span></a>
+          {% endif %}
+          {% endwith %}
+          {% if g.pk in echanges_en_cours %}{% etat "attente" "Échange en cours" %}
+          {% else %}<a class="bouton bouton--discret bouton--petit" href="{% url 'planning:demander_echange' g.pk %}">{% icone "fleche-droite" %}<span>Échanger</span></a>{% endif %}
+        </div>
       </li>
     {% empty %}
       <li class="vide">Aucune garde à venir.</li>

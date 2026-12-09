@@ -1,0 +1,6 @@
+{% extends "planning/_lien_base.html" %}
+{% load kazern %}
+{% block lien %}
+{% if oui %}{% etat "ok" "Présence confirmée, merci." %}{% else %}{% etat "attente" "Réponse enregistrée : votre chef de garde est prévenu." %}{% endif %}
+<a class="bouton bouton--discret bouton--large" href="{% url 'planning:mes_gardes' %}">Ouvrir mes gardes</a>
+{% endblock %}
