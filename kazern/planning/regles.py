@@ -11,7 +11,7 @@ DEFAUTS = {
     "planning.ecart_equite": 3,
     "planning.feries_locaux": ["06-10"],
     "disponibilites.jour_limite": 15,
-    "confirmation.delai_jours": 3,
+    "confirmation.delai_jours": 5,
     "confirmation.relance_heures": 6,
 }
 

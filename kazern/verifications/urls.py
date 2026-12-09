@@ -5,6 +5,7 @@ from . import views
 app_name = "verifications"
 urlpatterns = [
     path("", views.a_faire, name="a_faire"),
+    path("faire/", views.choisir_engin, name="choisir_engin"),
     path("saisie/<uuid:uid>/", views.saisie, name="saisie"),
     path("engin/<int:pk>/", views.engin_direct, name="engin"),
     path("engin/<int:pk>/apres-intervention/", views.apres_intervention, name="apres_intervention"),

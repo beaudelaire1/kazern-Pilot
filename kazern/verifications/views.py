@@ -144,6 +144,36 @@ def a_faire(request):
 # --- Saisie terrain (spec 10.3) -------------------------------------------------------------
 
 
+@login_required
+def choisir_engin(request):
+    """« Faire une vérification » : les engins que l'agent peut vérifier maintenant (de garde et qualifié)."""
+    cis, _centres = choisir_cis(request)
+    agent = _agent(request)
+    maintenant = timezone.now()
+    de_garde = services.garde_de_l_agent(agent, cis.pk, maintenant) if agent else None
+    possibles, autres = [], 0
+    if de_garde:
+        droits = {}
+        fiches = {}
+        for f in Fiche.objects.filter(
+            cis=cis, statut=Fiche.Statut.A_FAIRE, prevue_le__lte=timezone.localdate(), engin__isnull=False
+        ).select_related("engin__type"):
+            fiches.setdefault(f.engin_id, []).append(f)
+        for engin in Engin.objects.filter(cis=cis).exclude(statut=StatutEngin.REFORME).select_related("type"):
+            if peut_saisir(request, engin, droits) or any(
+                peut_saisir(request, f, droits) for f in fiches.get(engin.pk, [])
+            ):
+                engin.fiches_du_jour = fiches.get(engin.pk, [])
+                possibles.append(engin)
+            else:
+                autres += 1
+    return render(
+        request,
+        "verifications/choisir_engin.html",
+        {"cis": cis, "agent": agent, "de_garde": de_garde, "engins": possibles, "autres": autres},
+    )
+
+
 def _rendre_saisie(request, *, fiche=None, engin=None, version=None):
     engin = fiche.engin if fiche else engin
     version = fiche.version if fiche else version

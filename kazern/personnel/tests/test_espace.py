@@ -56,9 +56,10 @@ def test_menu_de_base_du_sapeur(sapeur):
         "Mes compétences",
         "Mes données",
         "Visite médicale et obligations",
-        "Vérifications",
     ):
         assert attendu in libelles
+    # La vérification se fait depuis « Engins et matériel » (bouton « Faire une vérification »).
+    assert "Vérifications" not in libelles
     assert "Effectifs par grade" not in libelles and "Paramétrage" not in libelles
 
 

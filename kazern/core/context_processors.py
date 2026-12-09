@@ -1,4 +1,7 @@
+from functools import lru_cache
+
 from django.conf import settings
+from django.urls import NoReverseMatch, reverse
 
 from .navigation import modules_pour
 
@@ -17,16 +20,42 @@ def theme_de(request) -> str:
 
 
 def module_actif(modules, request) -> str | None:
-    """L'entrée du menu à surligner : la vue exacte, sinon le module du même espace de noms."""
-    vue = getattr(getattr(request, "resolver_match", None), "view_name", "") or ""
+    """L'entrée du menu à surligner, y compris dans les sous-pages d'un module.
+
+    Ordre : la vue exacte, puis une vue ou un espace de noms rattaché (`couvre`), puis le préfixe
+    d'URL le plus long (la fiche « /personnel/<uid>/ » relève de « /personnel/ »), enfin l'espace de noms.
+    """
+    correspondance = getattr(request, "resolver_match", None)
+    vue = getattr(correspondance, "view_name", "") or ""
+    espace = vue.split(":")[0] if ":" in vue else ""
     for module in modules:
         if module.url == vue:
             return module.url
-    espace = vue.split(":")[0] if ":" in vue else ""
+    for module in modules:
+        if module.url and (vue in module.couvre or (espace and espace in module.couvre)):
+            return module.url
+    chemin = getattr(request, "path", "") or ""
+    meilleur, longueur = None, 1  # la racine « / » (tableau de bord) ne couvre que sa propre page
+    for module in modules:
+        if not module.url or module.exact:
+            continue
+        prefixe = _chemin_du_module(module.url)
+        if prefixe and len(prefixe) > longueur and chemin.startswith(prefixe):
+            meilleur, longueur = module.url, len(prefixe)
+    if meilleur:
+        return meilleur
     for module in modules:
         if espace and module.url and not module.exact and module.url.split(":")[0] == espace:
             return module.url
     return None
+
+
+@lru_cache(maxsize=128)
+def _chemin_du_module(nom_url: str) -> str:
+    try:
+        return reverse(nom_url)
+    except NoReverseMatch:
+        return ""
 
 
 def interface(request):

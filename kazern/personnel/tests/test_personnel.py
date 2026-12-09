@@ -177,3 +177,49 @@ def test_pages_principales_repondent(client, fabrique, org):
     ]:
         assert client.get(url).status_code == 200, url
     assert client.get(reverse("personnel:annuaire"), {"q": agent.nom}, HTTP_HX_REQUEST="true").status_code == 200
+
+
+def test_annuaire_en_cartes(client, fabrique, org):
+    chef = fabrique.utilisateur(Role.CHEF_CENTRE, cis=org["a"])
+    agent = fabrique.agent(org["a"], prenom="Lou", nom="Lacroix")
+    connecter(client, chef)
+    page = client.get(reverse("personnel:annuaire")).content.decode()
+    assert 'class="grille-agents"' in page and "carte-agent" in page
+    assert "LACROIX" in page and reverse("personnel:fiche", args=[agent.uid]) in page
+    assert "Voir la fiche" in page
+    # La recherche (htmx) renvoie les mêmes cartes.
+    partiel = client.get(reverse("personnel:annuaire"), {"q": "Lacroix"}, HTTP_HX_REQUEST="true").content.decode()
+    assert "carte-agent" in partiel and "<html" not in partiel
+
+
+def test_fiche_pdf_memes_droits_et_journalisee(client, fabrique, org):
+    rh = fabrique.utilisateur(Role.GESTIONNAIRE_RH, cis=org["a"])
+    agent = fabrique.agent(org["a"], telephone="0694 99 88 77")
+    Aptitude.objects.create(
+        agent=agent,
+        statut="apte_restrictions",
+        decide_le=date(2026, 1, 1),
+        fonctions_interdites=["Conduite"],
+        saisi_par=rh,
+    )
+    connecter(client, rh)
+    reponse = client.get(reverse("personnel:fiche_pdf", args=[agent.uid]))
+    assert reponse.status_code == 200 and reponse.content.startswith(b"%PDF-")
+    assert EvenementAudit.objects.filter(action="export", acteur=rh).exists()
+    # Le gabarit du PDF suit les mêmes règles que la fiche : pas de restrictions médicales pour les RH.
+    from django.template.loader import render_to_string
+    from django.test import RequestFactory
+
+    from kazern.personnel.views import _contexte_fiche
+
+    requete = RequestFactory().get("/")
+    requete.user = rh
+    html = render_to_string("personnel/fiche_pdf.html", _contexte_fiche(requete, agent))
+    assert "0694 99 88 77" in html and "Conduite" not in html
+
+
+def test_fiche_pdf_hors_perimetre_refusee(client, fabrique, org):
+    chef_a = fabrique.utilisateur(Role.CHEF_CENTRE, cis=org["a"])
+    agent_b = fabrique.agent(org["b"])
+    connecter(client, chef_a)
+    assert client.get(reverse("personnel:fiche_pdf", args=[agent_b.uid])).status_code == 403

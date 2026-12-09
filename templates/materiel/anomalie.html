@@ -28,10 +28,9 @@
   </section>
   {% if atelier and anomalie.transitions %}
   <section class="verre carte">
-    <h3 class="carte-titre">Faire avancer</h3>
+    <h3 class="carte-titre">Faire avancer {% infobulle "Transmise : nommez l'atelier. Clôture : commentaire obligatoire. Contrôle négatif : rouvrez en expliquant pourquoi." "Aide : faire avancer l'anomalie" %}</h3>
     <form class="formulaire" method="post">{% csrf_token %}
       {% include "partials/formulaire.html" %}
-      <p class="champ-aide">Transmise : nommez l'atelier. Clôture : commentaire obligatoire. Contrôle négatif : rouvrez en expliquant pourquoi.</p>
       <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">{% icone "coche" %}Valider</button></div>
     </form>
   </section>

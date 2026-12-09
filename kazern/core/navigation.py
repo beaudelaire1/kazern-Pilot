@@ -25,24 +25,24 @@ class Module:
     increment: int
     roles: tuple[str, ...] | None = None
     exact: bool = False  # surligné seulement sur sa propre page (pas sur tout son espace de noms)
+    couvre: tuple[str, ...] = ()  # autres espaces de noms (« verifications ») ou vues (« rh:tailles ») rattachés
 
 
 MODULES = (
     # Socle de tout sapeur (spec « interface sapeur ») : le reste s'ajoute selon le rôle.
     Module("Tableau de bord", "tableau", "core:accueil", 1),
     Module("Planning des gardes", "calendrier", "planning:calendrier", 3, (*TERRAIN, R.GESTIONNAIRE_RH)),
-    Module("Engins et matériel", "engin", "materiel:parc", 5, TERRAIN),
+    Module("Engins et matériel", "engin", "materiel:parc", 5, TERRAIN, couvre=("verifications",)),
     Module("Mes compétences", "diplome", "personnel:mes_competences", 11, (R.AGENT,), exact=True),
-    Module("Mes données", "utilisateur", "personnel:mes_donnees", 11, (R.AGENT,), exact=True),
-    Module("Visite médicale et obligations", "horloge", "personnel:mes_obligations", 11, (R.AGENT,), exact=True),
-    Module("Mes tenues", "boite", "rh:mes_tenues", 11, (R.AGENT,), exact=True),
-    Module("Mon dossier", "registre", "rh:mon_dossier", 11, (R.AGENT,), exact=True),
-    Module("Vérifications", "liste", "verifications:a_faire", 5, TERRAIN),
-    Module("Documents", "boite", "documents:index", 11),
+    Module("Mes données", "identite", "personnel:mes_donnees", 11, (R.AGENT,), exact=True),
+    Module("Visite médicale et obligations", "stethoscope", "personnel:mes_obligations", 11, (R.AGENT,), exact=True),
+    Module("Mes tenues", "tenue", "rh:mes_tenues", 11, (R.AGENT,), exact=True, couvre=("rh:tailles",)),
+    Module("Mon dossier", "dossier", "rh:mon_dossier", 11, (R.AGENT,), exact=True),
+    Module("Documents", "document", "documents:index", 11),
     # Encadrement, RH et administration.
     Module(
         "Effectifs par grade",
-        "graphique",
+        "statistiques",
         "personnel:par_grade",
         11,
         (R.CHEF_GARDE, R.CHEF_CENTRE, R.GESTIONNAIRE_RH, R.ADMINISTRATEUR),
@@ -58,7 +58,7 @@ MODULES = (
     ),
     Module(
         "Compétences et formation",
-        "diplome",
+        "formation",
         "competences:referentiel",
         2,
         (R.CHEF_GARDE, R.CHEF_CENTRE, R.GESTIONNAIRE_RH, R.REFERENT_FORMATION, R.ADMINISTRATEUR),
@@ -79,15 +79,15 @@ MODULES = (
     ),
     Module(
         "Ressources humaines",
-        "personnes",
+        "rh",
         "rh:tableau",
         11,
         (R.GESTIONNAIRE_RH, R.CHEF_CENTRE, R.REFERENT_APTITUDE, R.REFERENT_FORMATION),
     ),
-    Module("Import et export Excel", "telechargement", "echanges:index", 11, (R.GESTIONNAIRE_RH, R.ADMINISTRATEUR)),
-    Module("Prévisions POJ", "graphique", None, 7, PILOTAGE),
-    Module("Consignes", "message", None, 8, PILOTAGE),
-    Module("Activité SPV", "horloge", None, 9, PILOTAGE),
+    Module("Import et export Excel", "echanges", "echanges:index", 11, (R.GESTIONNAIRE_RH, R.ADMINISTRATEUR)),
+    Module("Prévisions POJ", "poj", None, 7, PILOTAGE),
+    Module("Consignes", "consigne", None, 8, PILOTAGE),
+    Module("Activité SPV", "activite", None, 9, PILOTAGE),
 )
 
 

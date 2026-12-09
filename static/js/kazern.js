@@ -10,22 +10,101 @@
     if (theme) racine.dataset.theme = theme;
   });
 
-  /* Navigation latérale repliable sur mobile. */
+  /* Navigation latérale : superposée sur mobile, colonne repliable sur grand écran (choix mémorisé). */
   var bouton = document.querySelector("[data-bascule-navigation]");
   var navigation = document.querySelector("[data-navigation]");
-  if (bouton && navigation) {
+  var coque = document.querySelector(".coque");
+  var grandEcran = window.matchMedia("(min-width: 64rem)");
+  var CLE_REPLI = "kp_navigation_repliee";
+
+  function lireRepli() {
+    try { return window.localStorage.getItem(CLE_REPLI) === "1"; } catch (e) { return false; }
+  }
+  function ecrireRepli(valeur) {
+    try { window.localStorage.setItem(CLE_REPLI, valeur ? "1" : "0"); } catch (e) { /* stockage indisponible */ }
+  }
+  function navigationVisible() {
+    return grandEcran.matches ? !coque.classList.contains("est-repliee") : navigation.classList.contains("est-ouverte");
+  }
+  function synchroniser() {
+    var visible = navigationVisible();
+    bouton.setAttribute("aria-expanded", String(visible));
+    var libelle = visible ? "Masquer la navigation" : "Afficher la navigation";
+    bouton.setAttribute("aria-label", libelle);
+    bouton.setAttribute("title", libelle);
+  }
+  function fermerMobile(rendreFocus) {
+    if (!navigation.classList.contains("est-ouverte")) return;
+    navigation.classList.remove("est-ouverte");
+    synchroniser();
+    if (rendreFocus) bouton.focus();
+  }
+
+  if (bouton && navigation && coque) {
+    coque.classList.toggle("est-repliee", lireRepli());
+    synchroniser();
     bouton.addEventListener("click", function () {
-      var ouverte = navigation.classList.toggle("est-ouverte");
-      bouton.setAttribute("aria-expanded", String(ouverte));
+      if (grandEcran.matches) {
+        var repliee = coque.classList.toggle("est-repliee");
+        ecrireRepli(repliee);
+      } else {
+        var ouverte = navigation.classList.toggle("est-ouverte");
+        if (ouverte) {
+          var premier = navigation.querySelector("a, button");
+          if (premier) premier.focus();
+        }
+      }
+      synchroniser();
     });
     document.addEventListener("keydown", function (evenement) {
-      if (evenement.key === "Escape" && navigation.classList.contains("est-ouverte")) {
-        navigation.classList.remove("est-ouverte");
-        bouton.setAttribute("aria-expanded", "false");
-        bouton.focus();
-      }
+      if (evenement.key === "Escape") fermerMobile(true);
+    });
+    /* Un clic hors du volet, ou sur un de ses liens, le referme (mobile). */
+    document.addEventListener("click", function (evenement) {
+      if (grandEcran.matches || !navigation.classList.contains("est-ouverte")) return;
+      if (bouton.contains(evenement.target)) return;
+      if (!navigation.contains(evenement.target) || evenement.target.closest("a")) fermerMobile(false);
+    });
+    var changement = function () {
+      navigation.classList.remove("est-ouverte");
+      synchroniser();
+    };
+    if (grandEcran.addEventListener) grandEcran.addEventListener("change", changement);
+  }
+
+  /* Infobulles : le toucher ouvre et ferme, Échap ferme, un clic ailleurs ferme. */
+  function fermerInfobulles(sauf) {
+    document.querySelectorAll("[data-infobulle].est-ouverte").forEach(function (bulle) {
+      if (bulle === sauf) return;
+      bulle.classList.remove("est-ouverte");
+      var b = bulle.querySelector("[data-infobulle-bouton]");
+      if (b) b.setAttribute("aria-expanded", "false");
     });
   }
+  document.addEventListener("click", function (evenement) {
+    var bouton = evenement.target.closest ? evenement.target.closest("[data-infobulle-bouton]") : null;
+    if (!bouton) { fermerInfobulles(null); return; }
+    evenement.preventDefault();
+    var bulle = bouton.closest("[data-infobulle]");
+    fermerInfobulles(bulle);
+    bulle.classList.remove("est-fermee");
+    var ouverte = bulle.classList.toggle("est-ouverte");
+    bouton.setAttribute("aria-expanded", String(ouverte));
+  });
+  document.addEventListener("keydown", function (evenement) {
+    if (evenement.key !== "Escape") return;
+    fermerInfobulles(null);
+    var active = document.activeElement && document.activeElement.closest ? document.activeElement.closest("[data-infobulle]") : null;
+    document.querySelectorAll("[data-infobulle]:hover").forEach(function (b) { b.classList.add("est-fermee"); });
+    if (active) active.classList.add("est-fermee");
+  });
+  /* Une bulle fermée par Échap se rouvre au prochain survol ou focus. */
+  ["mouseleave", "focusout"].forEach(function (type) {
+    document.addEventListener(type, function (evenement) {
+      var bulle = evenement.target.closest ? evenement.target.closest("[data-infobulle]") : null;
+      if (bulle) bulle.classList.remove("est-fermee");
+    }, true);
+  });
 
   /* Bandeau hors ligne (spec 19.2). */
   var bandeau = document.querySelector("[data-bandeau-hors-ligne]");

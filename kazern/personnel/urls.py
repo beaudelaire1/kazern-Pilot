@@ -15,6 +15,7 @@ urlpatterns = [
     path("<uuid:uid>/photo/changer/", views.changer_photo, name="changer_photo"),
     path("demandes/", views.demandes_rectification, name="demandes"),
     path("<uuid:uid>/", views.fiche, name="fiche"),
+    path("<uuid:uid>/fiche.pdf", views.fiche_pdf, name="fiche_pdf"),
     path("<uuid:uid>/modifier/", views.modifier_agent, name="modifier"),
     path("<uuid:uid>/aptitude/", views.saisir_aptitude, name="aptitude"),
     path("<uuid:uid>/documents/deposer/", views.deposer_document, name="deposer_document"),

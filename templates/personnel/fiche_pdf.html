@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Fiche de {{ agent.prenom }} {{ agent.nom|upper }}</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm; @bottom-left { content: "Kazern Pilot{% if cis %} — {{ cis.nom }}{% endif %} — édité le {{ edite_le|date:'d/m/Y H:i' }} — document à usage interne"; font-size: 7.5pt; color: #4B5563; } @bottom-right { content: "Page " counter(page) " / " counter(pages); font-size: 7.5pt; color: #4B5563; } }
+  body { font-family: Arial, "Liberation Sans", "DejaVu Sans", sans-serif; font-size: 9pt; color: #111827; }
+  header { display: flex; align-items: center; gap: 4mm; border-bottom: 1mm solid {{ charte.couleur|default:"#B3121F" }}; padding-bottom: 2mm; margin-bottom: 5mm; }
+  header img { max-height: 14mm; max-width: 20mm; }
+  header .titre { flex: 1; }
+  .intitule { font-size: 8pt; color: #4B5563; }
+  h1 { font-size: 13pt; margin: 0; text-transform: uppercase; color: {{ charte.couleur|default:"#B3121F" }}; }
+  .identite { display: flex; gap: 5mm; align-items: center; margin-bottom: 5mm; }
+  .identite img, .initiales { width: 26mm; height: 26mm; border-radius: 3mm; object-fit: cover; }
+  .initiales { display: flex; align-items: center; justify-content: center; background: #1C2A44; color: #fff; font-size: 18pt; font-weight: bold; }
+  .nom { font-size: 15pt; font-weight: bold; }
+  .grade { color: {{ charte.couleur|default:"#B3121F" }}; font-weight: bold; }
+  h2 { font-size: 10pt; text-transform: uppercase; color: #1C2A44; border-bottom: .3mm solid #CBD5E1; padding-bottom: 1mm; margin: 5mm 0 2mm; }
+  section { break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 7.5pt; text-transform: uppercase; color: #4B5563; padding: 1mm 1.5mm; border-bottom: .3mm solid #94A3B8; }
+  td { border-bottom: .2mm solid #E2E8F0; padding: 1.2mm 1.5mm; vertical-align: top; }
+  dl { display: grid; grid-template-columns: 40mm 1fr; gap: 1mm 3mm; margin: 0; }
+  dt { color: #4B5563; } dd { margin: 0; }
+  .vide { color: #6B7280; font-style: italic; }
+</style></head>
+<body>
+<header>
+  {% if charte.logo_pompiers %}<img src="{{ charte.logo_pompiers_uri }}" alt="">{% endif %}
+  <div class="titre"><div class="intitule">{{ charte.intitule }}{% if cis %} — CIS {{ cis.nom }}{% endif %}</div><h1>Fiche individuelle</h1></div>
+  {% if charte.logo_cis %}<img src="{{ charte.logo_cis_uri }}" alt="">{% endif %}
+</header>
+
+<div class="identite">
+  {% if photo_uri %}<img src="{{ photo_uri }}" alt="Photo de {{ agent.prenom }} {{ agent.nom }}">{% else %}<div class="initiales">{{ agent.prenom|slice:":1"|upper }}{{ agent.nom|slice:":1"|upper }}</div>{% endif %}
+  <div>
+    <div class="nom">{{ agent.nom|upper }} {{ agent.prenom }}</div>
+    <div class="grade">{{ agent.grade|default:"Grade non renseigné" }} · {{ agent.get_statut_display }}</div>
+    <div>Matricule {{ agent.matricule }}{% if agent.date_entree %} · entré le {{ agent.date_entree|date:"d/m/Y" }}{% endif %}{% if agent.date_sortie %} · fin prévue le {{ agent.date_sortie|date:"d/m/Y" }}{% endif %}</div>
+  </div>
+</div>
+
+{% if voir_coordonnees %}
+<section><h2>Coordonnées</h2>
+  <dl><dt>Téléphone</dt><dd>{{ agent.telephone|default:"—" }}</dd><dt>E-mail</dt><dd>{{ agent.email_personnel|default:"—" }}</dd><dt>Adresse</dt><dd>{{ agent.adresse|default:"—"|linebreaksbr }}</dd><dt>Contact d'urgence</dt><dd>{{ agent.contact_urgence|default:"—" }}</dd></dl>
+</section>
+{% endif %}
+
+{% if voir_aptitude %}
+<section><h2>Aptitude</h2>
+  {% if aptitude %}<dl><dt>Décision</dt><dd>{{ aptitude.libelle_statut }} (du {{ aptitude.decide_le|date:"d/m/Y" }})</dd><dt>Valable jusqu'au</dt><dd>{{ aptitude.valide_jusqu_au|date:"d/m/Y"|default:"—" }}</dd><dt>Prochaine visite</dt><dd>{{ aptitude.prochaine_visite|date:"d/m/Y"|default:"—" }}</dd>{% if aptitude.fonctions_interdites and voir_restrictions %}<dt>Fonctions interdites</dt><dd>{{ aptitude.fonctions_interdites|join:", " }}</dd>{% endif %}</dl>
+  {% else %}<p class="vide">Aucune décision d'aptitude.</p>{% endif %}
+</section>
+{% endif %}
+
+<section><h2>Compétences</h2>
+  <table><thead><tr><th>Compétence</th><th>Obtenue le</th><th>État</th><th>Précision</th></tr></thead><tbody>
+  {% for c in competences %}<tr><td>{{ c.detenue.competence.libelle }}</td><td>{{ c.detenue.obtenue_le|date:"d/m/Y" }}</td><td>{{ c.libelle_etat }}</td><td>{{ c.precision }}</td></tr>
+  {% empty %}<tr><td colspan="4" class="vide">Aucune compétence enregistrée.</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+
+<section><h2>Permis et habilitations</h2>
+  <table><tbody>{% for t in titres %}<tr><td>{{ t.type.libelle }}</td><td>{% if t.valide_jusqu_au %}Valable jusqu'au {{ t.valide_jusqu_au|date:"d/m/Y" }}{% else %}Sans limite{% endif %}</td></tr>{% empty %}<tr><td class="vide">Aucun permis ni habilitation.</td></tr>{% endfor %}</tbody></table>
+</section>
+
+<section><h2>Affectations</h2>
+  <table><tbody>{% for a in affectations %}<tr><td>{{ a.cis.nom }}</td><td>{{ a.principale|yesno:"Principale,Secondaire" }}</td><td>depuis le {{ a.debut|date:"d/m/Y" }}{% if a.fin %} jusqu'au {{ a.fin|date:"d/m/Y" }}{% endif %}</td></tr>{% empty %}<tr><td class="vide">Aucune affectation.</td></tr>{% endfor %}</tbody></table>
+</section>
+
+{% if tailles and peut_gerer or tailles and est_moi %}
+<section><h2>Tailles d'habillement</h2>
+  <dl><dt>Veste</dt><dd>{{ tailles.veste|default:"—" }}</dd><dt>Pantalon</dt><dd>{{ tailles.pantalon|default:"—" }}</dd><dt>Pointure</dt><dd>{{ tailles.chaussures|default:"—" }}</dd><dt>Polo, tee-shirt</dt><dd>{{ tailles.haut|default:"—" }}</dd><dt>Tour de tête</dt><dd>{{ tailles.tete|default:"—" }}</dd><dt>Gants</dt><dd>{{ tailles.gants|default:"—" }}</dd></dl>
+</section>
+{% endif %}
+
+<section><h2>Échéances à 6 mois</h2>
+  <table><tbody>{% for e in echeances %}<tr><td>{{ e.libelle }}</td><td>{{ e.date|date:"d/m/Y" }}</td></tr>{% empty %}<tr><td class="vide">Aucune échéance dans les six prochains mois.</td></tr>{% endfor %}</tbody></table>
+</section>
+</body></html>

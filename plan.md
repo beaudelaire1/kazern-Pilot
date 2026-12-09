@@ -4,7 +4,7 @@
 > Rien n'y est effacé : une tâche passe à **terminée**, **validée**, **rejetée** ou **à reprendre**.
 > Chaque chiffre est mesuré, et la commande qui le produit est indiquée. Aucun résultat inventé.
 
-Dernière mise à jour : 2026-12-09, après l'audit initial (commit de ce fichier).
+Dernière mise à jour : 2026-12-09, fin de P1 (interface générale).
 
 ---
 
@@ -86,8 +86,8 @@ Barème : cible 95, minimum 90. Note justifiée par les mesures du § 3.
 |---|---|---|---|---|---|
 | Sécurité | 92 | 93 | `check --deploy` sans erreur, pip-audit et npm audit à 0, CSP stricte sans `unsafe-inline`, 2FA par rôle, verrouillage après échecs de connexion, journal d'audit immuable, chiffrement des pièces et des secrets TOTP | Moindre privilège par vue, refus journalisés | 2FA désactivée sur les comptes de démo (R2) ; pas encore de test d'intrusion (incrément 10) |
 | Performance | 82 | 90 | N+1 mesurés puis corrigés : 227 → 49 (RH), 220 → 40, 133 → 33, 42 → 32 | Calculs d'éligibilité en lot | `/verifications/` (80 requêtes) et l'accueil du chef (51) restent à regrouper (B1, P6) |
-| Maintenabilité | 90 | 91 | Applications découpées par domaine, services, sélecteurs et vues séparés, réutilisation (moteur d'éligibilité, exports, documents) | Code en français cohérent avec le métier | Le menu se surligne encore par espace de noms (P1.2) |
-| UX/UI | 76 | 76 | Retours de l'utilisateur : menu inopérant, sélection non surlignée, icônes réutilisées, graphiques peu lisibles, textes d'aide envahissants | Charte soignée, thèmes clair et sombre, états vides | **Sous 90 : traité en P1 et P2**, première priorité |
+| Maintenabilité | 90 | 91 | Applications découpées par domaine, services, sélecteurs et vues séparés, réutilisation (moteur d'éligibilité, exports, documents) | Code en français cohérent avec le métier | Surbrillance du menu déclarative (`couvre`, préfixe d'URL) depuis P1 |
+| UX/UI | 76 | 86 (après P1) | P1 : menu opérant (mobile et bureau), surbrillance dans les sous-pages, une icône par module, infobulles, personnel en cartes, fiche imprimable et en PDF, demandes de confirmation | Charte soignée, thèmes clair et sombre, états vides | **Encore sous 90** : graphiques peu lisibles (P2), accueil du chef de centre (P6), profil aptitude (P8) |
 | Infra et déploiement | 84 | 84 | Dockerfile avec HEALTHCHECK, sonde `/sante/`, secrets obligatoires en prod, logs sur la sortie standard | Démarrage refusé sans secret | Coolify, sauvegardes et procédure de retour arrière à écrire (incrément 10, D5). Sous 90, assumé jusqu'à l'incrément 10 |
 | SEO | 70 | 95 | Sans objet (application authentifiée). Il manquait le `noindex` : ajouté en en-tête `X-Robots-Tag` et en balise meta, avec un test | Aucune page indexable | — |
 | Qualité du code | 92 | 92 | ruff (règles E, F, W, I, B, UP, DJ, S) sans erreur, format vérifié, aucune migration manquante | Règles de sécurité (S) actives | — |
@@ -101,20 +101,36 @@ Domaines sous 90 après cette passe : **UX/UI** (P1 et P2, en cours) et **Infra 
 Ordre de travail fixé par l'utilisateur le 2026-12-09 à 19:15 UTC. Chaque partie se termine par : démo à jour, tests, ruff, `npm run css`, contrôle à l'écran avec les comptes concernés, plan.md mis à jour, commit et push sur main, compte rendu.
 
 ### P1 — Interface générale
-- [ ] P1.1 Le bouton menu ouvre et ferme le volet : en superposition sur mobile, en repli de colonne sur grand écran. `aria-expanded` suit l'état, Échap ferme, le focus va dans le volet à l'ouverture et revient au bouton à la fermeture, un clic hors du volet le ferme. Le choix « replié » est mémorisé sur grand écran.
-- [ ] P1.2 L'entrée active du volet reste surlignée dans toutes ses sous-pages : correspondance exacte, puis préfixe d'URL le plus long, puis espace de noms. Test : `/personnel/<uid>/` surligne « Personnel » ; une page de vérification surligne « Engins et matériel ».
-- [ ] P1.3 « Vérifications » n'est plus dans le volet. « Engins et matériel » offre un bouton « Faire une vérification ». Il ne liste que les engins dont l'agent est qualifié pour une partie de la fiche, et seulement quand il est de garde. Sinon, le bouton est absent et un message dit pourquoi.
-- [ ] P1.4 Chaque module a une icône propre : stéthoscope pour la visite médicale, tenue, document, POJ, formation, statistiques, dossier, habillement, paramétrage. Aucune icône n'est utilisée par deux entrées du volet.
-- [ ] P1.5 Les textes d'aide ne sont plus affichés en permanence sous les champs (précision de l'utilisateur, 19:28 UTC : les garder, mais au survol). Une infobulle réutilisable les remplace :
+- [x] P1.1 **terminée** — Le bouton menu ouvre et ferme le volet : en superposition sur mobile, en repli de colonne sur grand écran. `aria-expanded` suit l'état, Échap ferme, le focus va dans le volet à l'ouverture et revient au bouton à la fermeture, un clic hors du volet le ferme. Le choix « replié » est mémorisé sur grand écran.
+- [x] P1.2 **terminée** — L'entrée active du volet reste surlignée dans toutes ses sous-pages : correspondance exacte, puis préfixe d'URL le plus long, puis espace de noms. Test : `/personnel/<uid>/` surligne « Personnel » ; une page de vérification surligne « Engins et matériel ».
+- [x] P1.3 **terminée** — « Vérifications » n'est plus dans le volet. « Engins et matériel » offre un bouton « Faire une vérification ». Il ne liste que les engins dont l'agent est qualifié pour une partie de la fiche, et seulement quand il est de garde. Sinon, le bouton est absent et un message dit pourquoi.
+- [x] P1.4 **terminée** — Chaque module a une icône propre : stéthoscope pour la visite médicale, tenue, document, POJ, formation, statistiques, dossier, habillement, paramétrage. Aucune icône n'est utilisée par deux entrées du volet.
+- [x] P1.5 **terminée** — Les textes d'aide ne sont plus affichés en permanence sous les champs (précision de l'utilisateur, 19:28 UTC : les garder, mais au survol). Une infobulle réutilisable les remplace :
   - une icône « ? » à côté du libellé ;
   - elle s'ouvre au survol, au focus clavier et au toucher, et se ferme avec Échap ;
   - le texte est relié au champ par `aria-describedby` ;
   - CSS et JS natifs, sans style en ligne, lisible en thème sombre.
   Le partial `champ.html` reste le point unique. La même infobulle sert aux boutons et icônes dont l'action n'est pas évidente. Un test vérifie le rendu de l'infobulle et l'`aria-describedby`.
-- [ ] P1.6 Le personnel s'affiche en cartes : photo ou initiales, nom et prénom, grade, bouton « Voir la fiche ». La recherche et les filtres sont conservés, et la grille s'adapte du mobile au grand écran.
-- [ ] P1.7 La fiche d'un sapeur s'imprime : feuille de style d'impression propre, et version PDF téléchargeable (WeasyPrint, charte du CIS). Les fonctions interdites n'y figurent que pour les profils autorisés.
-- [ ] P1.8 Les confirmations se demandent de J-5 à J-1 avant la garde. Le paramètre par défaut est 5 jours, avec une relance à J-1. La règle et la tâche planifiée sont mises à jour et testées aux bornes J-6, J-5, J-1 et J.
-- [ ] P1.9 Chef de garde : sur une ligne « pas encore demandée », un bouton « Demander la confirmation ». Un bouton groupé demande toutes les confirmations d'une garde. L'action est journalisée et refusée hors périmètre.
+- [x] P1.6 **terminée** — Le personnel s'affiche en cartes : photo ou initiales, nom et prénom, grade, bouton « Voir la fiche ». La recherche et les filtres sont conservés, et la grille s'adapte du mobile au grand écran.
+- [x] P1.7 **terminée** — La fiche d'un sapeur s'imprime : feuille de style d'impression propre, et version PDF téléchargeable (WeasyPrint, charte du CIS). Les fonctions interdites n'y figurent que pour les profils autorisés.
+- [x] P1.8 **terminée** — Les confirmations se demandent de J-5 à J-1 avant la garde. Le paramètre par défaut est 5 jours, avec une relance à J-1. La règle et la tâche planifiée sont mises à jour et testées aux bornes J-6, J-5, J-1 et J.
+- [x] P1.9 **terminée** — Chef de garde : sur une ligne « pas encore demandée », un bouton « Demander la confirmation ». Un bouton groupé demande toutes les confirmations d'une garde. L'action est journalisée et refusée hors périmètre.
+
+Preuves P1 :
+- Tests ajoutés :
+  - `core/tests/test_navigation.py` : surbrillance par préfixe, icônes uniques, bouton menu accessible ;
+  - `core/tests/test_infobulle.py` : infobulle et `aria-describedby` ;
+  - `verifications/tests/test_droit_saisie.py` : choix d'engin selon la qualification et la garde ;
+  - `personnel/tests/test_personnel.py` : cartes, PDF, droits ;
+  - `planning/tests/test_confirmations.py` : bornes J-5 et J-1, demande unitaire, groupée et refusée.
+- Contrôle dans Chrome sans interface, compte garde :
+  - 40 cartes ;
+  - sur grand écran, le menu replie puis déplie la colonne, `aria-expanded` suit ;
+  - sur mobile, le menu ouvre, le focus va dans le volet, Échap ferme et rend le focus ;
+  - « Personnel » reste surligné sur une fiche, « Engins et matériel » sur la vérification ;
+  - 19 boutons « Demander la confirmation » et 2 boutons groupés ;
+  - 0 erreur dans la console.
+- Incident pendant P1 : un remplacement de texte a recopié 2 377 fois le bloc de cartes dans `annuaire.html`, et la page mettait 65 s à s'afficher. Le contrôle à l'écran l'a détecté, et c'est corrigé. Leçon retenue : chaque page modifiée est contrôlée à l'écran, pas seulement par les tests.
 
 ### P2 — Statistiques
 - [ ] P2.1 Nouveau module « Statistiques ». Les graphiques quittent les tableaux de bord, qui gardent des indicateurs chiffrés et un lien.
@@ -163,7 +179,7 @@ Ordre de travail fixé par l'utilisateur le 2026-12-09 à 19:15 UTC. Chaque part
 - [ ] P9.4 Incrément 9 : compteurs d'activité SPV, état mensuel et export paie, rapport d'activité mensuel et annuel.
 
 ### Questions de l'utilisateur à traiter
-- [ ] Q1 « Quelle est l'utilité du compte matériel, aptitude ? » Réponse à donner dans le compte rendu de P1 :
+- [x] Q1 **répondu dans le compte rendu P1** — « Quelle est l'utilité du compte matériel, aptitude ? » Réponse à donner dans le compte rendu de P1 :
   - le compte matériel est le référent matériel, qui paramètre le parc et les fiches (P4) et traite les anomalies ;
   - le compte aptitude est le référent du service de santé (SSSM), seul habilité à voir le détail médical (P8).
 
@@ -175,6 +191,9 @@ Ordre de travail fixé par l'utilisateur le 2026-12-09 à 19:15 UTC. Chaque part
 | D2 | Les RH ne voient que la décision d'aptitude et les dates, jamais les restrictions médicales | Les RH doivent passer par le référent aptitude pour le détail | 2026-12-09 |
 | D3 | Graphiques en SVG produit par le serveur, sans bibliothèque JS (CSP `script-src 'self'`) | Pas d'interactivité riche ; tableau de données équivalent pour l'accessibilité | 2026-12-09 |
 | D4 | Les obligations de compétences sont calculées sans requête à partir d'un contexte chargé en lot | La fonction ne sert qu'avec un contexte préchargé | 2026-12-09 |
+| D6 | « Vérifications » quitte le volet ; la vérification se lance depuis « Engins et matériel », par le bouton « Faire une vérification », limité aux engins de la qualification de l'agent et à sa garde | Une entrée de moins pour les chefs, qui gardent « Vérifications du jour » dans Engins | 2026-12-09 |
+| D7 | Fenêtre de confirmation bornée de J-5 à J-1 (5 par défaut), relance à J-1 ; le chef de garde peut demander plus tôt | Paramètre `confirmation.delai_jours` hors bornes ramené aux bornes | 2026-12-09 |
+| D8 | Textes d'aide en infobulle (survol, focus, toucher) via `{% infobulle %}` et `champ.html` | Aide moins visible : l'icône « ? » doit rester repérable | 2026-12-09 |
 | D5 | Le déploiement Coolify passe en dernier, après l'incrément 10 | Les réglages de prod sont vérifiés par `check --deploy` simulé en attendant | 2026-12-09 |
 
 ## 7. RISKS

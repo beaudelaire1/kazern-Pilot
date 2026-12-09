@@ -10,7 +10,7 @@
     <p class="texte-doux">Les notifications s'affichent toujours dans l'application. Choisissez en plus comment être prévenu.</p>
     <form class="formulaire" method="post">{% csrf_token %}
       {% include "partials/formulaire.html" with formulaire=formulaire %}
-      {% if not telephone %}<p class="champ-aide">{% icone "alerte" %} Aucun numéro de téléphone sur votre fiche : les SMS ne peuvent pas vous parvenir.</p>{% endif %}
+      {% if not telephone %}<p class="etat etat--attente">{% icone "alerte" %} Aucun numéro de téléphone sur votre fiche : les SMS ne peuvent pas vous parvenir.</p>{% endif %}
       <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">{% icone "coche" %}Enregistrer</button></div>
     </form>
   </section>
@@ -19,7 +19,7 @@
     <p class="texte-doux">Recevez les demandes de confirmation et les alertes sur cet appareil, même application fermée. Sans lecture rapide, un SMS prend le relais pour les confirmations.</p>
     {% if cle_vapid %}
       <button class="bouton bouton--principal" type="button" data-activer-push data-cle="{{ cle_vapid }}" data-url="{% url 'notifications:abonner_push' %}">{% icone "cloche" %}Activer sur cet appareil</button>
-      <p class="champ-aide" data-etat-push role="status"></p>
+      <p class="texte-doux" data-etat-push role="status"></p>
     {% else %}
       {% etat "inactif" "Push non configuré sur ce serveur (clés VAPID absentes)" %}
     {% endif %}

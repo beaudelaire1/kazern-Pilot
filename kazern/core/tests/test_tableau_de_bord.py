@@ -166,12 +166,13 @@ def test_agent_sans_garde(client, centre):
     [
         (
             "sans_garde",
-            {"Planning des gardes", "Vérifications"},
-            {"Personnel", "Confirmations", "Registre et rapports"},
+            {"Planning des gardes", "Engins et matériel"},
+            {"Personnel", "Confirmations", "Registre et rapports", "Vérifications"},
         ),
         ("rh", {"Personnel", "Compétences et formation"}, {"Vérifications", "Engins et matériel", "Confirmations"}),
-        ("materiel", {"Engins et matériel", "Vérifications"}, {"Personnel", "Confirmations", "Registre et rapports"}),
-        ("chef", {"Confirmations", "Registre et rapports", "Personnel", "Vérifications"}, set()),
+        ("materiel", {"Engins et matériel"}, {"Personnel", "Confirmations", "Registre et rapports", "Vérifications"}),
+        # « Vérifications » n'est plus une entrée du volet : on y accède par « Engins et matériel ».
+        ("chef", {"Confirmations", "Registre et rapports", "Personnel"}, {"Vérifications"}),
     ],
 )
 def test_navigation_filtree_par_profil(client, centre, compte, voit, ne_voit_pas):

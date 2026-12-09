@@ -11,8 +11,8 @@
   <p class="texte-doux">{{ affectation.debut|date:"H:i" }} → {{ affectation.fin|date:"D H:i" }} · {% if affectation.poste %}{{ affectation.engin }} — {{ affectation.poste.libelle }}{% else %}Renfort{% endif %}</p>
   <form class="formulaire" method="post">{% csrf_token %}
     {% include "partials/formulaire.html" with formulaire=formulaire %}
-    <p class="champ-aide">L'éligibilité du remplaçant au poste est contrôlée dès l'envoi, puis à la validation par le chef.</p>
-    <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">{% icone "message" %}Envoyer la demande</button></div>
+    <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit" aria-describedby="aide-echange">{% icone "message" %}Envoyer la demande</button>
+    {% infobulle "L'éligibilité du remplaçant au poste est contrôlée dès l'envoi, puis à la validation par le chef." "Aide : demande de remplacement" "aide-echange" %}</div>
   </form>
 </section>
 {% endblock %}

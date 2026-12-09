@@ -171,3 +171,27 @@ def test_lecture_seule_avec_motif_et_saisie_de_bout_en_bout(client, centre):
     donnees |= {"saisie": str(uuid.uuid4()), "fiche": str(ccf.uid), "version": ccf.version_id}
     reponse = client.post(reverse("verifications:synchro"), json.dumps(donnees), content_type="application/json")
     assert reponse.status_code == 422
+
+
+def test_faire_une_verification_ne_propose_que_les_engins_de_sa_qualification(client, centre):
+    compte, _ = centre["agent"](["EQ_SAP"])
+    connecter(client, compte)
+    page = client.get(reverse("verifications:choisir_engin")).content.decode()
+    assert reverse("verifications:engin", args=[centre["vsav"].pk]) in page
+    assert reverse("verifications:engin", args=[centre["ccf"].pk]) not in page
+    assert "1 autre engin" in page
+
+
+def test_faire_une_verification_hors_garde(client, centre):
+    compte, _ = centre["agent"](["EQ_SAP"], de_garde=False)
+    connecter(client, compte)
+    page = client.get(reverse("verifications:choisir_engin")).content.decode()
+    assert "pas de garde" in page
+    assert reverse("verifications:engin", args=[centre["vsav"].pk]) not in page
+
+
+def test_parc_propose_faire_une_verification_aux_agents(client, centre):
+    compte, _ = centre["agent"](["EQ_SAP"])
+    connecter(client, compte)
+    page = client.get(reverse("materiel:parc")).content.decode()
+    assert reverse("verifications:choisir_engin") in page

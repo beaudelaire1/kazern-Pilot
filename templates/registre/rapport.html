@@ -48,13 +48,11 @@
       </section>
       {% endif %}
       <section class="verre carte">
-        <h3 class="carte-titre">{% icone "personnes" %} Victimes et impliqués</h3>
-        <p class="champ-aide">Données minimales seulement : aucun nom, aucun bilan médical. Une ligne peut regrouper plusieurs personnes identiques.</p>
+        <h3 class="carte-titre">{% icone "personnes" %} Victimes et impliqués {% infobulle "Données minimales seulement : aucun nom, aucun bilan médical. Une ligne peut regrouper plusieurs personnes identiques." "Aide : victimes et impliqués" %}</h3>
         {% include "registre/_formset.html" with formset=victimes %}
       </section>
       <section class="verre carte">
-        <h3 class="carte-titre">{% icone "boite" %} Matériel</h3>
-        <p class="champ-aide">À la validation : le consommé est décompté du stock choisi, l'endommagé ouvre une anomalie pour le référent matériel.</p>
+        <h3 class="carte-titre">{% icone "boite" %} Matériel {% infobulle "À la validation : le consommé est décompté du stock choisi, l'endommagé ouvre une anomalie pour le référent matériel." "Aide : matériel" %}</h3>
         {% include "registre/_formset.html" with formset=materiels %}
       </section>
       <div class="actions-formulaire actions-formulaire--collantes verre">
@@ -118,8 +116,8 @@
         <summary class="bouton bouton--discret bouton--large">{% icone "crayon" %}Corriger (nouvelle version)</summary>
         <form method="post" action="{% url 'registre:decision' rapport.pk 'corriger' %}" class="formulaire">{% csrf_token %}
           <div class="champ"><label for="motif">Motif de la correction<span class="requis" aria-hidden="true"> *</span></label><input id="motif" name="commentaire" maxlength="250" required></div>
-          <p class="champ-aide">La version actuelle reste consultable ; la nouvelle repasse par la validation.</p>
-          <button class="bouton bouton--principal" type="submit">Ouvrir la version {{ rapport.version|add:1 }}</button>
+          <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit" aria-describedby="aide-correction">Ouvrir la version {{ rapport.version|add:1 }}</button>
+          {% infobulle "La version actuelle reste consultable ; la nouvelle repasse par la validation." "Aide : correction" "aide-correction" %}</div>
         </form>
       </details>
       {% endif %}

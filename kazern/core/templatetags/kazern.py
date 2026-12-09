@@ -1,3 +1,5 @@
+import uuid
+
 from django import template
 from django.utils.html import format_html
 
@@ -13,6 +15,28 @@ def icone(nom: str, classe: str = "icone", libelle: str = ""):
         )
     return format_html(
         '<svg class="{}" aria-hidden="true" focusable="false"><use href="#i-{}"></use></svg>', classe, nom
+    )
+
+
+@register.simple_tag
+def infobulle(texte, libelle: str = "Aide", ident: str = ""):
+    """Aide au survol, au focus clavier et au toucher (Échap la ferme), lue par les lecteurs d'écran.
+
+    Le texte porte l'identifiant `ident` : le champ ou le bouton concerné s'y relie par aria-describedby.
+    """
+    if not texte:
+        return ""
+    ident = ident or f"infobulle-{uuid.uuid4().hex[:10]}"
+    return format_html(
+        '<span class="infobulle" data-infobulle>'
+        '<button class="infobulle-bouton" type="button" aria-label="{}" aria-describedby="{}" aria-expanded="false"'
+        " data-infobulle-bouton>{}</button>"
+        '<span class="infobulle-texte" role="tooltip" id="{}">{}</span></span>',
+        libelle,
+        ident,
+        icone("aide"),
+        ident,
+        texte,
     )
 
 

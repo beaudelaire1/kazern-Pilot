@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -18,6 +19,7 @@ from kazern.comptes.models import Habilitation, Role
 from kazern.comptes.perimetre import a_role, cis_accessibles
 from kazern.comptes.services import inviter
 from kazern.core.vues import refuser
+from kazern.organisation.models import CIS
 from kazern.organisation.selectors import cis_du_perimetre, sdis_de_l_instance
 
 from . import espace, forms, photos, selectors, services
@@ -73,9 +75,8 @@ def annuaire(request):
 # --- Fiche agent (spec 2.1) ------------------------------------------------------------------
 
 
-@login_required
-def fiche(request, uid):
-    agent = _agent(request, uid)
+def _contexte_fiche(request, agent) -> dict:
+    """Tout ce que le lecteur a le droit de voir de la fiche, à l'écran comme en PDF (mêmes règles)."""
     voir_coordonnees = selectors.peut_voir_coordonnees(request.user, agent)
     if voir_coordonnees and agent.utilisateur_id != request.user.id:
         journaliser(EvenementAudit.Action.CONSULTATION, acteur=request.user, objet=agent, apres={"coordonnees": True})
@@ -92,33 +93,59 @@ def fiche(request, uid):
     for ca in agent.competences.select_related("competence"):
         etat, precision = etat_competence(ctx, regles[ca.competence_id], regles, jour)
         competences.append({"detenue": ca, "etat": etat, "libelle_etat": LIBELLES_ETATS[etat], "precision": precision})
-    return render(
-        request,
-        "personnel/fiche.html",
-        {
-            "agent": agent,
-            "voir_coordonnees": voir_coordonnees,
-            "voir_aptitude": voir_aptitude,
-            "aptitude": aptitude,
-            "saisir_aptitude": a_role(request.user, [Role.REFERENT_APTITUDE])
-            and selectors.peut_voir(request.user, agent, [Role.REFERENT_APTITUDE]),
-            "peut_gerer": selectors.peut_gerer(request.user, agent),
-            "competences": competences,
-            "affectations": agent.affectations.select_related("cis"),
-            "titres": agent.titres.select_related("type"),
-            "absences": agent.absences.select_related("motif")[:20],
-            "documents": agent.documents.defer("contenu_chiffre")
-            if selectors.peut_gerer(request.user, agent) or agent.utilisateur_id == request.user.id
-            else [],
-            "echeances": selectors.echeances([agent], horizon_jours=180),
-            "est_moi": agent.utilisateur_id == request.user.id,
-            # Les restrictions d'aptitude : l'agent et le référent aptitude ; les RH ne voient que la décision.
-            "voir_restrictions": agent.utilisateur_id == request.user.id
-            or selectors.peut_voir(request.user, agent, [Role.REFERENT_APTITUDE]),
-            "tailles": getattr(agent, "tailles", None),
-            "peut_changer_photo": photos.peut_changer(request.user, agent),
-        },
-    )
+    return {
+        "agent": agent,
+        "voir_coordonnees": voir_coordonnees,
+        "voir_aptitude": voir_aptitude,
+        "aptitude": aptitude,
+        "saisir_aptitude": a_role(request.user, [Role.REFERENT_APTITUDE])
+        and selectors.peut_voir(request.user, agent, [Role.REFERENT_APTITUDE]),
+        "peut_gerer": selectors.peut_gerer(request.user, agent),
+        "competences": competences,
+        "affectations": agent.affectations.select_related("cis"),
+        "titres": agent.titres.select_related("type"),
+        "absences": agent.absences.select_related("motif")[:20],
+        "documents": agent.documents.defer("contenu_chiffre")
+        if selectors.peut_gerer(request.user, agent) or agent.utilisateur_id == request.user.id
+        else [],
+        "echeances": selectors.echeances([agent], horizon_jours=180),
+        "est_moi": agent.utilisateur_id == request.user.id,
+        # Les restrictions d'aptitude : l'agent et le référent aptitude ; les RH ne voient que la décision.
+        "voir_restrictions": agent.utilisateur_id == request.user.id
+        or selectors.peut_voir(request.user, agent, [Role.REFERENT_APTITUDE]),
+        "tailles": getattr(agent, "tailles", None),
+        "peut_changer_photo": photos.peut_changer(request.user, agent),
+    }
+
+
+@login_required
+def fiche(request, uid):
+    agent = _agent(request, uid)
+    return render(request, "personnel/fiche.html", _contexte_fiche(request, agent))
+
+
+@login_required
+def fiche_pdf(request, uid):
+    """La fiche imprimable (A4, charte du CIS) : mêmes droits de lecture que la fiche à l'écran."""
+    import base64
+
+    from weasyprint import HTML
+
+    from kazern.documents.services import charte_de
+
+    agent = _agent(request, uid)
+    contexte = _contexte_fiche(request, agent)
+    image = getattr(agent, "photo_identite", None) if agent.photo_maj else None
+    if image is not None and photos.peut_voir(request.user, agent):
+        contexte["photo_uri"] = "data:image/jpeg;base64," + base64.b64encode(bytes(image.contenu)).decode()
+    cis = selectors.cis_de_l_agent(agent)
+    centre = CIS.objects.filter(pk__in=cis).select_related("groupement__sdis").order_by("nom").first() if cis else None
+    contexte |= {"cis": centre, "charte": charte_de(centre) if centre else None, "edite_le": timezone.now()}
+    journaliser(EvenementAudit.Action.EXPORT, acteur=request.user, objet=agent, apres={"format": "pdf"})
+    html = render_to_string("personnel/fiche_pdf.html", contexte, request=request)
+    reponse = HttpResponse(HTML(string=html).write_pdf(), content_type="application/pdf")
+    reponse["Content-Disposition"] = f'inline; filename="fiche-{agent.matricule}.pdf"'
+    return reponse
 
 
 def _cis_gestion(request):

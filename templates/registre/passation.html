@@ -14,9 +14,8 @@
 <div class="grille-fiche grille-fiche--large">
   {% if ecriture %}
   <section class="verre carte carte--formulaire">
-    <h3 class="carte-titre">{% icone "personnes" %} Transmettre la garde</h3>
-    {% if etat.hors_service %}<ul class="liste-lignes liste-lignes--serree">{% for e in etat.hors_service %}<li class="ligne"><span class="ligne-texte"><strong>{{ e.indicatif }}</strong><span class="texte-doux">{{ e.motif_indisponibilite|default:"Sans motif" }}{% if e.retour_prevu %} · retour prévu le {{ e.retour_prevu|date:"d/m" }}{% endif %}</span></span>{% etat e.statut e.get_statut_display %}</li>{% endfor %}</ul>
-    <p class="champ-aide">Ces engins sont repris automatiquement dans la passation.</p>{% endif %}
+    <h3 class="carte-titre">{% icone "personnes" %} Transmettre la garde{% if etat.hors_service %} {% infobulle "Les engins indisponibles sont repris automatiquement dans la passation." "Aide : engins indisponibles" %}{% endif %}</h3>
+    {% if etat.hors_service %}<ul class="liste-lignes liste-lignes--serree">{% for e in etat.hors_service %}<li class="ligne"><span class="ligne-texte"><strong>{{ e.indicatif }}</strong><span class="texte-doux">{{ e.motif_indisponibilite|default:"Sans motif" }}{% if e.retour_prevu %} · retour prévu le {{ e.retour_prevu|date:"d/m" }}{% endif %}</span></span>{% etat e.statut e.get_statut_display %}</li>{% endfor %}</ul>{% endif %}
     <form class="formulaire" method="post">{% csrf_token %}<input type="hidden" name="cis" value="{{ cis.pk }}">
       {% include "partials/formulaire.html" %}
       <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">{% icone "coche" %}Enregistrer la passation</button></div>

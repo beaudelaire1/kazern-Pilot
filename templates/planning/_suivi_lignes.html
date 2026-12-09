@@ -3,8 +3,20 @@
   <li class="tuile verre"><p class="tuile-aide">Confirmées</p><p class="tuile-valeur">{{ compte.confirmees }}</p>{% etat "ok" "Présence assurée" %}</li>
   <li class="tuile verre"><p class="tuile-aide">En attente</p><p class="tuile-valeur">{{ compte.attente }}</p>{% etat "attente" "Demande envoyée" %}</li>
   <li class="tuile verre"><p class="tuile-aide">Refus et sans réponse</p><p class="tuile-valeur">{{ compte.alertes }}</p>{% if compte.alertes %}{% etat "alerte" "À traiter" %}{% else %}{% etat "ok" "Aucune" %}{% endif %}</li>
-  <li class="tuile verre"><p class="tuile-aide">Pas encore demandées</p><p class="tuile-valeur">{{ compte.a_venir }}</p>{% etat "inactif" "Avant J-X" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Pas encore demandées</p><p class="tuile-valeur">{{ compte.a_venir }}</p>{% etat "inactif" libelle_a_venir %}</li>
 </ul>
+{% if gardes_a_demander %}
+<section class="verre carte">
+  <h2 class="carte-titre">{% icone "message" %} Confirmations pas encore demandées</h2>
+  <ul class="liste-lignes">
+    {% for g in gardes_a_demander %}
+      <li class="ligne"><div class="ligne-texte"><strong>{{ g.creneau }}</strong><span class="texte-doux">{{ g.nombre }} poste{{ g.nombre|pluralize }} sans demande</span></div>
+        <form method="post" action="{% url 'confirmations:demander_garde' g.creneau.pk %}">{% csrf_token %}<input type="hidden" name="retour" value="{{ request.get_full_path }}">
+          <button class="bouton bouton--principal bouton--petit" type="submit">{% icone "message" %}<span>Demander pour toute la garde</span></button></form></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 <section class="verre carte carte--table">
   <div class="table-defilante"><table class="table">
     <thead><tr><th scope="col">Garde</th><th scope="col">Poste</th><th scope="col">Agent</th><th scope="col">État</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
@@ -24,6 +36,10 @@
             {% else %}{% etat "ok" "Remplacée" %}{% endif %}
           </td>
           <td class="cellule-actions">
+            {% if not c and l.affectation and l.debut > maj %}
+              <form method="post" action="{% url 'confirmations:demander' l.affectation.pk %}">{% csrf_token %}<input type="hidden" name="retour" value="{{ request.get_full_path }}">
+                <button class="bouton bouton--discret bouton--petit" type="submit">{% icone "message" %}<span>Demander la confirmation</span></button></form>
+            {% endif %}
             {% if c.en_alerte %}<a class="bouton bouton--principal bouton--petit" href="{% url 'planning:creneau' l.creneau.pk %}">{% icone "personnes" %}<span>Remplaçants</span></a>{% endif %}
             {% if c.etat == "attente" or c.etat == "non_confirmee" %}
               <form method="post" action="{% url 'confirmations:relancer' c.pk %}">{% csrf_token %}<input type="hidden" name="retour" value="{{ request.get_full_path }}">

@@ -13,10 +13,9 @@
 <div class="grille-main-courante">
   {% if ecriture %}
   <section class="verre carte carte--formulaire">
-    <h3 class="carte-titre" id="ajout">{% icone "plus" %} Nouvel événement</h3>
+    <h3 class="carte-titre" id="ajout">{% icone "plus" %} Nouvel événement {% infobulle "La main courante ne se modifie jamais : pour corriger, ajoutez un rectificatif depuis l'événement concerné." "Aide : main courante" %}</h3>
     <form class="formulaire" method="post">{% csrf_token %}<input type="hidden" name="cis" value="{{ cis.pk }}">
       {% include "partials/formulaire.html" %}
-      <p class="champ-aide">La main courante ne se modifie jamais : pour corriger, ajoutez un rectificatif depuis l'événement concerné.</p>
       <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">{% icone "coche" %}Inscrire</button></div>
     </form>
   </section>

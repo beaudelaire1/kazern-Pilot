@@ -3,7 +3,7 @@
 {% block titre %}{{ agent.nom_complet }}{% endblock %}
 {% block titre_page %}Fiche agent{% endblock %}
 {% block contenu %}
-<a class="lien-retour" href="{% url 'personnel:annuaire' %}">{% icone "fleche-gauche" %}Annuaire</a>
+<a class="lien-retour ecran-seulement" href="{% url 'personnel:annuaire' %}">{% icone "fleche-gauche" %}Annuaire</a>
 
 <section class="verre carte entete-fiche">
   {% avatar agent %}
@@ -13,18 +13,20 @@
     <p class="texte-doux">Matricule {{ agent.matricule }}{% if agent.date_entree %} · entré le {{ agent.date_entree|date:"d/m/Y" }}{% endif %}{% if agent.date_sortie %} · fin prévue le {{ agent.date_sortie|date:"d/m/Y" }}{% endif %}</p>
     {% if agent.actif %}{% etat "ok" "En effectif" %}{% else %}{% etat "inactif" "Hors effectif" %}{% endif %}
   </div>
+  <div class="actions-page ecran-seulement">
+    <button class="bouton bouton--discret" type="button" data-imprimer>{% icone "imprimer" %}Imprimer</button>
+    <a class="bouton bouton--discret" href="{% url 'personnel:fiche_pdf' agent.uid %}">{% icone "telechargement" %}PDF</a>
   {% if peut_gerer %}
-  <div class="actions-page">
     <a class="bouton bouton--discret" href="{% url 'personnel:modifier' agent.uid %}">{% icone "crayon" %}Modifier</a>
     {% if agent.utilisateur and not agent.utilisateur.is_active %}
       <form method="post" action="{% url 'personnel:inviter' agent.uid %}">{% csrf_token %}<button class="bouton bouton--principal" type="submit">{% icone "message" %}Envoyer l'invitation</button></form>
     {% endif %}
-  </div>
   {% endif %}
+  </div>
 </section>
 
 {% if peut_changer_photo %}
-<section class="verre carte">
+<section class="verre carte ecran-seulement">
   <h3 class="carte-titre">{% icone "utilisateur" %} Photo d'identité</h3>
   {% include "personnel/_photo.html" %}
 </section>

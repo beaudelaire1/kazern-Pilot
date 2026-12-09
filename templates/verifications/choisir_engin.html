@@ -1,0 +1,33 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Faire une vérification{% endblock %}
+{% block titre_page %}Faire une vérification{% endblock %}
+{% block contenu %}
+<div class="barre-outils">
+  <a class="bouton bouton--discret" href="{% url 'materiel:parc' %}">{% icone "fleche-gauche" %}Engins et matériel</a>
+</div>
+{% if not agent %}
+  <section class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "cadenas" %}</span><h2 class="carte-titre">Compte sans agent</h2><p class="texte-doux">Votre compte n'est rattaché à aucun agent du centre : la vérification des engins revient aux agents de garde.</p></section>
+{% elif not de_garde %}
+  <section class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "horloge" %}</span><h2 class="carte-titre">Vous n'êtes pas de garde</h2><p class="texte-doux">Seuls les agents inscrits sur la garde en cours vérifient les engins.</p></section>
+{% else %}
+  <p class="texte-doux">Garde en cours : {{ de_garde }}. Choisissez l'engin à vérifier.</p>
+  <ul class="grille-engins" aria-label="Engins que vous pouvez vérifier">
+    {% for e in engins %}
+      <li>
+        <a class="verre carte carte-parc carte-parc--{{ e.statut }}" href="{% url 'verifications:engin' e.pk %}">
+          <div class="carte-entete">
+            <h2 class="engin-titre">{% icone "engin" %} {{ e.indicatif }}</h2>
+            {% etat e.statut e.get_statut_display %}
+          </div>
+          <p class="texte-doux">{{ e.type.libelle }}</p>
+          <p>{% if e.fiches_du_jour %}{% icone "liste" %} {{ e.fiches_du_jour|length }} partie{{ e.fiches_du_jour|length|pluralize }} à faire aujourd'hui{% else %}{% icone "coche" %} Vérification ponctuelle{% endif %}</p>
+        </a>
+      </li>
+    {% empty %}
+      <li class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "diplome" %}</span><h2 class="carte-titre">Aucun engin pour vous</h2><p class="texte-doux">Votre formation ne vous qualifie pour la vérification d'aucun engin de ce centre.</p></li>
+    {% endfor %}
+  </ul>
+  {% if engins and autres %}<p class="texte-doux">{{ autres }} autre{{ autres|pluralize }} engin{{ autres|pluralize }} relève{{ autres|pluralize:"nt" }} d'une autre qualification.</p>{% endif %}
+{% endif %}
+{% endblock %}

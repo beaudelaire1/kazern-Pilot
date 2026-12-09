@@ -1,6 +1,8 @@
 """Confirmation de présence avant la garde (spec 5, 21.5, 21.10, 21.11).
 
-- Demande à J-X (X paramétrable par CIS et par régime), relance à J-1, puis à H-Y.
+- Demande à J-X (X paramétrable par CIS et par régime, borné de J-5 à J-1 : la confirmation est une
+  affaire de jours, pas de semaines), relance à J-1, puis à H-Y.
+- Le chef de garde peut demander une confirmation sans attendre J-X (unitaire ou toute une garde).
 - À H-Y sans réponse : « non confirmée », en alerte, chef de garde notifié.
 - Refus : poste libéré, chef de garde et chef de centre notifiés avec les remplaçants classés.
 - Liens signés : jeton HMAC (confirmation, action, nonce, expiration), expiration au début de la
@@ -32,14 +34,16 @@ from kazern.organisation.selectors import valeur_parametre
 from . import selectors
 from .models import AffectationGarde, Confirmation, JetonConfirmation, Planning
 
-DELAI_JOURS_DEFAUT = 3
+DELAI_JOURS_DEFAUT = 5
+DELAI_JOURS_MIN, DELAI_JOURS_MAX = 1, 5
 RELANCE_HEURES_DEFAUT = 6
 ACTIONS = ("oui", "non")
 
 
 def delai_jours(cis, regime, jour) -> int:
     general = valeur_parametre("confirmation.delai_jours", cis, jour, defaut=DELAI_JOURS_DEFAUT)
-    return int(valeur_parametre(f"confirmation.delai_jours.{regime}", cis, jour, defaut=general))
+    valeur = int(valeur_parametre(f"confirmation.delai_jours.{regime}", cis, jour, defaut=general))
+    return min(max(valeur, DELAI_JOURS_MIN), DELAI_JOURS_MAX)
 
 
 def relance_heures(cis, jour) -> float:
@@ -222,6 +226,44 @@ def traiter_confirmations(maintenant: datetime | None = None) -> dict:
             _envoyer(confirmation, "veille")
             bilan["relances"] += 1
     return bilan
+
+
+def demander(affectation: AffectationGarde, par) -> Confirmation | None:
+    """Demande de confirmation envoyée tout de suite par le chef de garde (sans attendre J-X).
+
+    Rien si la garde a commencé ou si une confirmation existe déjà pour ce poste.
+    """
+    if affectation.debut <= timezone.now() or affectation.creneau.planning.etat != Planning.Etat.PUBLIE:
+        return None
+    with transaction.atomic():
+        confirmation, cree = Confirmation.objects.get_or_create(
+            creneau=affectation.creneau,
+            agent=affectation.agent,
+            defaults={
+                "affectation": affectation,
+                "engin": affectation.engin,
+                "poste": affectation.poste,
+                "debut": affectation.debut,
+            },
+        )
+        if not cree:
+            return None
+        journaliser(EvenementAudit.Action.CREATION, acteur=par, objet=confirmation, apres={"demande": "manuelle"})
+        transaction.on_commit(lambda: _envoyer(confirmation, "demande"))
+    return confirmation
+
+
+def demander_pour_la_garde(creneau, par) -> int:
+    """Toutes les confirmations encore non demandées d'une garde, en une fois."""
+    affectations = (
+        AffectationGarde.objects.filter(creneau=creneau)
+        .annotate(
+            deja=Exists(Confirmation.objects.filter(creneau_id=OuterRef("creneau_id"), agent_id=OuterRef("agent_id")))
+        )
+        .filter(deja=False)
+        .select_related("creneau__planning", "agent__utilisateur", "engin", "poste")
+    )
+    return sum(demander(a, par) is not None for a in affectations)
 
 
 # --- Réponses ------------------------------------------------------------------------------------

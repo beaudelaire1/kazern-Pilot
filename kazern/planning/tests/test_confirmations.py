@@ -31,8 +31,64 @@ def _demander(garde, heures_avant=48):
 
 
 def test_pas_de_demande_avant_j_moins_x(garde):
-    bilan = confirmations.traiter_confirmations(garde["creneau"].debut - timedelta(days=4))
+    # Fenêtre par défaut : J-5. À J-5 et une heure, rien n'est encore envoyé.
+    bilan = confirmations.traiter_confirmations(garde["creneau"].debut - timedelta(days=5, hours=1))
     assert bilan["demandes"] == 0 and not Confirmation.objects.exists()
+
+
+def test_demande_des_j_moins_5(garde):
+    bilan = confirmations.traiter_confirmations(garde["creneau"].debut - timedelta(days=5))
+    assert bilan["demandes"] == 1
+
+
+@pytest.mark.parametrize("parametre, attendu", [(14, 5), (7, 5), (3, 3), (0, 1), (-2, 1)])
+def test_delai_borne_de_j_moins_5_a_j_moins_1(garde, parametre, attendu):
+    from datetime import date
+
+    from kazern.organisation.models import Parametre
+
+    cis = garde["cis"]
+    Parametre.objects.create(
+        sdis_id=cis.groupement.sdis_id,
+        cis=cis,
+        cle="confirmation.delai_jours",
+        valeur=parametre,
+        date_effet=date(2020, 1, 1),
+    )
+    assert confirmations.delai_jours(cis, "", date.today()) == attendu
+
+
+def test_chef_de_garde_demande_une_confirmation_pas_encore_demandee(client, garde, django_capture_on_commit_callbacks):
+    from django.utils import timezone
+
+    connecter(client, garde["chef_garde"])
+    page = client.get(reverse("confirmations:suivi"), {"periode": "120"}).content.decode()
+    action = reverse("confirmations:demander", args=[garde["affectation"].pk])
+    if garde["creneau"].debut <= timezone.now() + timedelta(hours=120):
+        assert action in page and "Demander la confirmation" in page
+    with django_capture_on_commit_callbacks(execute=True):
+        reponse = client.post(action)
+    assert reponse.status_code == 302
+    c = Confirmation.objects.get(agent=garde["agents"][0])
+    assert c.etat == Confirmation.Etat.ATTENTE
+    assert Notification.objects.filter(destinataire=garde["agents"][0].utilisateur, categorie="confirmation").exists()
+    # Une seconde demande ne crée pas de doublon.
+    client.post(action)
+    assert Confirmation.objects.count() == 1
+
+
+def test_demande_groupee_pour_toute_la_garde(client, garde):
+    second = services.affecter(garde["creneau"], garde["engin"], garde["postes"][1], garde["agents"][1], garde["chef"])
+    connecter(client, garde["chef_garde"])
+    client.post(reverse("confirmations:demander_garde", args=[garde["creneau"].pk]))
+    assert set(Confirmation.objects.values_list("agent_id", flat=True)) == {garde["agents"][0].pk, second.agent_id}
+
+
+def test_un_agent_ne_peut_pas_demander_de_confirmation(client, garde):
+    connecter(client, garde["agents"][2].utilisateur)
+    reponse = client.post(reverse("confirmations:demander", args=[garde["affectation"].pk]))
+    assert reponse.status_code in (302, 403)
+    assert not Confirmation.objects.exists()
 
 
 def test_demande_a_j_moins_x_avec_notification_et_liens(garde):
