@@ -65,6 +65,39 @@ def _aptitude_courante(ctx: elig.ContexteAgent, jour: date):
     return max(passees, key=lambda a: a.decide_le) if passees else None
 
 
+def obligations_competences(ctx, regles, jour: date) -> list:
+    """Recyclages (validité) et formations de maintien des acquis (FMPA), sans aucune requête."""
+    resultat = []
+    for competence_id, detenue in ctx.competences.items():
+        regle = regles.get(competence_id)
+        if regle is None or detenue.obtenue_le > jour:
+            continue
+        if detenue.suspendue:
+            resultat.append(Obligation("recyclage", regle.libelle, INVALIDE, "Compétence suspendue"))
+            continue
+        expiration = elig.date_expiration(detenue, regle)
+        if expiration:
+            etat = _selon_echeance(expiration, jour)
+            detail = (
+                f"Expiré le {expiration:%d/%m/%Y}" if etat == A_REFAIRE else f"Valide jusqu’au {expiration:%d/%m/%Y}"
+            )
+            resultat.append(Obligation("recyclage", f"Recyclage {regle.libelle}", etat, detail, expiration))
+        if regle.fmpa_heures:
+            faites = elig.heures_maintien(ctx, regle, jour)
+            requises = regle.fmpa_heures
+            resultat.append(
+                Obligation(
+                    "fmpa",
+                    f"FMPA {regle.libelle}",
+                    EN_COURS if faites >= requises else A_REFAIRE,
+                    f"{faites:g} h sur {requises:g} h sur {regle.fmpa_periode_mois} mois glissants",
+                    None,
+                    (float(faites), float(requises)),
+                )
+            )
+    return resultat
+
+
 def obligations(agent: Agent, jour: date | None = None, *, ctx=None, regles=None, prochaine_visite=None) -> list:
     """Toutes les obligations de l'agent, les plus urgentes d'abord."""
     jour = jour or timezone.localdate()
@@ -98,34 +131,7 @@ def obligations(agent: Agent, jour: date | None = None, *, ctx=None, regles=None
             )
         )
 
-    # Compétences : recyclage (validité) et formation de maintien des acquis (FMPA).
-    for competence_id, detenue in ctx.competences.items():
-        regle = regles.get(competence_id)
-        if regle is None or detenue.obtenue_le > jour:
-            continue
-        if detenue.suspendue:
-            resultat.append(Obligation("recyclage", regle.libelle, INVALIDE, "Compétence suspendue"))
-            continue
-        expiration = elig.date_expiration(detenue, regle)
-        if expiration:
-            etat = _selon_echeance(expiration, jour)
-            detail = (
-                f"Expiré le {expiration:%d/%m/%Y}" if etat == A_REFAIRE else f"Valide jusqu’au {expiration:%d/%m/%Y}"
-            )
-            resultat.append(Obligation("recyclage", f"Recyclage {regle.libelle}", etat, detail, expiration))
-        if regle.fmpa_heures:
-            faites = elig.heures_maintien(ctx, regle, jour)
-            requises = regle.fmpa_heures
-            resultat.append(
-                Obligation(
-                    "fmpa",
-                    f"FMPA {regle.libelle}",
-                    EN_COURS if faites >= requises else A_REFAIRE,
-                    f"{faites:g} h sur {requises:g} h sur {regle.fmpa_periode_mois} mois glissants",
-                    None,
-                    (float(faites), float(requises)),
-                )
-            )
+    resultat.extend(obligations_competences(ctx, regles, jour))
 
     # Permis et habilitations à durée limitée.
     for type_id, validite in ctx.titres.items():
@@ -205,11 +211,13 @@ def competences(agent: Agent, jour: date | None = None, *, ctx=None, regles=None
 
 def postes_tenables(agent: Agent, cis_ids, instant=None) -> list[dict]:
     """Pour chaque type d'engin des centres de l'agent : les postes qu'il peut tenir maintenant."""
-    from kazern.competences.selectors import evaluer_lot
     from kazern.materiel.models import Engin, PosteArmement
     from kazern.planning.selectors import exigence_du_poste
 
     instant = instant or timezone.now()
+    # Contexte et règles chargés une fois : l'évaluation de chaque poste ne fait plus de requête.
+    ctx = charger_contextes([agent.id], instant, instant)[agent.id]
+    regles = charger_regles(agent.sdis_id)
     types = (
         Engin.objects.filter(cis_id__in=cis_ids).exclude(statut="reforme").values_list("type_id", flat=True).distinct()
     )
@@ -221,7 +229,7 @@ def postes_tenables(agent: Agent, cis_ids, instant=None) -> list[dict]:
     )
     par_type = {}
     for poste in postes:
-        verdict = evaluer_lot([agent], exigence_du_poste(poste), instant, instant)[agent.id]
+        verdict = elig.evaluer(ctx, exigence_du_poste(poste), instant, instant, regles)
         par_type.setdefault(poste.type_engin, []).append(
             {"poste": poste, "eligible": verdict.eligible, "motif": verdict.motifs[0] if verdict.motifs else ""}
         )

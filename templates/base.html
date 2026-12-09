@@ -6,6 +6,7 @@
   <title>{% block titre %}{{ nom_instance }}{% endblock %} · Kazern Pilot</title>
   <meta name="theme-color" content="#0F1623">
   <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
   {# htmx : aucun style en ligne injecté, pour respecter la CSP stricte. #}
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "selfRequestsOnly": true}'>
   <link rel="manifest" href="{% url 'manifeste' %}">

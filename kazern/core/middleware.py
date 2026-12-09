@@ -83,6 +83,8 @@ class PolitiqueSecuriteContenuMiddleware:
         response = self.get_response(request)
         response.setdefault("Content-Security-Policy", POLITIQUE_CSP)
         response.setdefault("Permissions-Policy", "camera=(self), geolocation=(self), microphone=()")
+        # Application authentifiée : aucune page, même publique (connexion, invitation), n'est à indexer.
+        response.setdefault("X-Robots-Tag", "noindex, nofollow")
         return response
 
 

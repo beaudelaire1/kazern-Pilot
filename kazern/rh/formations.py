@@ -48,11 +48,7 @@ def incomplets(agents, cis, jour=None) -> list[Incomplet]:
         absences.setdefault(inscription.agent_id, []).append(inscription.session)
     resultat = []
     for agent in agents:
-        manques = [
-            o
-            for o in espace.obligations(agent, jour, ctx=contextes[agent.id], regles=regles)
-            if o.nature in ("recyclage", "fmpa") and o.etat in EN_RETARD
-        ]
+        manques = [o for o in espace.obligations_competences(contextes[agent.id], regles, jour) if o.etat in EN_RETARD]
         if manques or agent.id in absences:
             resultat.append(Incomplet(agent=agent, manques=manques, absences=absences.get(agent.id, [])))
     _postes_perdus(resultat, cis, contextes)
@@ -63,7 +59,7 @@ def _postes_perdus(lignes: list[Incomplet], cis, contextes) -> None:
     """Postes d'armement du centre que l'agent ne peut plus tenir alors qu'il en détient les compétences."""
     if not lignes:
         return
-    from kazern.competences.selectors import evaluer_lot
+    from kazern.competences.eligibilite import evaluer
     from kazern.materiel.models import Engin, PosteArmement
     from kazern.planning.selectors import exigence_du_poste
 
@@ -77,14 +73,16 @@ def _postes_perdus(lignes: list[Incomplet], cis, contextes) -> None:
     )
     agents = [ligne.agent for ligne in lignes]
     par_agent = {ligne.agent.id: ligne for ligne in lignes}
+    # Contextes et règles chargés une seule fois pour tous les postes (pas de requête par poste).
+    regles = charger_regles(agents[0].sdis_id)
+    instantanes = charger_contextes([a.id for a in agents], maintenant, maintenant)
     for poste in postes:
         exigence = exigence_du_poste(poste)
         if not exigence.competences:
             continue
-        verdicts = evaluer_lot(agents, exigence, maintenant, maintenant)
         for agent in agents:
             detenues = contextes[agent.id].competences
-            verdict = verdicts[agent.id]
+            verdict = evaluer(instantanes[agent.id], exigence, maintenant, maintenant, regles)
             if not verdict.eligible and set(exigence.competences) <= set(detenues):
                 par_agent[agent.id].postes_perdus.append(
                     (exigence.libelle, verdict.motifs[0] if verdict.motifs else "")

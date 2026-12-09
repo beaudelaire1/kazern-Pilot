@@ -36,6 +36,9 @@ def test_en_tetes_de_securite_et_correlation(client):
     assert reponse["Content-Security-Policy"] == POLITIQUE_CSP
     assert "'unsafe-inline'" not in POLITIQUE_CSP
     assert reponse["X-Frame-Options"] == "DENY"
+    # Rien n'est à indexer, pas même la page de connexion.
+    assert reponse["X-Robots-Tag"] == "noindex, nofollow"
+    assert '<meta name="robots" content="noindex, nofollow">' in reponse.content.decode()
     assert re.fullmatch(r"[0-9a-f]{16}", reponse["X-Request-ID"])
 
 

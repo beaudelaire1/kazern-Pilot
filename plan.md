@@ -1,0 +1,208 @@
+# plan.md — Kazern Pilot (CIS Matoury)
+
+> Mémoire opérationnelle et source de vérité du projet. Mise à jour à chaque partie.
+> Rien n'y est effacé : une tâche passe à **terminée**, **validée**, **rejetée** ou **à reprendre**.
+> Chaque chiffre est mesuré, et la commande qui le produit est indiquée. Aucun résultat inventé.
+
+Dernière mise à jour : 2026-12-09, après l'audit initial (commit de ce fichier).
+
+---
+
+## 1. État actuel
+
+Application Django 5.2 (PostgreSQL, Celery/Redis, WeasyPrint, openpyxl, Tailwind compilé, JavaScript natif).
+Un seul centre est en service pour l'instant : **CIS Matoury**, sans sélecteur de centre.
+
+| Incrément / partie | État | Commit |
+|---|---|---|
+| 1. Socle, comptes, rôles et périmètres, 2FA, sessions, invitations | terminé | 8dc6c4a, 659a442 |
+| 2. Personnel, aptitude, compétences, moteur d'éligibilité | terminé | 0d36fb6 |
+| 3. Programmation des gardes | terminé | 0150d25 |
+| 4. Confirmation de présence et notifications | terminé (à reprendre : fenêtre J-5 à J-1, voir P1) | 4e390cc |
+| 5. Parc engins, inventaire, vérifications hors ligne | terminé (à reprendre : P4) | fc1b2f2 |
+| 6. Registre, main courante, passation, rapports d'intervention | terminé | a633779 |
+| Vérifications par poste (conducteur, cellule, matériel), saisie par agents de garde qualifiés | terminé | 05a72a3, c59edf8, 329b58a |
+| Tableau de bord par profil, navigation filtrée | terminé (à reprendre : P1, P6, P8) | 7a6fc0a |
+| Paramétrage des référentiels | terminé (à reprendre : P5) | ad1cd8f |
+| Interface du sapeur (menu de base, compétences, obligations, graphiques par grade, photo) | terminé (à reprendre : P2, P3) | 055cfa0 |
+| Import et export Excel (personnel du SDIS, comptes sapXXXXcs, mot de passe imposé) | terminé | 7de77bb |
+| Documents du centre (types, numérotation, diffusion, accusés, PDF, charte) | terminé (à reprendre : P7) | 6993eee |
+| Ressources humaines (visites, formations, habillement, dossier numérique, rapports, tableau de bord) | terminé | 299bc67 |
+| 2FA : lien direct vers l'application sur téléphone | terminé | dd547fb |
+| 7. Prévisions POJ et écran de remise (kiosque) | à faire (P9) | — |
+| 8. Formation (catalogue, calendrier annuel) et consignes | à faire (P9) | — |
+| 9. Activité SPV et rapports d'activité | à faire (P9) | — |
+| 10. Industrialisation multi-centres, puis déploiement Coolify | à faire, en dernier | — |
+
+En attente côté utilisateur : réinitialisation finale de la démo, réactivation de la 2FA pour chef, rh, aptitude et admin.
+
+## 2. Objectifs
+
+1. Libérer le chef de centre et son adjoint pour l'opérationnel : le pilotage pour eux, l'administratif pour les RH.
+2. Chaque profil a une interface qui lui est propre, calculée à partir de ses rôles, compétences et grade.
+3. Rien de bricolé : écrans de gestion complets (CRUD), contrôle des rôles et du périmètre, journal d'audit, tests.
+4. Qualité : chaque domaine noté au moins 90 sur 100, avec 95 pour cible.
+
+## 3. Mesures de l'audit (2026-12-09)
+
+| Mesure | Commande | Résultat |
+|---|---|---|
+| Lint | `ruff check .` puis `ruff format --check .` | All checks passed ; 200 fichiers formatés |
+| Migrations | `manage.py makemigrations --check --dry-run` | No changes detected |
+| Déploiement | `manage.py check --deploy` avec des variables de prod simulées (DEBUG=0, clés aléatoires) | 0 problème (1 silencieux : security.W021, HSTS preload, choix assumé) |
+| Démarrage sans secret | `manage.py check` en prod sans DATABASE_URL | refus explicite : « Variable d'environnement obligatoire manquante » |
+| Dépendances Python | `pip-audit -r requirements/base.txt` | No known vulnerabilities found |
+| Dépendances JS | `npm audit` | found 0 vulnerabilities |
+| Tests | `pytest --cov=kazern` | voir § 3.1 |
+| Requêtes SQL par page | script `CaptureQueriesContext` sur les pages principales, base de démo (40 agents) | voir § 3.2 |
+
+### 3.1 Couverture des tests
+
+Commande : `pytest -o addopts="" -q --cov=kazern --cov-report=term` (pytest-cov 7.1.0, installé pour l'audit).
+
+- Avant les corrections : 292 tests verts, couverture totale **90 %** (12 932 instructions, 1 251 non couvertes).
+- Après les corrections : 292 tests verts, couverture totale **91 %** (1 205 non couvertes).
+- Par application, après : comptes 95 %, compétences 89 %, matériel 88 %, vérifications 87 %, registre 87 %, RH 86 %, documents 86 %, personnel 86 %, planning 84 %.
+- Points faibles : les tâches Celery (`*/tasks.py`, 0 %, de simples lanceurs) et `planning/forms.py` (65 %). Ils sont inscrits au backlog (B6).
+
+### 3.2 Requêtes par page (N+1)
+
+Mesures sur la base de démo (Matoury, 40 agents), avant et après correction.
+
+| Page | Avant | Après | Cause et correction |
+|---|---|---|---|
+| `/rh/` (tableau de bord RH) | 227 | 49 | `evaluer_lot` relancé pour chaque poste, `obligations()` par agent (aptitude, engagement). Correction : contextes et règles chargés une seule fois, `espace.obligations_competences()` sans requête |
+| `/rh/formations/` | 220 | 40 | même cause |
+| `/personnel/mes-competences/` | 133 | 33 | `postes_tenables` relançait `evaluer_lot` par poste. Correction : un seul contexte |
+| `/planning/` | 42 (20 sur les paramètres) | 32 | `valeur_parametre` faisait 2 requêtes par appel ; ramené à 1 |
+| `/verifications/` | 80 (13 sur les affectations) | à reprendre | page retirée du menu en P1 ; le choix d'engin sera refait avec un chargement groupé |
+| Autres pages principales (accueil, parc, personnel, compétences, confirmations, registre, paramétrage, visites, habillement, dossiers, documents) | 6 à 51 | — | pas de répétition au-delà de 5 |
+
+## 4. Notes qualité par domaine (sur 100)
+
+Barème : cible 95, minimum 90. Note justifiée par les mesures du § 3.
+
+| Domaine | Avant | Après | Justification (mesures) | Forces | Faiblesses et corrections |
+|---|---|---|---|---|---|
+| Sécurité | 92 | 93 | `check --deploy` sans erreur, pip-audit et npm audit à 0, CSP stricte sans `unsafe-inline`, 2FA par rôle, verrouillage après échecs de connexion, journal d'audit immuable, chiffrement des pièces et des secrets TOTP | Moindre privilège par vue, refus journalisés | 2FA désactivée sur les comptes de démo (R2) ; pas encore de test d'intrusion (incrément 10) |
+| Performance | 82 | 90 | N+1 mesurés puis corrigés : 227 → 49 (RH), 220 → 40, 133 → 33, 42 → 32 | Calculs d'éligibilité en lot | `/verifications/` (80 requêtes) et l'accueil du chef (51) restent à regrouper (B1, P6) |
+| Maintenabilité | 90 | 91 | Applications découpées par domaine, services, sélecteurs et vues séparés, réutilisation (moteur d'éligibilité, exports, documents) | Code en français cohérent avec le métier | Le menu se surligne encore par espace de noms (P1.2) |
+| UX/UI | 76 | 76 | Retours de l'utilisateur : menu inopérant, sélection non surlignée, icônes réutilisées, graphiques peu lisibles, textes d'aide envahissants | Charte soignée, thèmes clair et sombre, états vides | **Sous 90 : traité en P1 et P2**, première priorité |
+| Infra et déploiement | 84 | 84 | Dockerfile avec HEALTHCHECK, sonde `/sante/`, secrets obligatoires en prod, logs sur la sortie standard | Démarrage refusé sans secret | Coolify, sauvegardes et procédure de retour arrière à écrire (incrément 10, D5). Sous 90, assumé jusqu'à l'incrément 10 |
+| SEO | 70 | 95 | Sans objet (application authentifiée). Il manquait le `noindex` : ajouté en en-tête `X-Robots-Tag` et en balise meta, avec un test | Aucune page indexable | — |
+| Qualité du code | 92 | 92 | ruff (règles E, F, W, I, B, UP, DJ, S) sans erreur, format vérifié, aucune migration manquante | Règles de sécurité (S) actives | — |
+| Documentation | 80 | 90 | README, spec.md, et désormais plan.md avec ses registres | Décisions et risques tracés | Guide d'exploitation à rédiger avec l'incrément 10 |
+| Tests | 91 | 92 | 292 tests verts, couverture 91 % | Tests de droits, de non-divulgation et d'audit | Tâches Celery non couvertes (B6) |
+
+Domaines sous 90 après cette passe : **UX/UI** (P1 et P2, en cours) et **Infra et déploiement** (incrément 10, en dernier par décision D5).
+
+## 5. SPEC — critères d'acceptation testables (backlog P1 à P9)
+
+Ordre de travail fixé par l'utilisateur le 2026-12-09 à 19:15 UTC. Chaque partie se termine par : démo à jour, tests, ruff, `npm run css`, contrôle à l'écran avec les comptes concernés, plan.md mis à jour, commit et push sur main, compte rendu.
+
+### P1 — Interface générale
+- [ ] P1.1 Le bouton menu ouvre et ferme le volet : en superposition sur mobile, en repli de colonne sur grand écran. `aria-expanded` suit l'état, Échap ferme, le focus va dans le volet à l'ouverture et revient au bouton à la fermeture, un clic hors du volet le ferme. Le choix « replié » est mémorisé sur grand écran.
+- [ ] P1.2 L'entrée active du volet reste surlignée dans toutes ses sous-pages : correspondance exacte, puis préfixe d'URL le plus long, puis espace de noms. Test : `/personnel/<uid>/` surligne « Personnel » ; une page de vérification surligne « Engins et matériel ».
+- [ ] P1.3 « Vérifications » n'est plus dans le volet. « Engins et matériel » offre un bouton « Faire une vérification ». Il ne liste que les engins dont l'agent est qualifié pour une partie de la fiche, et seulement quand il est de garde. Sinon, le bouton est absent et un message dit pourquoi.
+- [ ] P1.4 Chaque module a une icône propre : stéthoscope pour la visite médicale, tenue, document, POJ, formation, statistiques, dossier, habillement, paramétrage. Aucune icône n'est utilisée par deux entrées du volet.
+- [ ] P1.5 Les textes d'aide ne sont plus affichés en permanence sous les champs (précision de l'utilisateur, 19:28 UTC : les garder, mais au survol). Une infobulle réutilisable les remplace :
+  - une icône « ? » à côté du libellé ;
+  - elle s'ouvre au survol, au focus clavier et au toucher, et se ferme avec Échap ;
+  - le texte est relié au champ par `aria-describedby` ;
+  - CSS et JS natifs, sans style en ligne, lisible en thème sombre.
+  Le partial `champ.html` reste le point unique. La même infobulle sert aux boutons et icônes dont l'action n'est pas évidente. Un test vérifie le rendu de l'infobulle et l'`aria-describedby`.
+- [ ] P1.6 Le personnel s'affiche en cartes : photo ou initiales, nom et prénom, grade, bouton « Voir la fiche ». La recherche et les filtres sont conservés, et la grille s'adapte du mobile au grand écran.
+- [ ] P1.7 La fiche d'un sapeur s'imprime : feuille de style d'impression propre, et version PDF téléchargeable (WeasyPrint, charte du CIS). Les fonctions interdites n'y figurent que pour les profils autorisés.
+- [ ] P1.8 Les confirmations se demandent de J-5 à J-1 avant la garde. Le paramètre par défaut est 5 jours, avec une relance à J-1. La règle et la tâche planifiée sont mises à jour et testées aux bornes J-6, J-5, J-1 et J.
+- [ ] P1.9 Chef de garde : sur une ligne « pas encore demandée », un bouton « Demander la confirmation ». Un bouton groupé demande toutes les confirmations d'une garde. L'action est journalisée et refusée hors périmètre.
+
+### P2 — Statistiques
+- [ ] P2.1 Nouveau module « Statistiques ». Les graphiques quittent les tableaux de bord, qui gardent des indicateurs chiffrés et un lien.
+- [ ] P2.2 Les graphiques ont des axes, des valeurs et une légende. On y trouve : l'effectif par grade empilé par statut (SPP, SPV, PATS) et par aptitude, l'activité mensuelle, les interventions par nature et par tranche horaire, le taux de confirmation, le taux de vérification et les disponibilités par créneau.
+- [ ] P2.3 Les graphiques sont des SVG produits par le serveur, avec `<title>`, `<desc>` et un tableau de données équivalent. Aucun style en ligne, et ils restent lisibles en thème sombre.
+- [ ] P2.4 Un filtre de période est commun à tous les graphiques, et chaque graphique s'exporte en Excel.
+
+### P3 — Disponibilités et remplacements
+- [ ] P3.1 Le sapeur déclare une disponibilité de jour, de nuit ou libre (début et fin). Il fait de même pour l'astreinte.
+- [ ] P3.2 La génération du planning tient compte des plages déclarées.
+- [ ] P3.3 Une demande de remplacement ne propose que les agents disponibles sur la plage, non affectés sur un créneau qui la chevauche, et éligibles au poste. Tests de chevauchement : bornes égales, inclusion, débordement avant et après, et garde de nuit qui passe minuit.
+
+### P4 — Matériel par engin
+- [ ] P4.1 Chaque engin ou type d'engin a une arborescence d'emplacements imbriqués, ordonnés, entièrement modifiable : ajout, modification, déplacement (monter, descendre, changer de parent) et archivage.
+- [ ] P4.2 Chaque emplacement porte son matériel attendu : quantité, pression minimale, niveau minimal de carburant, péremption.
+- [ ] P4.3 Une photo peut illustrer chaque emplacement et chaque matériel. Les fichiers sont privés et contrôlés (type, taille, contenu réel).
+- [ ] P4.4 La fiche de vérification est générée à partir de l'arborescence, et la saisie affiche les photos.
+- [ ] P4.5 Droits de modification : chef de centre, adjoint, formateur et référent matériel. Tout changement est journalisé.
+
+### P5 — Paramétrage
+- [ ] P5.1 Gestion complète (CRUD) des types d'engins.
+- [ ] P5.2 Gestion complète du POJ : effectifs minimaux par engin et par créneau.
+- [ ] P5.3 Groupes de garde, équipes, et désignation des chefs de garde et des chefs d'agrès.
+- [ ] P5.4 « Qui est qui » : organigramme et contacts du centre.
+- [ ] P5.5 Audit des référentiels encore sans écran, listés au § 9, puis chacun reçoit un écran ou une décision écrite.
+
+### P6 — Poste de pilotage du chef de centre
+- [ ] P6.1 Sur l'accueil du chef de centre, aucune action « poser une garde » ni « faire une vérification ».
+- [ ] P6.2 L'accueil montre : le POJ du jour et des 7 jours suivants (couverture et trous), les engins disponibles et indisponibles, les alertes (vérifications en retard, anomalies critiques, compétences expirées qui bloquent des postes, visites échues), les indicateurs avec leur tendance, des actions rapides et les demandes en attente (RH, chefs de garde).
+- [ ] P6.3 Un accès direct mène aux Statistiques. Les requêtes sont bornées, sans N+1.
+
+### P7 — Documents
+- [ ] P7.0 Envoyer d'abord au coordinateur une synthèse en 10 lignes, après une étude en lecture seule de eebc_project et iteag (apps/documents).
+- [ ] P7.1 Le module propose des modèles de documents, un éditeur riche utilisable et des champs de fusion (agent, date, centre).
+- [ ] P7.2 Les documents suivent un circuit de validation et de signature, sont versionnés, classés et accessibles par recherche.
+- [ ] P7.3 On peut joindre des fichiers. Le PDF est fidèle à l'écran, et la diffusion avec accusés de lecture est conservée.
+
+### P8 — Profil aptitude (référent SSSM)
+- [ ] P8.1 Le tableau de bord montre : les visites échues et à venir, les inaptitudes temporaires et leur date de fin, les restrictions en cours et les postes touchés, les statistiques d'aptitude du centre, les convocations à envoyer et l'historique des décisions.
+- [ ] P8.2 Le détail médical reste réservé à ce profil (test de non-divulgation).
+
+### P9 — Incréments 7, 8 et 9
+- [ ] P9.1 Incrément 7 : seuils POJ et calcul prévisionnel, carte de chaleur, alertes et écran de remise en mode kiosque.
+- [ ] P9.2 Incrément 8, formation : le calendrier annuel des formations, avec le type, les dates et la modalité (chaque week-end, bloc sur une durée déterminée, en soirée), l'inscription, l'émargement et le suivi, en complétant le module RH.
+- [ ] P9.3 Incrément 8, consignes : notes de service et consignes de garde, avec accusés de lecture.
+- [ ] P9.4 Incrément 9 : compteurs d'activité SPV, état mensuel et export paie, rapport d'activité mensuel et annuel.
+
+### Questions de l'utilisateur à traiter
+- [ ] Q1 « Quelle est l'utilité du compte matériel, aptitude ? » Réponse à donner dans le compte rendu de P1 :
+  - le compte matériel est le référent matériel, qui paramètre le parc et les fiches (P4) et traite les anomalies ;
+  - le compte aptitude est le référent du service de santé (SSSM), seul habilité à voir le détail médical (P8).
+
+## 6. DECISIONS
+
+| # | Décision | Compromis | Date |
+|---|---|---|---|
+| D1 | Un seul centre (Matoury) sans sélecteur ; le multi-centres reste possible par le périmètre des rôles | Pas d'écran de choix du centre pour l'instant | 2026-12-09 |
+| D2 | Les RH ne voient que la décision d'aptitude et les dates, jamais les restrictions médicales | Les RH doivent passer par le référent aptitude pour le détail | 2026-12-09 |
+| D3 | Graphiques en SVG produit par le serveur, sans bibliothèque JS (CSP `script-src 'self'`) | Pas d'interactivité riche ; tableau de données équivalent pour l'accessibilité | 2026-12-09 |
+| D4 | Les obligations de compétences sont calculées sans requête à partir d'un contexte chargé en lot | La fonction ne sert qu'avec un contexte préchargé | 2026-12-09 |
+| D5 | Le déploiement Coolify passe en dernier, après l'incrément 10 | Les réglages de prod sont vérifiés par `check --deploy` simulé en attendant | 2026-12-09 |
+
+## 7. RISKS
+
+| # | Risque | Impact | Probabilité | Atténuation | Preuve attendue |
+|---|---|---|---|---|---|
+| R1 | Fuite d'information médicale vers un profil non habilité | Élevé (secret médical) | Faible | Contrôle par vue et dans les gabarits, tests de non-divulgation | Tests RH et fiche verts ; test P8.2 |
+| R2 | Comptes sensibles sans 2FA en démo (chef, rh, aptitude, admin) | Élevé si la démo est exposée | Moyenne | Réactiver la 2FA avant toute exposition ; la 2FA est imposée par rôle hors démo | Capture de l'écran Sécurité de chaque compte |
+| R3 | Pages lentes quand l'effectif grossit (N+1 restants : vérifications, planning) | Moyen | Moyenne | Chargements groupés, mesures de requêtes à chaque partie | Tableau § 3.2 remesuré |
+| R4 | Ampleur du backlog P1 à P9 face à l'exigence « rien de bricolé » | Élevé (retard ou dette) | Élevée | Une partie à la fois, chacune livrée complète et testée, priorités tenues | plan.md à jour, commits par partie |
+| R5 | Plusieurs serveurs runserver en double sur le poste de dev, d'où des traces trompeuses | Faible | Moyenne | Un seul serveur ; l'utilisateur ferme les doublons | Un seul processus en écoute sur 8000 |
+| R6 | Réinitialisation de la base de démo sans accord | Moyen (perte des saisies de l'utilisateur) | Faible | Ajouts de démo additifs ; réinitialisations groupées, avec accord préalable | Question posée et réponse dans le fil |
+
+## 8. Hypothèses
+
+| # | Hypothèse | Vérification |
+|---|---|---|
+| H1 | « Adjoint » et « formateur » correspondent aux rôles existants chef de centre (adjoint désigné) et référent formation | À confirmer quand P4 et P5 arriveront ; sinon, ajout d'un rôle adjoint |
+| H2 | La fenêtre J-5 à J-1 vaut pour toutes les gardes (jour, nuit, 24 h) | Paramètre daté, modifiable par CIS |
+| H3 | Le POJ se paramètre par type d'engin et par créneau (jour, nuit) | Valider l'écran P5.2 avec l'utilisateur |
+
+## 9. BACKLOG technique (hors P1 à P9)
+
+- [ ] B1 `/verifications/` : 13 requêtes répétées sur les affectations ; regrouper (avec P1.3).
+- [ ] B2 Remesurer toutes les pages principales après P1 et P2.
+- [ ] B3 Pages publiques (connexion, invitation) : vérifier `noindex`.
+- [x] B4 Les dépendances de dev (pytest-cov, pip-audit) sont figées dans requirements/dev.txt — **terminée**.
+- [ ] B5 Lister les référentiels sans écran de paramétrage (P5.5).
+- [ ] B6 Couvrir les tâches Celery (`*/tasks.py`) et `planning/forms.py` par des tests.
+- [x] B7 `noindex` sur toutes les réponses (en-tête et meta) — **terminée**, test dans `core/tests/test_socle.py`.
+- [x] B8 N+1 du module RH et de « Mes compétences » — **terminée** (voir § 3.2).
