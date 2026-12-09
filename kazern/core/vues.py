@@ -37,3 +37,27 @@ class AccesRoleMixin(LoginRequiredMixin):
     def verifier_cis(self, cis_id: int, objet=None):
         if cis_id not in self.cis_ids:
             refuser(self.request, "hors périmètre", objet)
+
+
+def choisir_cis(request, roles=None):
+    """CIS choisi dans le périmètre (paramètre, sinon mémorisé en session, sinon le premier)."""
+    from kazern.organisation.models import CIS
+    from kazern.personnel.models import Agent
+
+    ids = cis_accessibles(request.user, roles)
+    if roles is None:
+        agent = Agent.objects.filter(utilisateur=request.user).first()
+        if agent:
+            ids |= set(agent.affectations.values_list("cis_id", flat=True))
+    centres = list(CIS.objects.filter(pk__in=ids).select_related("groupement").order_by("nom"))
+    if not centres:
+        refuser(request, "aucun centre dans le périmètre")
+    voulu = request.GET.get("cis") or request.POST.get("cis") or request.session.get("kp_cis")
+    choisi = next((c for c in centres if str(c.pk) == str(voulu)), centres[0])
+    request.session["kp_cis"] = choisi.pk
+    return choisi, centres
+
+
+def exiger(request, roles, cis_id, objet=None):
+    if not a_role(request.user, roles, cis_id):
+        refuser(request, "rôle insuffisant pour ce centre", objet)

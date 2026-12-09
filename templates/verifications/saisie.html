@@ -1,0 +1,92 @@
+{% extends "base_app.html" %}
+{% load kazern static %}
+{% block titre %}Vérification {{ engin|default:"" }}{% endblock %}
+{% block titre_page %}Vérification{% endblock %}
+{% block classe_corps %}page-saisie{% endblock %}
+{% block scripts %}<script src="{% static 'js/verification.js' %}" defer></script>{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{{ donnees.retour }}">{% icone "fleche-gauche" %}Vérifications</a>
+{{ donnees|json_script:"donnees-saisie" }}
+<section class="verre carte saisie" data-saisie aria-labelledby="titre-saisie">
+  <div class="saisie-entete">
+    <span class="carte-verif-icone" aria-hidden="true">{% icone "engin" %}</span>
+    <div>
+      <p class="surtitre">{{ version.gabarit.nom }} · v{{ version.numero }}</p>
+      <h2 class="titre-section" id="titre-saisie">{{ engin.indicatif|default:"Vérification" }}</h2>
+      {% if fiche %}<p class="texte-doux">{% if fiche.creneau %}Garde {{ fiche.creneau.modele.code }} · {% endif %}{% if fiche.echeance %}à faire avant {{ fiche.echeance|time:"H:i" }}{% endif %}{% if fiche.assignee_a %} · {{ fiche.assignee_a }}{% endif %}</p>{% else %}<p class="texte-doux">Vérification ponctuelle</p>{% endif %}
+    </div>
+  </div>
+  <div class="progression" aria-hidden="true"><span class="progression-barre" data-progression></span></div>
+  <p class="texte-doux chiffres" data-compteur aria-live="polite">{{ nb_elements }} points à vérifier</p>
+  <p class="etat etat--attente bloc" data-brouillon hidden>{% icone "horloge" %}<span>Saisie reprise là où vous l'aviez laissée (enregistrée sur l'appareil).</span></p>
+  <noscript><p class="etat etat--alerte bloc">{% icone "alerte" %}<span>La saisie terrain demande JavaScript.</span></p></noscript>
+
+  <form class="formulaire-saisie" data-formulaire-saisie novalidate>
+    {% for s in donnees.sections %}
+    <section class="etape-saisie" data-etape="{{ forloop.counter0 }}"{% if not forloop.first %} hidden{% endif %} aria-labelledby="etape-{{ s.id }}">
+      <div class="etape-entete">
+        <h3 class="carte-titre" id="etape-{{ s.id }}"><span class="pastille-code">{{ forloop.counter }}/{{ donnees.sections|length }}</span> {{ s.titre }}</h3>
+        <button class="bouton bouton--discret bouton--petit" type="button" data-tout-conforme>{% icone "coche" %}<span>Tout conforme</span></button>
+      </div>
+      {% for e in s.elements %}
+      <fieldset class="point{% if e.critique %} point--critique{% endif %}" data-element="{{ e.id }}" data-type="{{ e.type }}">
+        <legend class="point-libelle">{{ e.libelle }}{% if e.critique %} <span class="puce puce--critique">{% icone "alerte" %}Critique</span>{% endif %}</legend>
+        {% if e.aide %}<p class="champ-aide">{{ e.aide }}</p>{% endif %}
+        {% if e.type == "etat" %}
+          <div class="choix-etat" role="radiogroup">
+            <label class="choix choix--ok"><input type="radio" name="{{ e.id }}-etat" value="ok"><span>{% icone "coche" %}OK</span></label>
+            <label class="choix choix--nok"><input type="radio" name="{{ e.id }}-etat" value="nok"><span>{% icone "croix" %}NOK</span></label>
+            <label class="choix choix--na"><input type="radio" name="{{ e.id }}-etat" value="na"><span>{% icone "barre" %}NA</span></label>
+          </div>
+        {% elif e.type == "quantite" %}
+          <div class="compteur-quantite">
+            <button class="bouton-icone bouton-icone--fort" type="button" data-pas="-1">{% icone "barre" libelle="Un de moins" %}</button>
+            <label class="sr-only" for="q-{{ e.id }}">Quantité constatée</label>
+            <input id="q-{{ e.id }}" class="saisie-nombre" type="number" inputmode="numeric" min="0" name="{{ e.id }}-valeur" data-attendu="{{ e.attendu }}">
+            <button class="bouton-icone bouton-icone--fort" type="button" data-pas="1">{% icone "plus" libelle="Un de plus" %}</button>
+            <span class="texte-doux">attendu : <strong class="chiffres">{{ e.attendu }}</strong> {{ e.unite|default:"" }}</span>
+          </div>
+        {% elif e.type == "valeur" %}
+          <div class="compteur-quantite">
+            <label class="sr-only" for="v-{{ e.id }}">Valeur relevée</label>
+            <input id="v-{{ e.id }}" class="saisie-nombre" type="number" inputmode="decimal" step="any" name="{{ e.id }}-valeur"{% if "min" in e %} data-min="{{ e.min }}"{% endif %}{% if "max" in e %} data-max="{{ e.max }}"{% endif %}>
+            <span class="texte-doux">{{ e.unite|default:"" }} · attendu {% if "min" in e %}≥ {{ e.min }}{% endif %}{% if "min" in e and "max" in e %} et {% endif %}{% if "max" in e %}≤ {{ e.max }}{% endif %}</span>
+          </div>
+        {% elif e.type == "texte" %}
+          <label class="sr-only" for="t-{{ e.id }}">{{ e.libelle }}</label>
+          <textarea id="t-{{ e.id }}" name="{{ e.id }}-valeur" rows="2"></textarea>
+        {% elif e.type == "photo" %}
+          <label class="bouton bouton--discret bouton-photo">{% icone "televersement" %}<span>Prendre une photo</span><input class="sr-only" type="file" accept="image/*" capture="environment" data-photo></label>
+          <img class="apercu-photo" alt="Photo prise" hidden data-apercu>
+        {% endif %}
+        {% if e.type != "texte" and e.type != "photo" %}
+          <div class="point-commentaire" data-zone-commentaire hidden>
+            <label for="c-{{ e.id }}">Ce qui ne va pas</label>
+            <textarea id="c-{{ e.id }}" name="{{ e.id }}-commentaire" rows="2" placeholder="Ex. ampoule grillée, manque 1 attelle…"></textarea>
+          </div>
+        {% endif %}
+      </fieldset>
+      {% endfor %}
+    </section>
+    {% endfor %}
+
+    <section class="etape-saisie" data-etape="{{ donnees.sections|length }}" data-etape-finale hidden aria-labelledby="etape-fin">
+      <h3 class="carte-titre" id="etape-fin">{% icone "crayon" %} Signature</h3>
+      <div data-resume></div>
+      <label class="case"><input type="checkbox" data-geoloc> Joindre ma position (facultatif)</label>
+      <div class="zone-signature">
+        <p class="champ-aide" id="aide-signature">Signez avec le doigt dans le cadre. Une fois signée, la fiche n'est plus modifiable.</p>
+        <canvas class="signature" width="600" height="200" data-signature aria-describedby="aide-signature" role="img" aria-label="Zone de signature"></canvas>
+        <button class="bouton bouton--discret bouton--petit" type="button" data-effacer-signature>{% icone "croix" %}<span>Effacer</span></button>
+      </div>
+    </section>
+
+    <div class="saisie-navigation">
+      <button class="bouton bouton--discret bouton--large" type="button" data-precedent hidden>{% icone "fleche-gauche" %}Précédent</button>
+      <button class="bouton bouton--principal bouton--large" type="button" data-suivant>Suivant{% icone "fleche-droite" %}</button>
+      <button class="bouton bouton--principal bouton--large" type="submit" data-signer hidden>{% icone "coche" %}Signer et envoyer</button>
+    </div>
+    <div class="resultat-saisie" data-resultat role="status" aria-live="polite"></div>
+  </form>
+</section>
+{% endblock %}

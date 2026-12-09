@@ -1,0 +1,62 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}{{ fiche }}{% endblock %}
+{% block titre_page %}Fiche de vérification{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% if fiche.engin %}{% url 'materiel:engin' fiche.engin.pk %}{% else %}{% url 'verifications:a_faire' %}{% endif %}">{% icone "fleche-gauche" %}{% if fiche.engin %}{{ fiche.engin }}{% else %}Vérifications{% endif %}</a>
+<section class="verre carte entete-fiche">
+  <div class="avatar avatar--engin" aria-hidden="true">{% icone "liste" %}</div>
+  <div class="entete-fiche-texte">
+    <p class="surtitre">{{ fiche.version.gabarit.nom }} · version {{ fiche.version.numero }}</p>
+    <h2 class="titre-section">{{ fiche.engin|default:fiche.cis }} · {{ fiche.prevue_le|date:"l d/m/Y" }}</h2>
+    {% if fiche.statut == "signee" %}
+      <p class="texte-doux">Signée le {{ fiche.signee_le|date:"d/m/Y à H:i" }}{% if fiche.auteur %} par {{ fiche.auteur }}{% endif %}{% if fiche.duree_minutes is not None %} · {{ fiche.duree_minutes }} min{% endif %}{% if fiche.hors_ligne %} · saisie hors ligne{% endif %}{% if fiche.latitude %} · <span class="chiffres">{{ fiche.latitude|floatformat:4 }}, {{ fiche.longitude|floatformat:4 }}</span>{% endif %}</p>
+      {% if fiche.nb_non_conformes %}{% etat "alerte" fiche.nb_non_conformes|stringformat:"d"|add:" non-conformité(s)" %}{% else %}{% etat "ok" "Tout conforme" %}{% endif %}
+      {% etat "inactif" "Fiche signée, non modifiable" %}
+    {% else %}
+      {% etat fiche.statut fiche.get_statut_display %}
+    {% endif %}
+  </div>
+  <div class="actions-page"><button class="bouton bouton--discret" type="button" data-imprimer>{% icone "imprimer" %}Imprimer</button></div>
+</section>
+
+{% if anomalies %}
+<section class="verre carte">
+  <h3 class="carte-titre">Suites données</h3>
+  <ul class="liste-lignes">
+    {% for a in anomalies %}<li class="ligne"><a class="ligne-texte" href="{% url 'materiel:anomalie' a.pk %}"><strong>{{ a.titre }}</strong><span class="texte-doux">Priorité {{ a.get_priorite_display|lower }}</span></a>{% etat a.statut a.get_statut_display %}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% for s in sections %}
+<section class="verre carte carte--table">
+  <h3 class="carte-titre">{{ s.titre }}</h3>
+  <div class="table-defilante"><table class="table">
+    <tbody>
+      {% for l in s.lignes %}
+        <tr{% if l.nok %} class="ligne-alerte"{% endif %}>
+          <th scope="row">{{ l.element.libelle }}{% if l.element.critique %} <span class="puce puce--critique">Critique</span>{% endif %}</th>
+          <td>
+            {% if l.element.type == "etat" %}{% if l.reponse.etat == "ok" %}{% etat "ok" "OK" %}{% elif l.reponse.etat == "nok" %}{% etat "alerte" "NOK" %}{% elif l.reponse.etat == "na" %}{% etat "inactif" "Non applicable" %}{% else %}—{% endif %}
+            {% elif l.element.type == "quantite" %}<span class="chiffres">{{ l.reponse.valeur|default:"—" }} / {{ l.attendu }}</span> {% if l.nok %}{% etat "alerte" "Manquant" %}{% endif %}
+            {% elif l.element.type == "valeur" %}<span class="chiffres">{{ l.reponse.valeur|default:"—" }} {{ l.element.unite|default:"" }}</span> {% if l.nok %}{% etat "alerte" "Hors seuils" %}{% endif %}
+            {% elif l.element.type == "photo" %}{% if l.photo %}<img class="apercu-photo" src="{% url 'verifications:photo' l.photo.pk %}" alt="Photo : {{ l.element.libelle }}" loading="lazy">{% else %}—{% endif %}
+            {% else %}{{ l.reponse.valeur|default:"—" }}{% endif %}
+            {% if l.reponse.commentaire %}<span class="bloc texte-doux">« {{ l.reponse.commentaire }} »</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endfor %}
+
+{% if fiche.signature %}
+<section class="verre carte">
+  <h3 class="carte-titre">Signature</h3>
+  <img class="signature-image" src="{{ fiche.signature }}" alt="Signature de {{ fiche.auteur|default:'l\'auteur' }}">
+</section>
+{% endif %}
+{% if conflits %}<p class="note-info">{% icone "alerte" %} {{ conflits|length }} saisie(s) reçue(s) après signature, conservée(s) pour arbitrage.</p>{% endif %}
+{% endblock %}

@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "kazern.competences",
     "kazern.materiel",
     "kazern.planning",
+    "kazern.verifications",
 ]
 
 MIDDLEWARE = [
@@ -150,6 +151,8 @@ LOCALE_PATHS = [BASE_DIR / "locale"]
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
+# Saisie de vérification avec photos (spec 10.3) : jusqu'à ~10 photos réduites par fiche.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 15 * 1024 * 1024
 MEDIA_URL = "/media/"
 MEDIA_ROOT = Path(env.chaine("DJANGO_MEDIA_ROOT", str(BASE_DIR / "media")))
 STORAGES = {
@@ -183,6 +186,10 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 24 * 3600,
     },
     "planning-confirmations": {"task": "kazern.planning.tasks.traiter_confirmations", "schedule": 10 * 60},
+    "materiel-peremptions": {"task": "kazern.materiel.tasks.alerter_peremptions", "schedule": 24 * 3600},
+    "materiel-echeances": {"task": "kazern.materiel.tasks.alerter_echeances", "schedule": 24 * 3600},
+    "verifications-planifier": {"task": "kazern.verifications.tasks.planifier", "schedule": 3600},
+    "verifications-relancer": {"task": "kazern.verifications.tasks.relancer", "schedule": 15 * 60},
     "notifications-envois-differes": {"task": "kazern.notifications.tasks.traiter_envois_differes", "schedule": 60},
 }
 

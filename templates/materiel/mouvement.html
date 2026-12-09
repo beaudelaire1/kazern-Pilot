@@ -1,0 +1,16 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Mouvement de stock{% endblock %}
+{% block titre_page %}Engins et matériel{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'materiel:stocks' %}?cis={{ cis.pk }}">{% icone "fleche-gauche" %}Stocks</a>
+<section class="verre carte carte--formulaire">
+  <h2 class="titre-section">Mouvement de stock</h2>
+  <p class="texte-doux">Entrée, sortie, transfert, consommation, perte ou réforme. En sortie, laissez la péremption vide pour puiser dans le lot le plus ancien.</p>
+  <form class="formulaire formulaire--grille" method="post">{% csrf_token %}
+    <input type="hidden" name="cis" value="{{ cis.pk }}">
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire"><button class="bouton bouton--principal bouton--large" type="submit">{% icone "coche" %}Enregistrer le mouvement</button></div>
+  </form>
+</section>
+{% endblock %}

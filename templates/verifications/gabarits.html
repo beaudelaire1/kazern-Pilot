@@ -1,0 +1,31 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Gabarits de vérification{% endblock %}
+{% block titre_page %}Vérifications{% endblock %}
+{% block contenu %}
+{% include "verifications/_onglets.html" %}
+<div class="barre-outils">{% include "planning/_choix_cis.html" %}<p class="texte-doux">{% icone "cadenas" %} Publier une version la fige : les fiches déjà remplies ne changent jamais.</p></div>
+<div class="grille-fiche grille-fiche--large">
+  <ul class="liste-verifs">
+    {% for l in lignes %}
+      <li><a class="verre carte carte-gabarit" href="{% url 'verifications:concepteur' l.gabarit.pk %}?cis={{ cis.pk }}">
+        <div class="carte-entete"><h3 class="carte-titre">{% icone "liste" %} {{ l.gabarit.nom }}</h3>
+          {% if l.publiee %}{% etat "ok" l.publiee.etiquette %}{% else %}{% etat "a_faire" "Jamais publié" %}{% endif %}</div>
+        <p class="texte-doux">{{ l.gabarit.type_engin.libelle|default:"Tous engins" }} · {{ l.nb_elements }} point{{ l.nb_elements|pluralize }}{% if not l.gabarit.cis %} · commun au SDIS{% endif %}</p>
+        {% if l.brouillon %}<p class="etat etat--attente bloc">{% icone "crayon" %}<span>Brouillon v{{ l.brouillon.numero }} en cours</span></p>{% endif %}
+        <p class="cellule-puces">{% for p in l.planifications %}<span class="puce{% if not p.actif %} puce--inactive{% endif %}">{{ p.get_periodicite_display }}{% if p.engin %} · {{ p.engin }}{% endif %}</span>{% empty %}<span class="texte-doux">Aucune planification dans ce centre</span>{% endfor %}</p>
+      </a></li>
+    {% empty %}
+      <li class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "liste" %}</span><h3 class="carte-titre">Aucun gabarit</h3><p class="texte-doux">Créez la première fiche de vérification ci-contre.</p></li>
+    {% endfor %}
+  </ul>
+  <section class="verre carte carte--formulaire">
+    <h2 class="titre-section">Nouvelle fiche</h2>
+    <p class="texte-doux">Sections, points OK / NOK / NA, quantités liées à la dotation, valeurs avec seuils, texte et photo, sans écrire de code.</p>
+    <form class="formulaire" method="post">{% csrf_token %}<input type="hidden" name="cis" value="{{ cis.pk }}">
+      {% include "partials/formulaire.html" %}
+      <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">{% icone "plus" %}Créer et concevoir</button></div>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% load kazern %}
+<li>
+  <a class="verre carte carte-verif{% if f.retard %} carte-verif--retard{% endif %}{% if f.statut == 'signee' %} carte-verif--faite{% endif %}" href="{% if f.statut == 'signee' or not f.saisissable %}{% url 'verifications:fiche' f.uid %}{% else %}{% url 'verifications:saisie' f.uid %}{% endif %}">
+    <span class="carte-verif-icone" aria-hidden="true">{% icone "engin" %}</span>
+    <span class="carte-verif-texte">
+      <strong>{{ f.engin|default:f.cis }}</strong>
+      <span>{{ f.version.gabarit.nom }}</span>
+      <span class="texte-doux">{% if f.creneau %}{{ f.creneau.modele.code }} · {% endif %}{% if f.statut == "signee" %}signée à {{ f.signee_le|time:"H:i" }}{% elif f.echeance %}avant {{ f.echeance|time:"H:i" }}{% endif %}{% if f.assignee_a %} · {{ f.assignee_a }}{% endif %}</span>
+    </span>
+    {% if f.statut == "signee" %}{% if f.nb_non_conformes %}{% etat "alerte" f.nb_non_conformes|stringformat:"d"|add:" NOK" %}{% else %}{% etat "ok" "Conforme" %}{% endif %}{% elif f.retard %}{% etat "alerte" "En retard" %}{% else %}{% etat "a_faire" "À faire" %}{% endif %}
+  </a>
+</li>

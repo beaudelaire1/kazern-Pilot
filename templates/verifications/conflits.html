@@ -1,0 +1,27 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Conflits de saisie — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Vérifications{% endblock %}
+{% block contenu %}
+{% include "verifications/_onglets.html" %}
+<div class="barre-outils">{% include "planning/_choix_cis.html" %}<p class="texte-doux">{% icone "hors-ligne" %} Une saisie faite hors ligne pour une fiche déjà signée ailleurs est conservée ici.</p></div>
+<ul class="liste-verifs">
+  {% for c in conflits %}
+    <li class="verre carte">
+      <div class="carte-entete"><h3 class="carte-titre">{{ c.fiche.engin|default:c.fiche.cis }} · {{ c.fiche.version.gabarit.nom }}</h3>{% etat c.statut|default:"attente" c.get_statut_display %}</div>
+      <p class="texte-doux">Fiche signée par {{ c.fiche.auteur|default:"—" }} le {{ c.fiche.signee_le|date:"d/m H:i" }}. Seconde saisie reçue de {{ c.auteur|default:"—" }} le {{ c.recu_le|date:"d/m H:i" }}.</p>
+      <div class="actions-formulaire">
+        <a class="bouton bouton--discret" href="{% url 'verifications:fiche' c.fiche.uid %}">{% icone "liste" %}Voir la fiche signée</a>
+        {% if c.statut == "a_arbitrer" %}
+          <form method="post" action="{% url 'verifications:arbitrer' c.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="ecartee"><button class="bouton bouton--discret" type="submit">{% icone "croix" %}Écarter la seconde saisie</button></form>
+          <form method="post" action="{% url 'verifications:arbitrer' c.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="ajoutee"><button class="bouton bouton--principal" type="submit">{% icone "plus" %}L'enregistrer comme fiche distincte</button></form>
+        {% elif c.fiche_creee %}
+          <a class="bouton bouton--discret" href="{% url 'verifications:fiche' c.fiche_creee.uid %}">Voir la fiche ajoutée</a>
+        {% endif %}
+      </div>
+    </li>
+  {% empty %}
+    <li class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span><h3 class="carte-titre">Aucun conflit</h3><p class="texte-doux">Toutes les saisies synchronisées ont trouvé leur fiche.</p></li>
+  {% endfor %}
+</ul>
+{% endblock %}

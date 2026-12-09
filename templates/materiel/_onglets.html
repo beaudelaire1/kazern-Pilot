@@ -1,0 +1,10 @@
+{% load kazern %}
+<nav class="onglets verre" aria-label="Engins et matériel">
+  {% with nom=request.resolver_match.url_name %}
+  <a class="onglet" href="{% url 'materiel:parc' %}?cis={{ cis.pk }}"{% if nom == "parc" or nom == "engin" %} aria-current="page"{% endif %}>{% icone "engin" %}<span>Parc</span></a>
+  <a class="onglet" href="{% url 'materiel:anomalies' %}?cis={{ cis.pk }}"{% if nom == "anomalies" or nom == "anomalie" or nom == "nouvelle_anomalie" %} aria-current="page"{% endif %}>{% icone "cle" %}<span>Anomalies</span></a>
+  <a class="onglet" href="{% url 'materiel:stocks' %}?cis={{ cis.pk }}"{% if nom == "stocks" or nom == "mouvement" %} aria-current="page"{% endif %}>{% icone "boite" %}<span>Stocks</span></a>
+  <a class="onglet" href="{% url 'materiel:peremptions' %}?cis={{ cis.pk }}"{% if nom == "peremptions" %} aria-current="page"{% endif %}>{% icone "horloge" %}<span>Péremptions</span></a>
+  <a class="onglet" href="{% url 'materiel:serialises' %}?cis={{ cis.pk }}"{% if nom == "serialises" %} aria-current="page"{% endif %}>{% icone "qr" %}<span>Matériel suivi</span></a>
+  {% endwith %}
+</nav>

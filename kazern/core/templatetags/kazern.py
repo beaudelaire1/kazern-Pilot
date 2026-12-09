@@ -37,6 +37,19 @@ CORRESPONDANCES = {
     "apte_restrictions": "attente",
     "inapte_temp": "alerte",
     "inapte_def": "inactif",
+    # engins (spec 7.3)
+    "en_service": "ok",
+    "indisponible": "alerte",
+    "reforme": "inactif",
+    # anomalies (spec 9.4)
+    "ouverte": "alerte",
+    "transmise": "attente",
+    "en_cours": "maintenance",
+    "resolue": "ok",
+    "cloturee": "inactif",
+    # fiches de vérification
+    "signee": "ok",
+    "annulee": "inactif",
 }
 
 
@@ -78,3 +91,16 @@ def make_list_int(valeur: str) -> list[int]:
 @register.filter
 def slice_namespace(nom_url: str) -> str:
     return nom_url.split(":", 1)[0] if ":" in nom_url else ""
+
+
+@register.filter
+def jours_avant(jour) -> int | None:
+    """Nombre de jours entre aujourd'hui et `jour` (négatif si dépassé)."""
+    from django.utils import timezone
+
+    return (jour - timezone.localdate()).days if jour else None
+
+
+@register.filter
+def cle(dictionnaire, nom):
+    return dictionnaire.get(nom) if hasattr(dictionnaire, "get") else None

@@ -1,0 +1,36 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Anomalies — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Engins et matériel{% endblock %}
+{% block contenu %}
+{% include "materiel/_onglets.html" %}
+<div class="barre-outils">
+  {% include "planning/_choix_cis.html" %}
+  <div class="actions-page"><a class="bouton bouton--principal" href="{% url 'materiel:nouvelle_anomalie' %}?cis={{ cis.pk }}">{% icone "plus" %}Signaler une anomalie</a></div>
+</div>
+<div class="tableau-anomalies">
+  {% for col in colonnes %}
+    <section class="verre colonne-anomalies" aria-labelledby="col-{{ col.statut }}">
+      <div class="carte-entete"><h3 class="carte-titre" id="col-{{ col.statut }}">{% etat col.statut col.statut.label %}</h3><span class="pastille-compte">{{ col.anomalies|length }}</span></div>
+      <ul class="pile-anomalies">
+        {% for a in col.anomalies %}
+          <li><a class="ticket ticket--{{ a.priorite }}" href="{% url 'materiel:anomalie' a.pk %}">
+            <span class="ticket-priorite">{{ a.get_priorite_display }}</span>
+            <strong>{{ a.titre }}</strong>
+            <span class="texte-doux">{% if a.engin %}{{ a.engin }} · {% endif %}{{ a.get_origine_display }} · {{ a.cree_le|date:"d/m" }}</span>
+            {% if a.destinataire %}<span class="texte-doux">{% icone "fleche-droite" %} {{ a.destinataire }}</span>{% endif %}
+          </a></li>
+        {% empty %}<li class="vide">Rien ici.</li>{% endfor %}
+      </ul>
+    </section>
+  {% endfor %}
+</div>
+{% if cloturees %}
+<section class="verre carte">
+  <h3 class="carte-titre">Récemment clôturées</h3>
+  <ul class="liste-lignes">
+    {% for a in cloturees %}<li class="ligne"><a class="ligne-texte" href="{% url 'materiel:anomalie' a.pk %}"><strong>{{ a.titre }}</strong><span class="texte-doux">{{ a.commentaire_cloture|truncatechars:90 }}</span></a>{% etat "cloturee" "Clôturée" %}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,118 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}{{ engin.indicatif }} — {{ engin.cis.nom }}{% endblock %}
+{% block titre_page %}Engins et matériel{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'materiel:parc' %}?cis={{ engin.cis_id }}">{% icone "fleche-gauche" %}Parc engins</a>
+
+<section class="verre carte entete-fiche">
+  <div class="avatar avatar--engin" aria-hidden="true">{% icone "engin" %}</div>
+  <div class="entete-fiche-texte">
+    <p class="surtitre">{{ engin.type.libelle }} · {{ engin.cis.nom }}</p>
+    <h2 class="titre-section">{{ engin.indicatif }}</h2>
+    <p class="texte-doux chiffres">{% if engin.numero_parc %}Parc n° {{ engin.numero_parc }}{% endif %}{% if engin.immatriculation %} · {{ engin.immatriculation }}{% endif %}{% if engin.kilometrage %} · {{ engin.kilometrage }} km{% endif %}{% if engin.heures_moteur %} · {{ engin.heures_moteur }} h moteur{% endif %}</p>
+    {% etat engin.statut engin.get_statut_display %}
+    {% if engin.statut != "en_service" and engin.motif_indisponibilite %}<p class="texte-doux">{{ engin.motif_indisponibilite }}{% if engin.retour_prevu %} · retour prévu le {{ engin.retour_prevu|date:"d/m/Y" }}{% endif %}</p>{% endif %}
+  </div>
+  <div class="actions-page">
+    <a class="bouton bouton--principal" href="{% url 'verifications:engin' engin.pk %}">{% icone "liste" %}Vérifier l'engin</a>
+    <form method="post" action="{% url 'verifications:apres_intervention' engin.pk %}">{% csrf_token %}<button class="bouton bouton--discret" type="submit">{% icone "flamme" %}Vérification après intervention</button></form>
+    <a class="bouton bouton--discret" href="{% url 'materiel:nouvelle_anomalie' %}?cis={{ engin.cis_id }}&engin={{ engin.pk }}">{% icone "alerte" %}Signaler une anomalie</a>
+  </div>
+</section>
+
+{% if engin.indisponibilite_proposee %}
+<section class="verre carte alerte-proposition" role="alert">
+  <div class="carte-entete"><h3 class="carte-titre">{% icone "alerte" "icone icone--alerte" %} Indisponibilité proposée</h3></div>
+  <p>{{ engin.indisponibilite_proposee }}</p>
+  {% if peut_decider %}
+    <div class="actions-formulaire">
+      <form method="post" action="{% url 'materiel:disponibilite' engin.pk %}">{% csrf_token %}
+        <input type="hidden" name="statut" value="indisponible"><input type="hidden" name="motif" value="{{ engin.indisponibilite_proposee }}">
+        <button class="bouton bouton--alerte" type="submit">{% icone "barre" %}Passer indisponible</button>
+      </form>
+      <form method="post" action="{% url 'materiel:ecarter_proposition' engin.pk %}">{% csrf_token %}<button class="bouton bouton--discret" type="submit">Maintenir en service</button></form>
+    </div>
+    <p class="note-info">{% icone "message" %} Systel fait foi : déclarez aussi l'indisponibilité dans Systel selon la procédure du SDIS.</p>
+  {% else %}
+    <p class="texte-doux">Le chef de garde a été prévenu et décide de la suite.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="grille-fiche">
+  {% if peut_decider %}
+  <section class="verre carte">
+    <h3 class="carte-titre">Disponibilité technique</h3>
+    <form class="formulaire" method="post" action="{% url 'materiel:disponibilite' engin.pk %}">{% csrf_token %}
+      {% include "partials/formulaire.html" %}
+      <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">{% icone "coche" %}Enregistrer</button></div>
+    </form>
+    <p class="note-info">{% icone "message" %} Rappel : toute indisponibilité se déclare aussi dans Systel.</p>
+  </section>
+  {% endif %}
+
+  <section class="verre carte">
+    <h3 class="carte-titre">Échéances réglementaires</h3>
+    <ul class="liste-lignes">
+      {% for e in echeances %}
+        {% with j=e.date|jours_avant %}
+        <li class="ligne"><span class="ligne-texte"><strong>{{ e.libelle }}</strong><span class="texte-doux chiffres">{{ e.date|date:"d/m/Y" }}</span></span>{% etat j|echeance_etat j|libelle_echeance %}</li>
+        {% endwith %}
+      {% empty %}<li class="vide">Aucune échéance enregistrée.</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="verre carte">
+    <div class="carte-entete"><h3 class="carte-titre">Anomalies en cours</h3><a class="lien-fort" href="{% url 'materiel:anomalies' %}?cis={{ engin.cis_id }}">Tableau</a></div>
+    <ul class="liste-lignes">
+      {% for a in anomalies %}
+        <li class="ligne"><a class="ligne-texte" href="{% url 'materiel:anomalie' a.pk %}"><strong>{{ a.titre }}</strong><span class="texte-doux">{{ a.get_origine_display }} · {{ a.cree_le|date:"d/m" }}</span></a>{% etat a.statut a.get_statut_display %}</li>
+      {% empty %}<li class="vide">Aucune anomalie ouverte.</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="verre carte">
+    <h3 class="carte-titre">Dernières vérifications</h3>
+    <ul class="liste-lignes">
+      {% for f in fiches %}
+        <li class="ligne"><a class="ligne-texte" href="{% url 'verifications:fiche' f.uid %}"><strong>{{ f.version.gabarit.nom }}</strong><span class="texte-doux">{{ f.prevue_le|date:"D d/m" }}{% if f.assignee_a %} · {{ f.assignee_a }}{% endif %}</span></a>
+          {% if f.statut == "signee" %}{% if f.nb_non_conformes %}{% etat "alerte" f.nb_non_conformes|stringformat:"d"|add:" NOK" %}{% else %}{% etat "ok" "Conforme" %}{% endif %}{% else %}{% etat f.statut f.get_statut_display %}{% endif %}</li>
+      {% empty %}<li class="vide">Aucune vérification enregistrée.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+
+<section class="verre carte carte--table">
+  <div class="carte-entete"><h3 class="carte-titre">Dotation</h3><span class="texte-doux">{{ dotation|length }} ligne{{ dotation|length|pluralize }} · théorique du type {{ engin.type.code }}</span></div>
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Emplacement</th><th scope="col">Article</th><th scope="col" class="chiffres">Quantité</th></tr></thead>
+    <tbody>
+      {% for l in dotation %}
+        <tr><td>{{ l.emplacement }}</td><td>{{ l.article.libelle }}{% if l.specifique %} <span class="puce">propre à l'engin</span>{% endif %}</td><td class="chiffres">{{ l.quantite }} {{ l.article.unite }}</td></tr>
+      {% empty %}<tr><td colspan="3"><p class="vide">Aucune dotation définie pour ce type d'engin.</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<div class="grille-fiche">
+  <section class="verre carte">
+    <h3 class="carte-titre">Matériel suivi à bord</h3>
+    <ul class="liste-lignes">
+      {% for m in materiels %}
+        {% with j=m.prochain_controle|jours_avant %}
+        <li class="ligne"><span class="ligne-texte"><strong>{{ m.article.libelle }}</strong><span class="texte-doux chiffres">n° {{ m.numero_serie }}{% if m.emplacement %} · {{ m.emplacement }}{% endif %}</span></span>{% if m.prochain_controle %}{% etat j|echeance_etat j|libelle_echeance %}{% else %}{% etat m.statut m.get_statut_display %}{% endif %}</li>
+        {% endwith %}
+      {% empty %}<li class="vide">Aucun matériel sérialisé affecté.</li>{% endfor %}
+    </ul>
+  </section>
+  <section class="verre carte">
+    <h3 class="carte-titre">Historique de disponibilité</h3>
+    <ol class="historique">
+      {% for h in historique %}
+        <li><span class="chiffres texte-doux">{{ h.debut|date:"d/m/Y H:i" }}</span> {% etat h.statut h.get_statut_display %}{% if h.motif %} <span>{{ h.motif }}</span>{% endif %}{% if h.declare_par %} <span class="texte-doux">· {{ h.declare_par }}</span>{% endif %}{% if h.systel_confirme %} <span class="puce">Systel</span>{% endif %}</li>
+      {% empty %}<li class="vide">Aucun changement enregistré.</li>{% endfor %}
+    </ol>
+  </section>
+</div>
+{% endblock %}

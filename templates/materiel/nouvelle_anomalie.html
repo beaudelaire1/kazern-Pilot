@@ -1,0 +1,16 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Signaler une anomalie{% endblock %}
+{% block titre_page %}Engins et matériel{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'materiel:anomalies' %}?cis={{ cis.pk }}">{% icone "fleche-gauche" %}Anomalies</a>
+<section class="verre carte carte--formulaire">
+  <h2 class="titre-section">Signaler une anomalie</h2>
+  <p class="texte-doux">Le référent matériel de {{ cis.nom }} est prévenu dès l'enregistrement.</p>
+  <form class="formulaire" method="post">{% csrf_token %}
+    <input type="hidden" name="cis" value="{{ cis.pk }}">
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire"><button class="bouton bouton--principal bouton--large" type="submit">{% icone "alerte" %}Enregistrer l'anomalie</button></div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% load kazern %}
+<nav class="onglets verre" aria-label="Vérifications">
+  {% with nom=request.resolver_match.url_name %}
+  <a class="onglet" href="{% url 'verifications:a_faire' %}?cis={{ cis.pk }}"{% if nom == "a_faire" %} aria-current="page"{% endif %}>{% icone "liste" %}<span>À faire</span></a>
+  {% if onglet_suivi %}
+  <a class="onglet" href="{% url 'verifications:suivi' %}?cis={{ cis.pk }}"{% if nom == "suivi" %} aria-current="page"{% endif %}>{% icone "graphique" %}<span>Suivi</span></a>
+  <a class="onglet" href="{% url 'verifications:conflits' %}?cis={{ cis.pk }}"{% if nom == "conflits" %} aria-current="page"{% endif %}>{% icone "alerte" %}<span>Conflits</span></a>
+  {% endif %}
+  {% if onglet_conception %}
+  <a class="onglet" href="{% url 'verifications:gabarits' %}?cis={{ cis.pk }}"{% if nom == "gabarits" or nom == "concepteur" %} aria-current="page"{% endif %}>{% icone "crayon" %}<span>Gabarits</span></a>
+  {% endif %}
+  {% endwith %}
+</nav>

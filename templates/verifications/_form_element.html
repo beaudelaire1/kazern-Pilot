@@ -1,0 +1,7 @@
+{% load kazern %}
+<form class="formulaire formulaire--grille formulaire-element" method="post" action="{% url 'verifications:concepteur_action' gabarit.pk %}" data-formulaire-element>
+  {% csrf_token %}<input type="hidden" name="cis" value="{{ cis.pk }}"><input type="hidden" name="action" value="enregistrer_element"><input type="hidden" name="section" value="{{ section_id }}">
+  {% if element_id %}<input type="hidden" name="element" value="{{ element_id }}">{% endif %}
+  {% with formulaire=form %}{% include "partials/formulaire.html" %}{% endwith %}
+  <div class="actions-formulaire"><button class="bouton bouton--principal bouton--petit" type="submit">{% icone "coche" %}{% if element_id %}Enregistrer{% else %}Ajouter le point{% endif %}</button></div>
+</form>

@@ -24,7 +24,8 @@ Comptes de démonstration (données fictives), mot de passe `Demo-Kazern-973` :
 | Identifiant | Rôle | À tester |
 |-------------|------|----------|
 | `agent` | Agent SPV, Cayenne | mes gardes, disponibilités (mobile), échanges, mes données |
-| `garde` | Chef de garde, Cayenne | annuaire avec coordonnées, conformité des compétences |
+| `garde` | Chef de garde, Cayenne | annuaire avec coordonnées, conformité des compétences ; indisponibilité proposée du FPT, conflits de vérification |
+| `materiel` | Référent matériel, Cayenne | parc engins, anomalies, stocks et péremptions, concepteur de fiches, vérification d'un VSAV sur mobile (même sans réseau) |
 | `chef` | Chef de centre, Cayenne | planning : calendrier, proposition automatique, armement, publication, paramétrage ; agents, échéances |
 | `rh` | Gestionnaire RH, groupement | fiches, aptitude, documents, demandes de rectification |
 | `aptitude` | Référent aptitude (SSSM) | décisions d'aptitude |
@@ -85,7 +86,8 @@ kazern/organisation/  SDIS → groupements → CIS, paramètres datés (aucune c
 kazern/audit/      journal d'audit en ajout seul
 kazern/personnel/  fiche agent, aptitude, absences, documents chiffrés, échéances
 kazern/competences/ référentiel, états calculés, moteur d'éligibilité (fonction pure)
-kazern/materiel/   types d'engins, postes d'armement, parc
+kazern/materiel/   parc engins, disponibilité technique, dotations, stocks par mouvements, anomalies
+kazern/verifications/ gabarits versionnés, planification, saisie hors ligne et synchronisation idempotente
 kazern/planning/   créneaux, cycles, disponibilités, génération déterministe, échanges, PDF, ICS
 assets/kazern.css  source Tailwind : jetons de la charte + composants glassmorphism
 templates/         gabarits Django + htmx

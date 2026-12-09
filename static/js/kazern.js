@@ -55,7 +55,10 @@
   /* Déconnexion : la garde du jour mise en cache ne doit pas rester sur un poste partagé. */
   document.addEventListener("submit", function (evenement) {
     var action = evenement.target.getAttribute("action") || "";
-    if (action.indexOf("deconnexion") !== -1 && window.caches) window.caches.delete("kazern-garde");
+    if (action.indexOf("deconnexion") !== -1 && window.caches) {
+      window.caches.delete("kazern-garde");
+      window.caches.delete("kazern-verifs");
+    }
   });
 
   /* Champ à copier : sélection au focus. */
@@ -101,6 +104,90 @@
           else dire("L'abonnement n'a pas pu être enregistré.");
         });
       }).catch(function () { dire("L'abonnement a échoué. Réessayez plus tard."); });
+    });
+  }
+
+  /* Boîte d'envoi hors ligne (spec 10.3, 21.5) : chaque saisie porte son identifiant ; le
+   * serveur l'applique une seule fois, on peut donc la renvoyer sans risque jusqu'au succès. */
+  var CLE_BOITE = "kp-boite-envoi";
+  function boite() {
+    try { return JSON.parse(window.localStorage.getItem(CLE_BOITE)) || []; } catch (e) { return []; }
+  }
+  function ranger(liste) {
+    try { window.localStorage.setItem(CLE_BOITE, JSON.stringify(liste)); } catch (e) { /* mémoire pleine */ }
+    majBoite();
+  }
+  function majBoite() {
+    var n = boite().length;
+    document.querySelectorAll("[data-etat-boite-envoi]").forEach(function (el) {
+      if (!el.dataset.texteInitial) el.dataset.texteInitial = el.querySelector("span").textContent;
+      el.className = "etat hors-ligne-info etat--" + (n ? "attente" : "ok");
+      el.querySelector("span").textContent = n
+        ? n + " fiche" + (n > 1 ? "s" : "") + " signée" + (n > 1 ? "s" : "") + " en attente d'envoi : elles partiront au retour du réseau."
+        : el.dataset.texteInitial;
+    });
+  }
+  function jetonCsrf() {
+    try { return JSON.parse(document.body.getAttribute("hx-headers"))["X-CSRFToken"]; } catch (e) { return ""; }
+  }
+  var envoiEnCours = false;
+  function envoyerBoite() {
+    if (envoiEnCours || !navigator.onLine) return;
+    var liste = boite();
+    if (!liste.length) return;
+    envoiEnCours = true;
+    var element = liste[0];
+    fetch(element.url, {
+      method: "POST",
+      credentials: "same-origin",
+      redirect: "manual",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": jetonCsrf() },
+      body: JSON.stringify(element.corps)
+    }).then(function (reponse) {
+      if (reponse.ok) {
+        return reponse.json().then(function (json) {
+          ranger(boite().filter(function (e) { return e.corps.saisie !== element.corps.saisie; }));
+          document.dispatchEvent(new CustomEvent("kp:synchro", { detail: { corps: element.corps, etat: json.etat, reponse: json } }));
+          return true;
+        });
+      }
+      if (reponse.status === 400 || reponse.status === 422) {
+        return reponse.json().catch(function () { return {}; }).then(function (json) {
+          ranger(boite().filter(function (e) { return e.corps.saisie !== element.corps.saisie; }));
+          var rejets = [];
+          try { rejets = JSON.parse(window.localStorage.getItem("kp-rejets")) || []; } catch (e) { rejets = []; }
+          rejets.push({ corps: element.corps, message: json.erreur || "refusée", le: new Date().toISOString() });
+          try { window.localStorage.setItem("kp-rejets", JSON.stringify(rejets.slice(-10))); } catch (e) { /* plein */ }
+          document.dispatchEvent(new CustomEvent("kp:synchro", { detail: { corps: element.corps, etat: "erreur", message: json.erreur || "refusée" } }));
+          return true;
+        });
+      }
+      return false; // session expirée ou serveur indisponible : on garde et on réessaiera
+    }).catch(function () { return false; }).then(function (continuer) {
+      envoiEnCours = false;
+      if (continuer) envoyerBoite();
+    });
+  }
+  window.KazernBoite = {
+    ajouter: function (element) {
+      var liste = boite().filter(function (e) { return e.corps.saisie !== element.corps.saisie; });
+      liste.push(element);
+      ranger(liste);
+    },
+    envoyer: envoyerBoite
+  };
+  window.addEventListener("online", envoyerBoite);
+  window.setInterval(envoyerBoite, 60000);
+  majBoite();
+  envoyerBoite();
+
+  /* Préchargement des fiches du jour : elles restent ouvrables sans réseau. */
+  var precharger = document.querySelector("[data-precharger]");
+  if (precharger && navigator.onLine && "serviceWorker" in navigator) {
+    navigator.serviceWorker.ready.then(function () {
+      precharger.dataset.precharger.split(" ").filter(Boolean).forEach(function (url) {
+        fetch(url, { credentials: "same-origin", headers: { "X-Kazern-Prechargement": "1" } }).catch(function () {});
+      });
     });
   }
 

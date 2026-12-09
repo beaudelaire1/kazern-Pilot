@@ -1,0 +1,44 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Stocks — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Engins et matériel{% endblock %}
+{% block contenu %}
+{% include "materiel/_onglets.html" %}
+<div class="barre-outils">
+  <form class="filtres verre" method="get">
+    {% if centres|length > 1 %}<label>Centre <select name="cis" data-soumission-auto>{% for c in centres %}<option value="{{ c.pk }}"{% if c.pk == cis.pk %} selected{% endif %}>{{ c.nom }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="cis" value="{{ cis.pk }}">{% endif %}
+    <label>Emplacement <select name="emplacement" data-soumission-auto><option value="">Tous</option>{% for e in emplacements %}<option value="{{ e.pk }}"{% if e == choisi %} selected{% endif %}>{{ e }}</option>{% endfor %}</select></label>
+    <noscript><button class="bouton bouton--discret" type="submit">Afficher</button></noscript>
+  </form>
+  {% if gestion_stock %}<div class="actions-page"><a class="bouton bouton--principal" href="{% url 'materiel:mouvement' %}?cis={{ cis.pk }}{% if choisi %}&source={{ choisi.pk }}{% endif %}">{% icone "plus" %}Mouvement de stock</a></div>{% endif %}
+</div>
+{% if sous_seuil %}<p class="etat etat--attente bloc">{% icone "alerte" %}<span>{{ sous_seuil }} article{{ sous_seuil|pluralize }} sous le seuil de réapprovisionnement.</span></p>{% endif %}
+
+<section class="verre carte carte--table">
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Emplacement</th><th scope="col">Article</th><th scope="col" class="chiffres">En stock</th><th scope="col" class="chiffres">Seuil</th><th scope="col">Prochaine péremption</th><th scope="col">État</th></tr></thead>
+    <tbody>
+      {% for l in lignes %}
+        <tr{% if l.sous_seuil or l.quantite < 0 %} class="ligne-alerte"{% endif %}>
+          <td>{{ l.emplacement }}</td>
+          <td><strong>{{ l.article.libelle }}</strong></td>
+          <td class="chiffres">{{ l.quantite }} <span class="texte-doux">{{ l.article.unite }}</span></td>
+          <td class="chiffres">{{ l.minimum|default_if_none:"—" }}</td>
+          <td class="chiffres">{% if l.peremption %}{{ l.peremption|date:"d/m/Y" }}{% else %}—{% endif %}</td>
+          <td>{% if l.quantite < 0 %}{% etat "alerte" "Écart à vérifier" %}{% elif l.sous_seuil %}{% etat "attente" "À réapprovisionner" %}{% elif l.jours_restants is not None and l.jours_restants <= 30 %}{% etat l.jours_restants|echeance_etat l.jours_restants|libelle_echeance %}{% else %}{% etat "ok" "Correct" %}{% endif %}</td>
+        </tr>
+      {% empty %}<tr><td colspan="6"><p class="vide">Aucun stock suivi pour ce choix.</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <p class="legende texte-doux">Le stock est calculé à partir des mouvements : il n'est jamais saisi à la main.</p>
+</section>
+
+<section class="verre carte">
+  <h3 class="carte-titre">Derniers mouvements</h3>
+  <ul class="liste-lignes">
+    {% for m in derniers %}
+      <li class="ligne"><span class="ligne-texte"><strong>{{ m.get_nature_display }} · {{ m.quantite }} × {{ m.article.libelle }}</strong><span class="texte-doux">{% if m.source %}{{ m.source }}{% endif %}{% if m.source and m.destination %} → {% endif %}{% if m.destination %}{{ m.destination }}{% endif %}{% if m.peremption %} · lot {{ m.peremption|date:"d/m/Y" }}{% endif %} · {{ m.date|date:"d/m H:i" }}{% if m.par %} · {{ m.par }}{% endif %}</span></span></li>
+    {% empty %}<li class="vide">Aucun mouvement enregistré.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

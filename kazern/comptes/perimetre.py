@@ -76,3 +76,23 @@ def exige_double_authentification(utilisateur) -> bool:
 def oublier_cache(utilisateur) -> None:
     if hasattr(utilisateur, "_cache_habilitations"):
         del utilisateur._cache_habilitations
+
+
+def utilisateurs_du_cis(cis, roles: Iterable[str]) -> list:
+    """Utilisateurs actifs détenant un des `roles` sur ce CIS (directement, par groupement ou SDIS)."""
+    jour = timezone.localdate()
+    roles = set(roles)
+    englobants = {r for r, inclus in INCLUSIONS.items() if set(inclus) & roles} | roles
+    habilitations = (
+        Habilitation.objects.filter(role__in=englobants, debut__lte=jour, utilisateur__is_active=True)
+        .filter(Q(fin__isnull=True) | Q(fin__gte=jour))
+        .filter(Q(cis=cis) | Q(groupement_id=cis.groupement_id) | Q(sdis_id=cis.groupement.sdis_id))
+        .select_related("utilisateur")
+        .order_by("utilisateur_id")
+    )
+    vus, resultat = set(), []
+    for habilitation in habilitations:
+        if habilitation.utilisateur_id not in vus:
+            vus.add(habilitation.utilisateur_id)
+            resultat.append(habilitation.utilisateur)
+    return resultat

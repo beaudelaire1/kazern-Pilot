@@ -1,0 +1,47 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Vérifications — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Vérifications{% endblock %}
+{% block contenu %}
+{% include "verifications/_onglets.html" %}
+<div class="barre-outils">
+  {% include "planning/_choix_cis.html" %}
+  <p class="etat etat--ok hors-ligne-info" data-etat-boite-envoi>{% icone "hors-ligne" %}<span>Les fiches de cette page restent utilisables sans réseau.</span></p>
+</div>
+<div hidden data-precharger='{{ a_precharger|join:" " }}'></div>
+
+<ul class="grille-tuiles grille-tuiles--compacte">
+  <li class="tuile verre"><p class="tuile-aide">À faire</p><p class="tuile-valeur">{{ compte.a_faire }}</p>{% etat "a_faire" "Aujourd'hui" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">En retard</p><p class="tuile-valeur">{{ compte.retard }}</p>{% if compte.retard %}{% etat "alerte" "Relances envoyées" %}{% else %}{% etat "ok" "Aucune" %}{% endif %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Signées aujourd'hui</p><p class="tuile-valeur">{{ compte.faites }}</p>{% etat "ok" "Synchronisées" %}</li>
+</ul>
+
+{% if mes_fiches %}
+<section aria-labelledby="titre-mes"><h2 class="titre-section" id="titre-mes">Mes vérifications</h2>
+  <ul class="liste-verifs">{% for f in mes_fiches %}{% include "verifications/_carte_fiche.html" %}{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section aria-labelledby="titre-autres"><h2 class="titre-section" id="titre-autres">{% if mes_fiches %}Autres vérifications du centre{% else %}Vérifications du centre{% endif %}</h2>
+  <ul class="liste-verifs">
+    {% for f in autres %}{% include "verifications/_carte_fiche.html" %}{% empty %}
+      <li class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span><h3 class="carte-titre">Tout est à jour</h3><p class="texte-doux">Aucune autre vérification n'attend pour aujourd'hui.</p></li>
+    {% endfor %}
+  </ul>
+</section>
+
+{% if faites %}
+<section aria-labelledby="titre-faites"><h2 class="titre-section" id="titre-faites">Faites aujourd'hui</h2>
+  <ul class="liste-verifs">{% for f in faites %}{% include "verifications/_carte_fiche.html" %}{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if engins %}
+<section class="verre carte">
+  <div class="carte-entete"><h3 class="carte-titre">Vérifier un engin maintenant</h3><p class="note-info texte-doux">{% icone "qr" %}<span>Le QR code collé sur l'engin ouvre la même page.</span></p></div>
+  <div class="grille-boutons-engins">
+    {% for e in engins %}<a class="bouton bouton--discret bouton--engin" href="{% url 'verifications:engin' e.pk %}">{% icone "engin" %}<span>{{ e.indicatif }}</span>{% if e.statut != "en_service" %}{% etat e.statut e.get_statut_display %}{% endif %}</a>{% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

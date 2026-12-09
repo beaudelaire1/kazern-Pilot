@@ -1,0 +1,643 @@
+"""Règles des fiches de vérification (spec 10, 21.5).
+
+- Concepteur : un brouillon se modifie librement ; publier le fige.
+- Planification : les fiches du jour sont créées une seule fois et assignées au poste
+  défini (chef d'agrès par défaut) de la garde en cours.
+- Synchronisation hors ligne : chaque saisie porte un UUID client. Rejouer une saisie ne
+  crée rien ; une saisie pour une fiche déjà signée devient un conflit à arbitrer.
+- Suites : chaque non-conformité ouvre une anomalie ; un élément critique non conforme
+  propose l'indisponibilité de l'engin et alerte le chef de garde.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import copy
+import secrets
+import uuid
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal, InvalidOperation
+
+from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from django.db import transaction
+from django.db.models import Max, Q
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+
+from kazern.audit.models import EvenementAudit
+from kazern.audit.services import journaliser
+from kazern.core.temps import instant_local
+from kazern.materiel import services as materiel
+from kazern.materiel.models import Anomalie, Engin, StatutEngin
+from kazern.notifications.services import notifier
+from kazern.planning.models import AffectationGarde, Creneau, Planning
+
+from .models import Conflit, Fiche, Gabarit, Periodicite, PhotoFiche, Planification, TypeElement, VersionGabarit
+
+HEURE_DEFAUT = time(7, 30)
+TAILLE_MAX_PHOTO = 2 * 1024 * 1024
+TAILLE_MAX_SIGNATURE = 200 * 1024
+
+
+def nouvel_identifiant() -> str:
+    return secrets.token_hex(3)
+
+
+# --- Concepteur (spec 10.1) --------------------------------------------------------------
+
+
+def creer_gabarit(sdis, nom: str, *, type_engin=None, cis=None, description="", structure=None) -> Gabarit:
+    gabarit = Gabarit.objects.create(sdis=sdis, nom=nom, type_engin=type_engin, cis=cis, description=description)
+    VersionGabarit.objects.create(gabarit=gabarit, numero=1, structure=structure or {"sections": []})
+    return gabarit
+
+
+def brouillon_modifiable(gabarit: Gabarit) -> VersionGabarit:
+    """Le brouillon en cours, ou un nouveau brouillon copié de la dernière version publiée."""
+    brouillon = gabarit.brouillon()
+    if brouillon:
+        return brouillon
+    derniere = gabarit.versions.order_by("-numero").first()
+    return VersionGabarit.objects.create(
+        gabarit=gabarit,
+        numero=(derniere.numero if derniere else 0) + 1,
+        structure=copy.deepcopy(derniere.structure) if derniere else {"sections": []},
+    )
+
+
+def valider_structure(structure: dict) -> None:
+    sections = structure.get("sections", [])
+    if not sections or not any(s.get("elements") for s in sections):
+        raise ValidationError("Ajoutez au moins une section avec un élément avant de publier.")
+    vus = set()
+    for section in sections:
+        if not section.get("titre", "").strip():
+            raise ValidationError("Chaque section a un titre.")
+        for e in section.get("elements", []):
+            if e.get("id") in vus:
+                raise ValidationError("Identifiant d'élément en double.")
+            vus.add(e.get("id"))
+            if e.get("type") not in TypeElement.values or not e.get("libelle", "").strip():
+                raise ValidationError(f"Élément incomplet dans « {section['titre']} ».")
+            if e["type"] == TypeElement.VALEUR and e.get("min") is None and e.get("max") is None:
+                raise ValidationError(f"« {e['libelle']} » : indiquez au moins un seuil.")
+
+
+@transaction.atomic
+def publier(version: VersionGabarit, par) -> VersionGabarit:
+    if not version.brouillon:
+        raise ValidationError("Cette version est déjà publiée.")
+    valider_structure(version.structure)
+    version.publiee_le = timezone.now()
+    version.publiee_par = par
+    version.save(update_fields=["publiee_le", "publiee_par"])
+    journaliser(EvenementAudit.Action.MODIFICATION, acteur=par, objet=version, apres={"publiee": version.numero})
+    return version
+
+
+def _sections(version: VersionGabarit) -> list[dict]:
+    return version.structure.setdefault("sections", [])
+
+
+def ajouter_section(version: VersionGabarit, titre: str) -> dict:
+    section = {"id": nouvel_identifiant(), "titre": titre.strip()[:80] or "Nouvelle section", "elements": []}
+    _sections(version).append(section)
+    version.save()
+    return section
+
+
+def trouver(version: VersionGabarit, section_id: str, element_id: str | None = None):
+    for section in _sections(version):
+        if section["id"] == section_id:
+            if element_id is None:
+                return section, None
+            for element in section["elements"]:
+                if element["id"] == element_id:
+                    return section, element
+    raise ValidationError("Élément introuvable.")
+
+
+def enregistrer_element(version: VersionGabarit, section_id: str, donnees: dict, element_id: str | None = None):
+    section, element = trouver(version, section_id, element_id)
+    if element is None:
+        element = {"id": nouvel_identifiant()}
+        section["elements"].append(element)
+    for cle in ("libelle", "type", "critique", "aide", "attendu", "article", "min", "max", "unite"):
+        element.pop(cle, None)
+    element.update({k: v for k, v in donnees.items() if v not in (None, "")})
+    element["critique"] = bool(donnees.get("critique"))
+    version.save()
+    return element
+
+
+def supprimer(version: VersionGabarit, section_id: str, element_id: str | None = None) -> None:
+    section, element = trouver(version, section_id, element_id)
+    if element is None:
+        _sections(version).remove(section)
+    else:
+        section["elements"].remove(element)
+    version.save()
+
+
+def deplacer(version: VersionGabarit, section_id: str, sens: int, element_id: str | None = None) -> None:
+    section, element = trouver(version, section_id, element_id)
+    liste = _sections(version) if element is None else section["elements"]
+    objet = section if element is None else element
+    i = liste.index(objet)
+    j = i + sens
+    if 0 <= j < len(liste):
+        liste[i], liste[j] = liste[j], liste[i]
+        version.save()
+
+
+def renommer_section(version: VersionGabarit, section_id: str, titre: str) -> None:
+    section, _ = trouver(version, section_id)
+    section["titre"] = titre.strip()[:80] or section["titre"]
+    version.save()
+
+
+# --- Planification et assignation (spec 10.2) ----------------------------------------------
+
+
+def attendus(version: VersionGabarit, engin: Engin | None) -> dict:
+    """Quantités attendues figées : celles de la dotation de l'engin quand l'élément y est lié."""
+    dotation = {}
+    if engin is not None:
+        for ligne in materiel.dotation(engin):
+            dotation[ligne.article.pk] = dotation.get(ligne.article.pk, 0) + ligne.quantite
+    resultat = {}
+    for e in version.elements():
+        if e["type"] == TypeElement.QUANTITE:
+            article = e.get("article")
+            resultat[e["id"]] = dotation.get(int(article), e.get("attendu", 0)) if article else e.get("attendu", 0)
+    return resultat
+
+
+def _engins(planification: Planification):
+    if planification.engin_id:
+        return [planification.engin] if planification.engin.statut != StatutEngin.REFORME else []
+    engins = Engin.objects.filter(cis=planification.cis).exclude(statut=StatutEngin.REFORME)
+    if planification.gabarit.type_engin_id:
+        engins = engins.filter(type_id=planification.gabarit.type_engin_id)
+    return list(engins)
+
+
+def assigne(creneau: Creneau | None, engin: Engin | None, fonction: str):
+    if creneau is None:
+        return None
+    affectations = AffectationGarde.objects.filter(creneau=creneau, poste__fonction=fonction).select_related("agent")
+    if engin is not None:
+        affectations = affectations.filter(engin=engin)
+    affectation = affectations.order_by("poste__ordre").first()
+    return affectation.agent if affectation else None
+
+
+def creneau_en_cours(cis, instant: datetime) -> Creneau | None:
+    return (
+        Creneau.objects.filter(
+            planning__cis=cis, planning__etat=Planning.Etat.PUBLIE, debut__lte=instant, fin__gt=instant
+        )
+        .order_by("debut")
+        .first()
+    )
+
+
+def _du_jour(planification: Planification, jour: date) -> bool:
+    p = planification.periodicite
+    return (
+        p == Periodicite.QUOTIDIENNE
+        or (p == Periodicite.HEBDOMADAIRE and jour.weekday() == planification.jour_semaine)
+        or (p == Periodicite.MENSUELLE and jour.day == planification.jour_mois)
+        or (p == Periodicite.PONCTUELLE and jour == planification.date_ponctuelle)
+    )
+
+
+def _creer_fiche(planification, version, engin, jour, debut, creneau) -> tuple[Fiche, bool]:
+    return Fiche.objects.get_or_create(
+        planification=planification,
+        engin=engin,
+        prevue_le=jour,
+        creneau=creneau,
+        defaults={
+            "version": version,
+            "cis": planification.cis,
+            "echeance": debut + timedelta(hours=planification.delai_heures),
+            "assignee_a": assigne(creneau, engin, planification.fonction),
+            "attendus": attendus(version, engin),
+        },
+    )
+
+
+def planifier(jour: date | None = None, cis=None) -> int:
+    """Crée les fiches attendues du jour. Rejouable : une fiche n'est jamais créée deux fois."""
+    jour = jour or timezone.localdate()
+    planifications = Planification.objects.filter(actif=True, gabarit__actif=True).select_related(
+        "gabarit", "cis", "engin"
+    )
+    if cis is not None:
+        planifications = planifications.filter(cis=cis)
+    creees = 0
+    for planification in planifications:
+        version = planification.gabarit.version_publiee()
+        if version is None:
+            continue
+        engins = _engins(planification)
+        if planification.periodicite == Periodicite.PRISE_DE_GARDE:
+            creneaux = Creneau.objects.filter(
+                planning__cis=planification.cis,
+                planning__etat=Planning.Etat.PUBLIE,
+                debut__gte=instant_local(jour, time.min),
+                debut__lt=instant_local(jour + timedelta(days=1), time.min),
+            ).prefetch_related("engins")
+            for creneau in creneaux:
+                armes = set(creneau.engins.values_list("pk", flat=True))
+                for engin in engins:
+                    if armes and engin.pk not in armes:
+                        continue
+                    creees += _creer_fiche(planification, version, engin, jour, creneau.debut, creneau)[1]
+        elif _du_jour(planification, jour):
+            debut = instant_local(jour, HEURE_DEFAUT)
+            creneau = creneau_en_cours(planification.cis, debut)
+            for engin in engins or [None]:
+                creees += _creer_fiche(planification, version, engin, jour, debut, creneau)[1]
+    return creees
+
+
+def fiche_ponctuelle(engin: Engin, *, gabarit: Gabarit | None = None, par=None, motif="") -> Fiche:
+    """Vérification à la demande (après intervention, accès par QR) sur la dernière version publiée."""
+    gabarit = gabarit or gabarit_pour(engin)
+    if gabarit is None:
+        raise ValidationError("Aucun gabarit publié pour ce type d'engin.")
+    version = gabarit.version_publiee()
+    maintenant = timezone.now()
+    agent = getattr(par, "agent", None) if par is not None else None
+    return Fiche.objects.create(
+        version=version,
+        cis=engin.cis,
+        engin=engin,
+        prevue_le=timezone.localdate(),
+        echeance=maintenant + timedelta(hours=2),
+        assignee_a=agent,
+        attendus=attendus(version, engin),
+    )
+
+
+def gabarit_pour(engin: Engin, periodicite: str | None = None) -> Gabarit | None:
+    gabarits = Gabarit.objects.filter(
+        Q(cis=engin.cis) | Q(cis__isnull=True),
+        sdis_id=engin.cis.groupement.sdis_id,
+        type_engin_id=engin.type_id,
+        actif=True,
+        versions__publiee_le__isnull=False,
+    ).distinct()
+    if periodicite:
+        prefere = gabarits.filter(planifications__periodicite=periodicite).first()
+        if prefere:
+            return prefere
+    return gabarits.order_by("cis_id", "nom").first()
+
+
+def fiche_du_moment(engin: Engin) -> Fiche | None:
+    """La fiche à faire la plus urgente pour cet engin aujourd'hui."""
+    return (
+        Fiche.objects.filter(engin=engin, statut=Fiche.Statut.A_FAIRE, prevue_le__lte=timezone.localdate())
+        .order_by("echeance")
+        .first()
+    )
+
+
+def actualiser_version(fiche: Fiche) -> Fiche:
+    """Une fiche pas encore commencée prend la dernière version publiée de son gabarit."""
+    if fiche.statut != Fiche.Statut.A_FAIRE or fiche.reponses:
+        return fiche
+    derniere = fiche.version.gabarit.version_publiee()
+    if derniere and derniere.pk != fiche.version_id:
+        fiche.version = derniere
+        fiche.attendus = attendus(derniere, fiche.engin)
+        fiche.save(update_fields=["version", "attendus"])
+    return fiche
+
+
+# --- Évaluation des réponses -------------------------------------------------------------
+
+
+@dataclass
+class Evaluation:
+    non_conformes: list[dict] = field(default_factory=list)
+    erreurs: list[str] = field(default_factory=list)
+
+    @property
+    def critiques(self) -> list[dict]:
+        return [e for e in self.non_conformes if e.get("critique")]
+
+
+def _nombre(valeur) -> Decimal | None:
+    if valeur in (None, ""):
+        return None
+    try:
+        return Decimal(str(valeur).replace(",", "."))
+    except InvalidOperation:
+        return None
+
+
+def evaluer(version: VersionGabarit, reponses: dict, attendus_fiche: dict) -> Evaluation:
+    resultat = Evaluation()
+    for e in version.elements():
+        r = reponses.get(e["id"]) or {}
+        t = e["type"]
+        if t == TypeElement.ETAT:
+            if r.get("etat") not in ("ok", "nok", "na"):
+                resultat.erreurs.append(f"« {e['libelle']} » n'est pas renseigné.")
+            elif r["etat"] == "nok":
+                resultat.non_conformes.append(e)
+        elif t == TypeElement.QUANTITE:
+            constate = _nombre(r.get("valeur"))
+            if constate is None:
+                resultat.erreurs.append(f"« {e['libelle']} » : quantité constatée manquante.")
+            elif constate < Decimal(attendus_fiche.get(e["id"], e.get("attendu", 0)) or 0):
+                resultat.non_conformes.append(e)
+        elif t == TypeElement.VALEUR:
+            valeur = _nombre(r.get("valeur"))
+            if valeur is None:
+                resultat.erreurs.append(f"« {e['libelle']} » : valeur manquante.")
+            elif (e.get("min") is not None and valeur < Decimal(str(e["min"]))) or (
+                e.get("max") is not None and valeur > Decimal(str(e["max"]))
+            ):
+                resultat.non_conformes.append(e)
+    return resultat
+
+
+def ecart(element: dict, reponse: dict, attendus_fiche: dict) -> str:
+    t = element["type"]
+    if t == TypeElement.QUANTITE:
+        return f"{reponse.get('valeur')} constaté(s) pour {attendus_fiche.get(element['id'], element.get('attendu'))}"
+    if t == TypeElement.VALEUR:
+        bornes = " – ".join(str(element[b]) for b in ("min", "max") if element.get(b) is not None)
+        return f"{reponse.get('valeur')} {element.get('unite', '')} (attendu {bornes})".strip()
+    return "Non conforme"
+
+
+# --- Synchronisation (spec 10.3, 21.5) -----------------------------------------------------
+
+
+@dataclass
+class ResultatSynchro:
+    etat: str  # enregistree | deja | conflit
+    fiche: Fiche
+
+
+def _decoder_image(data_url: str, taille_max: int) -> tuple[bytes, str] | None:
+    if not data_url or not data_url.startswith("data:image/") or ";base64," not in data_url:
+        return None
+    entete, contenu = data_url.split(";base64,", 1)
+    extension = entete.removeprefix("data:image/").split("+")[0]
+    if extension not in ("png", "jpeg", "jpg", "webp"):
+        return None
+    try:
+        octets = base64.b64decode(contenu, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    if len(octets) > taille_max:
+        raise ValidationError("Image trop lourde.")
+    return octets, "jpg" if extension == "jpeg" else extension
+
+
+def _instant(valeur) -> datetime | None:
+    instant = parse_datetime(valeur) if isinstance(valeur, str) else None
+    if instant is not None and timezone.is_naive(instant):
+        instant = timezone.make_aware(instant)
+    return instant
+
+
+@transaction.atomic
+def synchroniser(donnees: dict, par, *, peut_saisir) -> ResultatSynchro:
+    """Applique une saisie envoyée par le téléphone. `peut_saisir(fiche_ou_engin)` contrôle le périmètre."""
+    try:
+        saisie = uuid.UUID(str(donnees.get("saisie")))
+        uid = uuid.UUID(str(donnees.get("fiche")))
+    except ValueError as exc:
+        raise ValidationError("Identifiants de saisie invalides.") from exc
+
+    deja = Fiche.objects.filter(saisie_uid=saisie).first()
+    if deja:
+        return ResultatSynchro("deja", deja)
+    conflit = Conflit.objects.filter(saisie_uid=saisie).select_related("fiche").first()
+    if conflit:
+        return ResultatSynchro("conflit", conflit.fiche)
+
+    version = VersionGabarit.objects.filter(pk=donnees.get("version"), publiee_le__isnull=False).first()
+    if version is None:
+        raise ValidationError("Version de gabarit inconnue.")
+    fiche = Fiche.objects.select_for_update(of=("self",)).filter(uid=uid).order_by().first()
+    if fiche is None:
+        engin = Engin.objects.select_related("cis__groupement").filter(pk=donnees.get("engin")).first()
+        if engin is None or not peut_saisir(engin):
+            raise ValidationError("Engin inconnu ou hors de votre périmètre.")
+        fiche = Fiche(
+            uid=uid,
+            version=version,
+            cis=engin.cis,
+            engin=engin,
+            prevue_le=timezone.localdate(),
+            attendus=attendus(version, engin),
+        )
+    elif not peut_saisir(fiche):
+        raise ValidationError("Fiche hors de votre périmètre.")
+    elif fiche.statut != Fiche.Statut.A_FAIRE:
+        conflit = Conflit.objects.create(fiche=fiche, saisie_uid=saisie, donnees=donnees, auteur=par)
+        notifier(
+            materiel.chefs_de_garde(fiche.cis),
+            "Vérification en double à arbitrer",
+            f"{fiche} a reçu une seconde saisie alors qu'elle était déjà signée.",
+            categorie="verification",
+            lien=reverse("verifications:conflits") + f"?cis={fiche.cis_id}",
+            cle_unicite=f"conflit:{conflit.pk}",
+            push=False,
+            cis=fiche.cis,
+        )
+        return ResultatSynchro("conflit", fiche)
+
+    if version.gabarit_id != fiche.version.gabarit_id:
+        raise ValidationError("Le gabarit ne correspond pas à la fiche.")
+    if version.pk != fiche.version_id:
+        fiche.version = version
+        fiche.attendus = attendus(version, fiche.engin)
+
+    reponses = donnees.get("reponses") or {}
+    if not isinstance(reponses, dict):
+        raise ValidationError("Réponses invalides.")
+    identifiants = {e["id"] for e in version.elements()}
+    reponses = {
+        k: {c: str(v)[:500] for c, v in r.items() if c in ("etat", "valeur", "commentaire")}
+        for k, r in reponses.items()
+        if k in identifiants and isinstance(r, dict)
+    }
+    evaluation = evaluer(version, reponses, fiche.attendus)
+    if evaluation.erreurs:
+        raise ValidationError(evaluation.erreurs)
+    signature = _decoder_image(donnees.get("signature", ""), TAILLE_MAX_SIGNATURE)
+    if signature is None:
+        raise ValidationError("La fiche doit être signée.")
+
+    maintenant = timezone.now()
+    fiche.saisie_uid = saisie
+    fiche.reponses = reponses
+    fiche.auteur = par
+    fiche.debut = _instant(donnees.get("debut")) or maintenant
+    fiche.fin = min(_instant(donnees.get("fin")) or maintenant, maintenant)
+    geo = donnees.get("geo") or []
+    if isinstance(geo, list) and len(geo) == 2:
+        fiche.latitude, fiche.longitude = (_nombre(round(float(g), 6)) for g in geo)
+    fiche.signature = donnees["signature"]
+    fiche.hors_ligne = bool(donnees.get("hors_ligne"))
+    fiche.nb_non_conformes = len(evaluation.non_conformes)
+    fiche.statut = Fiche.Statut.SIGNEE
+    fiche.signee_le = maintenant
+    fiche.save()
+    photos = donnees.get("photos") or {}
+    for element_id, data_url in photos.items() if isinstance(photos, dict) else ():
+        if element_id not in identifiants:
+            continue
+        image = _decoder_image(data_url, TAILLE_MAX_PHOTO)
+        if image:
+            photo = PhotoFiche(fiche=fiche, element=element_id)
+            photo.image.save(f"{fiche.uid}-{element_id}.{image[1]}", ContentFile(image[0]), save=True)
+    journaliser(
+        EvenementAudit.Action.CREATION, acteur=par, objet=fiche, apres={"non_conformes": fiche.nb_non_conformes}
+    )
+    suites(fiche, evaluation)
+    return ResultatSynchro("enregistree", fiche)
+
+
+# --- Suites des non-conformités (spec 10.4) -----------------------------------------------
+
+
+def suites(fiche: Fiche, evaluation: Evaluation | None = None) -> list[Anomalie]:
+    evaluation = evaluation or evaluer(fiche.version, fiche.reponses, fiche.attendus)
+    lien = reverse("verifications:fiche", args=[fiche.uid])
+    anomalies = []
+    for e in evaluation.non_conformes:
+        reponse = fiche.reponses.get(e["id"], {})
+        commentaire = reponse.get("commentaire", "")
+        anomalies.append(
+            materiel.creer_anomalie(
+                fiche.cis,
+                f"{fiche.engin.indicatif + ' — ' if fiche.engin else ''}{e['libelle']}",
+                origine=Anomalie.Origine.VERIFICATION,
+                reference=f"{fiche.uid}:{e['id']}",
+                priorite=Anomalie.Priorite.CRITIQUE if e.get("critique") else Anomalie.Priorite.NORMALE,
+                description=f"{ecart(e, reponse, fiche.attendus)}{' — ' + commentaire if commentaire else ''}",
+                engin=fiche.engin,
+                article=None,
+                par=fiche.auteur,
+            )
+        )
+    if evaluation.critiques and fiche.engin is not None:
+        libelles = ", ".join(e["libelle"] for e in evaluation.critiques)
+        materiel.proposer_indisponibilite(fiche.engin, f"Vérification : {libelles} non conforme", lien=lien)
+    return anomalies
+
+
+# --- Suivi et relances (spec 10.5) ---------------------------------------------------------
+
+
+@dataclass
+class LigneSuivi:
+    engin: Engin | None
+    attendues: int = 0
+    realisees: int = 0
+    en_retard: int = 0
+    non_conformes: int = 0
+
+    @property
+    def taux(self) -> int:
+        return round(100 * self.realisees / self.attendues) if self.attendues else 100
+
+
+def suivi(cis, debut: date, fin: date) -> list[LigneSuivi]:
+    maintenant = timezone.now()
+    lignes: dict[int | None, LigneSuivi] = {}
+    for engin in Engin.objects.filter(cis=cis).exclude(statut=StatutEngin.REFORME):
+        lignes[engin.pk] = LigneSuivi(engin)
+    fiches = Fiche.objects.filter(cis=cis, prevue_le__range=(debut, fin)).exclude(statut=Fiche.Statut.ANNULEE)
+    for f in fiches.only("engin_id", "statut", "echeance", "nb_non_conformes"):
+        ligne = lignes.setdefault(f.engin_id, LigneSuivi(None))
+        ligne.attendues += 1
+        ligne.realisees += f.statut == Fiche.Statut.SIGNEE
+        ligne.en_retard += f.en_retard(maintenant)
+        ligne.non_conformes += f.nb_non_conformes
+    return list(lignes.values())
+
+
+def relancer(maintenant: datetime | None = None) -> int:
+    """Tâche planifiée : relance l'assigné à l'échéance, puis le chef de garde deux heures après."""
+    maintenant = maintenant or timezone.now()
+    envoyees = 0
+    en_retard = Fiche.objects.filter(
+        statut=Fiche.Statut.A_FAIRE,
+        echeance__lt=maintenant,
+        relances__lt=2,
+        prevue_le__gte=maintenant.date() - timedelta(days=2),
+    ).select_related("engin", "cis__groupement", "assignee_a__utilisateur", "version__gabarit")
+    for fiche in en_retard:
+        lien = reverse("verifications:saisie", args=[fiche.uid])
+        if fiche.relances == 0:
+            destinataires = [fiche.assignee_a.utilisateur] if fiche.assignee_a and fiche.assignee_a.utilisateur else []
+            destinataires = destinataires or materiel.chefs_de_garde(fiche.cis)
+            titre = f"Vérification à faire : {fiche.engin or fiche.version.gabarit}"
+        elif fiche.echeance + timedelta(hours=2) < maintenant:
+            destinataires = materiel.chefs_de_garde(fiche.cis)
+            titre = f"Vérification en retard : {fiche.engin or fiche.version.gabarit}"
+        else:
+            continue
+        envoyees += len(
+            notifier(
+                destinataires,
+                titre,
+                f"{fiche.version.gabarit.nom} prévue le {fiche.prevue_le:%d/%m}, attendue avant "
+                f"{timezone.localtime(fiche.echeance):%H:%M}.",
+                categorie="verification",
+                lien=lien,
+                cle_unicite=f"relance-verif:{fiche.pk}:{fiche.relances}",
+                cis=fiche.cis,
+            )
+        )
+        Fiche.objects.filter(pk=fiche.pk).update(relances=fiche.relances + 1)
+    return envoyees
+
+
+@transaction.atomic
+def arbitrer(conflit: Conflit, decision: str, par) -> Conflit:
+    """Le chef garde la fiche signée (la saisie est écartée) ou l'enregistre comme fiche distincte."""
+    if conflit.statut != Conflit.Statut.A_ARBITRER:
+        raise ValidationError("Ce conflit est déjà arbitré.")
+    if decision == Conflit.Statut.AJOUTEE:
+        origine = conflit.fiche
+        donnees = dict(conflit.donnees)
+        copie = Fiche.objects.create(
+            version=origine.version,
+            cis=origine.cis,
+            engin=origine.engin,
+            prevue_le=origine.prevue_le,
+            attendus=origine.attendus,
+        )
+        donnees.update({"fiche": str(copie.uid), "saisie": str(conflit.saisie_uid), "version": origine.version_id})
+        Conflit.objects.filter(pk=conflit.pk).update(saisie_uid=uuid.uuid4())
+        synchroniser(donnees, conflit.auteur, peut_saisir=lambda _: True)
+        conflit.fiche_creee = copie
+    elif decision != Conflit.Statut.ECARTEE:
+        raise ValidationError("Décision inconnue.")
+    conflit.refresh_from_db(fields=["saisie_uid"])
+    conflit.statut = decision
+    conflit.arbitre_par = par
+    conflit.arbitre_le = timezone.now()
+    conflit.save()
+    return conflit
+
+
+def prochain_numero(gabarit: Gabarit) -> int:
+    return (gabarit.versions.aggregate(m=Max("numero"))["m"] or 0) + 1

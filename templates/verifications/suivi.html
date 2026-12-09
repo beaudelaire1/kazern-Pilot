@@ -1,0 +1,42 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Suivi des vérifications — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Vérifications{% endblock %}
+{% block contenu %}
+{% include "verifications/_onglets.html" %}
+<div class="barre-outils">
+  <form class="filtres verre" method="get">
+    {% if centres|length > 1 %}<label>Centre <select name="cis" data-soumission-auto>{% for c in centres %}<option value="{{ c.pk }}"{% if c.pk == cis.pk %} selected{% endif %}>{{ c.nom }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="cis" value="{{ cis.pk }}">{% endif %}
+    <label>Période <select name="periode" data-soumission-auto>{% for k, v in periodes.items %}<option value="{{ k }}"{% if k == periode %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+    <noscript><button class="bouton bouton--discret" type="submit">Afficher</button></noscript>
+  </form>
+  {% if conflits %}<a class="etat etat--attente" href="{% url 'verifications:conflits' %}?cis={{ cis.pk }}">{% icone "alerte" %}<span>{{ conflits }} conflit{{ conflits|pluralize }} à arbitrer</span></a>{% endif %}
+</div>
+<ul class="grille-tuiles grille-tuiles--compacte">
+  <li class="tuile verre"><p class="tuile-aide">Réalisées</p><p class="tuile-valeur">{{ total.taux }}<small> %</small></p><div class="jauge" aria-hidden="true"><progress max="100" value="{{ total.taux }}"></progress></div><p class="texte-doux chiffres">{{ total.realisees }} / {{ total.attendues }}</p></li>
+  <li class="tuile verre"><p class="tuile-aide">En retard</p><p class="tuile-valeur">{{ total.en_retard }}</p>{% if total.en_retard %}{% etat "alerte" "Relancées" %}{% else %}{% etat "ok" "Aucune" %}{% endif %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Non-conformités relevées</p><p class="tuile-valeur">{{ total.non_conformes }}</p>{% etat "attente" "Suivies en anomalies" %}</li>
+</ul>
+<section class="verre carte carte--table">
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Engin</th><th scope="col" class="chiffres">Attendues</th><th scope="col" class="chiffres">Réalisées</th><th scope="col" class="chiffres">En retard</th><th scope="col" class="chiffres">NOK</th><th scope="col">Taux</th></tr></thead>
+    <tbody>
+      {% for l in lignes %}
+        <tr{% if l.en_retard %} class="ligne-alerte"{% endif %}>
+          <td>{% if l.engin %}<a class="lien-fort" href="{% url 'materiel:engin' l.engin.pk %}">{{ l.engin }}</a>{% else %}Hors engin{% endif %}</td>
+          <td class="chiffres">{{ l.attendues }}</td><td class="chiffres">{{ l.realisees }}</td><td class="chiffres">{{ l.en_retard }}</td><td class="chiffres">{{ l.non_conformes }}</td>
+          <td>{% if not l.attendues %}{% etat "inactif" "Rien de prévu" %}{% elif l.taux == 100 %}{% etat "ok" "100 %" %}{% elif l.taux >= 80 %}{% etat "attente" l.taux|stringformat:"d"|add:" %" %}{% else %}{% etat "alerte" l.taux|stringformat:"d"|add:" %" %}{% endif %}</td>
+        </tr>
+      {% empty %}<tr><td colspan="6"><p class="vide">Aucun engin.</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% if retards %}
+<section class="verre carte">
+  <h3 class="carte-titre">Vérifications en retard</h3>
+  <ul class="liste-lignes">
+    {% for f in retards %}<li class="ligne"><a class="ligne-texte" href="{% url 'verifications:saisie' f.uid %}"><strong>{{ f.engin|default:f.cis }} · {{ f.version.gabarit.nom }}</strong><span class="texte-doux">attendue avant {{ f.echeance|date:"D d/m H:i" }}{% if f.assignee_a %} · {{ f.assignee_a }}{% endif %} · {{ f.relances }} relance{{ f.relances|pluralize }}</span></a>{% etat "alerte" "En retard" %}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

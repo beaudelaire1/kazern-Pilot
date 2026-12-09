@@ -1,0 +1,31 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Péremptions — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Engins et matériel{% endblock %}
+{% block contenu %}
+{% include "materiel/_onglets.html" %}
+<div class="barre-outils">{% include "planning/_choix_cis.html" %}<p class="texte-doux">{% icone "cloche" %} Le référent matériel est alerté à 60, 30 et 7 jours.</p></div>
+<ul class="grille-tuiles grille-tuiles--compacte">
+  <li class="tuile verre"><p class="tuile-aide">Périmés</p><p class="tuile-valeur">{{ perimes }}</p>{% if perimes %}{% etat "alerte" "À retirer" %}{% else %}{% etat "ok" "Aucun" %}{% endif %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Sous 7 jours</p><p class="tuile-valeur">{{ sous_7 }}</p>{% etat "attente" "Urgent" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">8 à 30 jours</p><p class="tuile-valeur">{{ sous_30 }}</p>{% etat "attente" "À commander" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">31 à 60 jours</p><p class="tuile-valeur">{{ sous_60 }}</p>{% etat "a_faire" "À prévoir" %}</li>
+</ul>
+<section class="verre carte carte--table">
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Péremption</th><th scope="col">Article</th><th scope="col">Emplacement</th><th scope="col" class="chiffres">Quantité</th><th scope="col">Échéance</th>{% if gestion_stock %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>
+      {% for l in lots %}
+        <tr{% if l.jours < 0 %} class="ligne-alerte"{% endif %}>
+          <td class="chiffres">{{ l.peremption|date:"d/m/Y" }}</td>
+          <td><strong>{{ l.article.libelle }}</strong></td>
+          <td>{{ l.emplacement }}</td>
+          <td class="chiffres">{{ l.quantite }} <span class="texte-doux">{{ l.article.unite }}</span></td>
+          <td>{% etat l.jours|echeance_etat l.jours|libelle_echeance %}</td>
+          {% if gestion_stock %}<td class="cellule-actions"><a class="bouton bouton--discret bouton--petit" href="{% url 'materiel:mouvement' %}?cis={{ cis.pk }}&nature={% if l.jours < 0 %}reforme{% else %}sortie{% endif %}&article={{ l.article.pk }}&source={{ l.emplacement.pk }}&quantite={{ l.quantite }}&peremption={{ l.peremption|date:'Y-m-d' }}">{% icone "fleche-droite" %}<span>Sortir le lot</span></a></td>{% endif %}
+        </tr>
+      {% empty %}<tr><td colspan="6"><p class="vide">Aucun lot ne périme dans les 60 prochains jours.</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

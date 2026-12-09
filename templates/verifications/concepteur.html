@@ -1,0 +1,100 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}{{ gabarit.nom }} — concepteur{% endblock %}
+{% block titre_page %}Vérifications{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'verifications:gabarits' %}?cis={{ cis.pk }}">{% icone "fleche-gauche" %}Gabarits</a>
+<section class="verre carte entete-fiche">
+  <div class="avatar avatar--engin" aria-hidden="true">{% icone "crayon" %}</div>
+  <div class="entete-fiche-texte">
+    <p class="surtitre">{{ gabarit.type_engin.libelle|default:"Tous engins" }} · {{ nb_fiches }} fiche{{ nb_fiches|pluralize }} remplie{{ nb_fiches|pluralize }}</p>
+    <h2 class="titre-section">{{ gabarit.nom }}</h2>
+    {% if version.brouillon %}{% etat "attente" version.etiquette %}<p class="texte-doux">Vos modifications ne s'appliquent qu'après publication.</p>
+    {% else %}{% etat "ok" version.etiquette %}<p class="texte-doux">Modifier crée automatiquement une version {{ version.numero|add:1 }} en brouillon.</p>{% endif %}
+  </div>
+  {% if version.brouillon %}
+  <form class="actions-page" method="post" action="{% url 'verifications:concepteur_action' gabarit.pk %}">{% csrf_token %}<input type="hidden" name="cis" value="{{ cis.pk }}"><input type="hidden" name="action" value="publier">
+    <button class="bouton bouton--principal" type="submit">{% icone "televersement" %}Publier la version {{ version.numero }}</button></form>
+  {% endif %}
+</section>
+
+<div class="concepteur">
+  <div class="concepteur-sections">
+    {% for bloc in sections %}
+      {% with s=bloc.s %}
+      <section class="verre carte section-gabarit" id="section-{{ s.id }}">
+        <div class="carte-entete">
+          <form class="formulaire-en-ligne" method="post" action="{% url 'verifications:concepteur_action' gabarit.pk %}">{% csrf_token %}<input type="hidden" name="cis" value="{{ cis.pk }}"><input type="hidden" name="action" value="renommer_section"><input type="hidden" name="section" value="{{ s.id }}">
+            <span class="pastille-code">{{ forloop.counter }}</span>
+            <label class="sr-only" for="titre-{{ s.id }}">Titre de la section</label>
+            <input class="titre-editable" id="titre-{{ s.id }}" name="titre" value="{{ s.titre }}" maxlength="80">
+            <button class="bouton-icone" type="submit">{% icone "coche" libelle="Renommer" %}</button>
+          </form>
+          <div class="poste-actions">
+            {% include "verifications/_bouton_action.html" with action="monter" icone_nom="fleche-haut" libelle="Monter la section" element_id="" %}
+            {% include "verifications/_bouton_action.html" with action="descendre" icone_nom="fleche-bas" libelle="Descendre la section" element_id="" %}
+            {% include "verifications/_bouton_action.html" with action="supprimer" icone_nom="croix" libelle="Supprimer la section" element_id="" %}
+          </div>
+        </div>
+        <ol class="elements-gabarit">
+          {% for el in bloc.elements %}
+            {% with e=el.e %}
+            <li class="element-gabarit{% if e.critique %} element-gabarit--critique{% endif %}" id="element-{{ e.id }}">
+              <details>
+                <summary>
+                  <span class="element-libelle"><strong>{{ e.libelle }}</strong>
+                    <span class="texte-doux">{{ types|cle:e.type }}{% if e.type == "quantite" %} · {% if el.article %}dotation : {{ el.article.libelle }}{% else %}{{ e.attendu }} attendu(s){% endif %}{% elif e.type == "valeur" %} · {% if "min" in e %}≥ {{ e.min }}{% endif %} {% if "max" in e %}≤ {{ e.max }}{% endif %} {{ e.unite|default:"" }}{% endif %}</span></span>
+                  {% if e.critique %}<span class="puce puce--critique">{% icone "alerte" %}Critique</span>{% endif %}
+                  {% icone "crayon" %}
+                </summary>
+                {% include "verifications/_form_element.html" with form=el.formulaire section_id=s.id element_id=e.id %}
+              </details>
+              <div class="poste-actions">
+                {% include "verifications/_bouton_action.html" with action="monter" icone_nom="fleche-haut" libelle="Monter" element_id=e.id %}
+                {% include "verifications/_bouton_action.html" with action="descendre" icone_nom="fleche-bas" libelle="Descendre" element_id=e.id %}
+                {% include "verifications/_bouton_action.html" with action="supprimer" icone_nom="croix" libelle="Supprimer" element_id=e.id %}
+              </div>
+            </li>
+            {% endwith %}
+          {% empty %}<li class="vide">Aucun point dans cette section.</li>{% endfor %}
+        </ol>
+        <details class="ajout-element">
+          <summary class="bouton bouton--discret bouton--petit">{% icone "plus" %}Ajouter un point</summary>
+          {% include "verifications/_form_element.html" with form=nouvel_element section_id=s.id element_id="" %}
+        </details>
+      </section>
+      {% endwith %}
+    {% endfor %}
+    <form class="verre carte formulaire-en-ligne" method="post" action="{% url 'verifications:concepteur_action' gabarit.pk %}">{% csrf_token %}<input type="hidden" name="cis" value="{{ cis.pk }}"><input type="hidden" name="action" value="ajouter_section">
+      <label for="nouvelle-section">Nouvelle section</label><input id="nouvelle-section" name="titre" placeholder="Ex. Cellule sanitaire" maxlength="80" required>
+      <button class="bouton bouton--discret" type="submit">{% icone "plus" %}Ajouter</button>
+    </form>
+  </div>
+
+  <aside class="concepteur-cote">
+    <section class="verre carte" id="planifications">
+      <h3 class="carte-titre">{% icone "calendrier" %} Planification à {{ cis.nom }}</h3>
+      <ul class="liste-lignes">
+        {% for p in planifications %}
+          <li class="ligne"><span class="ligne-texte"><strong>{{ p.get_periodicite_display }}</strong><span class="texte-doux">{{ p.engin|default:"Tous les engins du type" }} · sous {{ p.delai_heures }} h</span></span>
+            <form method="post" action="{% url 'verifications:concepteur_action' gabarit.pk %}">{% csrf_token %}<input type="hidden" name="cis" value="{{ cis.pk }}"><input type="hidden" name="action" value="basculer_planif"><input type="hidden" name="planification" value="{{ p.pk }}">
+              <button class="bouton bouton--petit {% if p.actif %}bouton--discret{% else %}bouton--principal{% endif %}" type="submit">{% if p.actif %}Suspendre{% else %}Réactiver{% endif %}</button></form></li>
+        {% empty %}<li class="vide">Pas encore planifiée : seule la vérification à la demande est possible.</li>{% endfor %}
+      </ul>
+      <details class="ajout-element">
+        <summary class="bouton bouton--discret bouton--petit">{% icone "plus" %}Planifier</summary>
+        <form class="formulaire" method="post" action="{% url 'verifications:concepteur_action' gabarit.pk %}">{% csrf_token %}<input type="hidden" name="cis" value="{{ cis.pk }}"><input type="hidden" name="action" value="planifier">
+          {% with formulaire=formulaire_planif %}{% include "partials/formulaire.html" %}{% endwith %}
+          <div class="actions-formulaire"><button class="bouton bouton--principal bouton--petit" type="submit">{% icone "coche" %}Ajouter</button></div>
+        </form>
+      </details>
+    </section>
+    <section class="verre carte">
+      <h3 class="carte-titre">{% icone "horloge" %} Versions</h3>
+      <ol class="historique">
+        {% for v in versions %}<li><strong>v{{ v.numero }}</strong> {% if v.brouillon %}{% etat "attente" "Brouillon" %}{% else %}<span class="texte-doux">publiée le {{ v.publiee_le|date:"d/m/Y" }}{% if v.publiee_par %} par {{ v.publiee_par }}{% endif %}</span>{% endif %}</li>{% endfor %}
+      </ol>
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+from django.urls import path
+
+from . import views
+
+app_name = "materiel"
+urlpatterns = [
+    path("", views.parc, name="parc"),
+    path("engin/<int:pk>/", views.engin, name="engin"),
+    path("engin/<int:pk>/disponibilite/", views.disponibilite, name="disponibilite"),
+    path("engin/<int:pk>/ecarter-proposition/", views.ecarter_proposition, name="ecarter_proposition"),
+    path("stocks/", views.stocks, name="stocks"),
+    path("stocks/mouvement/", views.mouvement, name="mouvement"),
+    path("peremptions/", views.peremptions, name="peremptions"),
+    path("suivi/", views.serialises, name="serialises"),
+    path("anomalies/", views.anomalies, name="anomalies"),
+    path("anomalies/nouvelle/", views.nouvelle_anomalie, name="nouvelle_anomalie"),
+    path("anomalies/<int:pk>/", views.anomalie, name="anomalie"),
+]

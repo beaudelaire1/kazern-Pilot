@@ -1,0 +1,45 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Parc engins — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Engins et matériel{% endblock %}
+{% block contenu %}
+{% include "materiel/_onglets.html" %}
+<div class="barre-outils">
+  {% include "planning/_choix_cis.html" %}
+  <div class="actions-page">
+    <a class="bouton bouton--discret" href="{% url 'materiel:nouvelle_anomalie' %}?cis={{ cis.pk }}">{% icone "alerte" %}Signaler une anomalie</a>
+    <a class="bouton bouton--principal" href="{% url 'verifications:a_faire' %}?cis={{ cis.pk }}">{% icone "liste" %}Vérifications du jour</a>
+  </div>
+</div>
+
+<ul class="grille-tuiles grille-tuiles--compacte">
+  <li class="tuile verre"><p class="tuile-aide">En service</p><p class="tuile-valeur">{{ compte.en_service }}</p>{% etat "ok" "Disponibles" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Indisponibles ou en maintenance</p><p class="tuile-valeur">{{ compte.hors_service }}</p>{% if compte.hors_service %}{% etat "maintenance" "À suivre" %}{% else %}{% etat "ok" "Aucun" %}{% endif %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Anomalies ouvertes</p><p class="tuile-valeur">{{ compte.anomalies }}</p>{% if compte.anomalies %}{% etat "attente" "En cours de traitement" %}{% else %}{% etat "ok" "Aucune" %}{% endif %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Lots périmant sous 30 jours</p><p class="tuile-valeur">{{ compte.peremptions }}</p>{% if compte.peremptions %}{% etat "attente" "À remplacer" %}{% else %}{% etat "ok" "Aucun" %}{% endif %}</li>
+</ul>
+
+<div class="grille-engins">
+  {% for c in cartes %}
+    {% with e=c.engin %}
+    <a class="verre carte carte-parc carte-parc--{{ e.statut }}" href="{% url 'materiel:engin' e.pk %}">
+      <div class="carte-entete">
+        <h3 class="engin-titre">{% icone "engin" %} {{ e.indicatif }}</h3>
+        {% etat e.statut e.get_statut_display %}
+      </div>
+      <p class="texte-doux">{{ e.type.libelle }}{% if e.immatriculation %} · <span class="chiffres">{{ e.immatriculation }}</span>{% endif %}</p>
+      {% if e.indisponibilite_proposee %}<p class="etat etat--alerte">{% icone "alerte" %}<span>Indisponibilité proposée</span></p>{% endif %}
+      {% if e.statut != "en_service" and e.motif_indisponibilite %}<p class="carte-parc-motif">{{ e.motif_indisponibilite }}{% if e.retour_prevu %} · retour prévu le {{ e.retour_prevu|date:"d/m" }}{% endif %}</p>{% endif %}
+      <ul class="carte-parc-indicateurs">
+        <li>{% if c.fiche.statut == "signee" %}{% icone "coche" %} Vérifié{% elif c.fiche %}{% icone "liste" %} Vérification à faire{% else %}{% icone "barre" %} Pas de vérification ce jour{% endif %}</li>
+        <li>{% icone "cle" %} {{ e.anomalies_ouvertes }} anomalie{{ e.anomalies_ouvertes|pluralize }}</li>
+        <li>{% icone "calendrier" %} {{ e.echeances_proches }} échéance{{ e.echeances_proches|pluralize }} &lt; 30 j</li>
+        {% if e.kilometrage %}<li class="chiffres">{{ e.kilometrage }} km</li>{% endif %}
+      </ul>
+    </a>
+    {% endwith %}
+  {% empty %}
+    <section class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "engin" %}</span><h3 class="carte-titre">Aucun engin dans ce centre</h3><p class="texte-doux">Les engins s'ajoutent depuis l'administration ou par import.</p></section>
+  {% endfor %}
+</div>
+{% endblock %}

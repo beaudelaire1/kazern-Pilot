@@ -5,9 +5,13 @@
 const CACHE = "kazern-{{ version }}";
 const CACHE_GARDE = "kazern-garde";
 const PAGES_GARDE = ["/planning/jour/", "/planning/mes-gardes/"];
+/* Vérifications (spec 10.3) : la liste, les fiches et l'accès par engin restent ouvrables hors ligne. */
+const CACHE_VERIFS = "kazern-verifs";
+const PREFIXES_VERIFS = ["/verifications/saisie/", "/verifications/engin/"];
 const COQUILLE = [
   "{% static 'css/kazern.css' %}",
   "{% static 'js/kazern.js' %}",
+  "{% static 'js/verification.js' %}",
   "{% static 'vendor/htmx.min.js' %}",
   "{% static 'fonts/inter-latin-wght-normal.woff2' %}",
   "{% static 'img/icone.svg' %}",
@@ -21,7 +25,7 @@ self.addEventListener("install", (evenement) => {
 self.addEventListener("activate", (evenement) => {
   evenement.waitUntil(
     caches.keys()
-      .then((cles) => Promise.all(cles.filter((cle) => cle !== CACHE && cle !== CACHE_GARDE).map((cle) => caches.delete(cle))))
+      .then((cles) => Promise.all(cles.filter((cle) => cle !== CACHE && cle !== CACHE_GARDE && cle !== CACHE_VERIFS).map((cle) => caches.delete(cle))))
       .then(() => self.clients.claim())
   );
 });
@@ -31,6 +35,25 @@ self.addEventListener("fetch", (evenement) => {
   if (requete.method !== "GET" || new URL(requete.url).origin !== self.location.origin) return;
 
   const chemin = new URL(requete.url).pathname;
+  const verif = chemin === "/verifications/" || PREFIXES_VERIFS.some((p) => chemin.startsWith(p));
+  if (verif) {
+    evenement.respondWith(
+      fetch(requete)
+        .then((reponse) => {
+          if (reponse.ok && reponse.type === "basic" && !reponse.redirected) {
+            const copie = reponse.clone();
+            caches.open(CACHE_VERIFS).then((cache) => cache.put(new Request(requete.url), copie));
+          }
+          return reponse;
+        })
+        .catch(() =>
+          caches.open(CACHE_VERIFS).then((cache) =>
+            cache.match(requete.url).then((r) => r || cache.match(requete.url, { ignoreSearch: true })).then((r) => r || caches.match("/hors-ligne/"))
+          )
+        )
+    );
+    return;
+  }
   if (requete.mode === "navigate" && PAGES_GARDE.includes(chemin)) {
     evenement.respondWith(
       fetch(requete)

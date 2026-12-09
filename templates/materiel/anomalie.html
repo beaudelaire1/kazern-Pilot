@@ -1,0 +1,49 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}{{ anomalie.titre }}{% endblock %}
+{% block titre_page %}Engins et matériel{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'materiel:anomalies' %}?cis={{ anomalie.cis_id }}">{% icone "fleche-gauche" %}Anomalies</a>
+<section class="verre carte entete-fiche">
+  <div class="avatar avatar--engin" aria-hidden="true">{% icone "cle" %}</div>
+  <div class="entete-fiche-texte">
+    <p class="surtitre">{{ anomalie.get_origine_display }} · priorité {{ anomalie.get_priorite_display|lower }}</p>
+    <h2 class="titre-section">{{ anomalie.titre }}</h2>
+    <p class="texte-doux">{% if anomalie.engin %}<a class="lien-fort" href="{% url 'materiel:engin' anomalie.engin.pk %}">{{ anomalie.engin }}</a> · {% endif %}signalée le {{ anomalie.cree_le|date:"d/m/Y à H:i" }}{% if anomalie.cree_par %} par {{ anomalie.cree_par }}{% endif %}</p>
+    {% etat anomalie.statut anomalie.get_statut_display %}
+  </div>
+</section>
+
+<ol class="etapes etapes--anomalie" aria-label="Cycle de l'anomalie">
+  {% for code, libelle in etapes %}<li{% if code == anomalie.statut %} aria-current="step"{% endif %}>{{ libelle }}</li>{% endfor %}
+</ol>
+
+<div class="grille-fiche">
+  <section class="verre carte">
+    <h3 class="carte-titre">Description</h3>
+    <p>{{ anomalie.description|default:"Aucune précision."|linebreaksbr }}</p>
+    {% if anomalie.destinataire %}<dl class="definitions"><dt>Transmise à</dt><dd>{{ anomalie.destinataire }}</dd></dl>{% endif %}
+    {% if fiche %}<a class="lien-fort" href="{% url 'verifications:fiche' fiche.uid %}">{% icone "liste" %} Voir la fiche de vérification</a>{% endif %}
+    {% if anomalie.commentaire_cloture %}<p class="note-info">{% icone "coche" %} {{ anomalie.commentaire_cloture }}</p>{% endif %}
+  </section>
+  {% if atelier and anomalie.transitions %}
+  <section class="verre carte">
+    <h3 class="carte-titre">Faire avancer</h3>
+    <form class="formulaire" method="post">{% csrf_token %}
+      {% include "partials/formulaire.html" %}
+      <p class="champ-aide">Transmise : nommez l'atelier. Clôture : commentaire obligatoire. Contrôle négatif : rouvrez en expliquant pourquoi.</p>
+      <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">{% icone "coche" %}Valider</button></div>
+    </form>
+  </section>
+  {% endif %}
+  <section class="verre carte">
+    <h3 class="carte-titre">Suivi</h3>
+    <ol class="historique">
+      <li><span class="chiffres texte-doux">{{ anomalie.cree_le|date:"d/m H:i" }}</span> {% etat "ouverte" "Ouverte" %}</li>
+      {% for s in suivi %}
+        <li><span class="chiffres texte-doux">{{ s.date|date:"d/m H:i" }}</span> {% etat s.vers s.libelle_vers %}{% if s.par %} <span class="texte-doux">· {{ s.par }}</span>{% endif %}{% if s.commentaire %}<span class="bloc">« {{ s.commentaire }} »</span>{% endif %}</li>
+      {% endfor %}
+    </ol>
+  </section>
+</div>
+{% endblock %}

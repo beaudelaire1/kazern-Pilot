@@ -1,0 +1,40 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Matériel suivi — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Engins et matériel{% endblock %}
+{% block contenu %}
+{% include "materiel/_onglets.html" %}
+<div class="barre-outils">{% include "planning/_choix_cis.html" %}</div>
+<section class="verre carte carte--table">
+  <div class="carte-entete"><h3 class="carte-titre">Matériel sérialisé</h3><span class="texte-doux">ARI, bouteilles, défibrillateurs, radios…</span></div>
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Matériel</th><th scope="col">N° de série</th><th scope="col">Affectation</th><th scope="col">État</th><th scope="col">Prochain contrôle</th></tr></thead>
+    <tbody>
+      {% for m in materiels %}
+        {% with j=m.prochain_controle|jours_avant %}
+        <tr{% if j is not None and j < 0 %} class="ligne-alerte"{% endif %}>
+          <td><strong>{{ m.article.libelle }}</strong></td>
+          <td class="chiffres">{{ m.numero_serie }}</td>
+          <td>{% if m.engin %}<a class="lien-fort" href="{% url 'materiel:engin' m.engin.pk %}">{{ m.engin }}</a>{% else %}Réserve{% endif %}{% if m.emplacement %} <span class="texte-doux">· {{ m.emplacement }}</span>{% endif %}</td>
+          <td>{% etat m.statut m.get_statut_display %}</td>
+          <td>{% if m.prochain_controle %}<span class="chiffres">{{ m.prochain_controle|date:"d/m/Y" }}</span> {% etat j|echeance_etat j|libelle_echeance %}{% else %}—{% endif %}</td>
+        </tr>
+        {% endwith %}
+      {% empty %}<tr><td colspan="5"><p class="vide">Aucun matériel sérialisé.</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+<section class="verre carte carte--table">
+  <div class="carte-entete"><h3 class="carte-titre">Échéances des engins</h3><span class="texte-doux">Contrôle technique, révision, équipements embarqués</span></div>
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Engin</th><th scope="col">Échéance</th><th scope="col">Date</th><th scope="col">État</th></tr></thead>
+    <tbody>
+      {% for e in echeances %}
+        {% with j=e.date|jours_avant %}
+        <tr{% if j < 0 %} class="ligne-alerte"{% endif %}><td><a class="lien-fort" href="{% url 'materiel:engin' e.engin.pk %}">{{ e.engin }}</a></td><td>{{ e.libelle }}</td><td class="chiffres">{{ e.date|date:"d/m/Y" }}</td><td>{% etat j|echeance_etat j|libelle_echeance %}</td></tr>
+        {% endwith %}
+      {% empty %}<tr><td colspan="4"><p class="vide">Aucune échéance enregistrée.</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="{% static 'css/kazern.css' %}">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   <script src="{% static 'js/kazern.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
 </head>
 <body class="{% block classe_corps %}{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   {% include "partials/icones.html" %}

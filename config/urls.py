@@ -15,6 +15,8 @@ urlpatterns = [
     path("personnel/", include("kazern.personnel.urls")),
     path("competences/", include("kazern.competences.urls")),
     path("planning/", include("kazern.planning.urls")),
+    path("materiel/", include("kazern.materiel.urls")),
+    path("verifications/", include("kazern.verifications.urls")),
     path("confirmations/", include("kazern.planning.urls_confirmations")),
     path("c/<str:jeton>/", confirmer_lien, name="confirmer_lien"),
     path("sw.js", core_views.service_worker, name="service_worker"),
