@@ -1,0 +1,15 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Dossiers des agents — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Ressources humaines{% endblock %}
+{% block contenu %}
+{% include "rh/_onglets.html" %}
+<section class="verre carte carte--table" aria-labelledby="t-dossiers">
+  <h2 class="carte-titre" id="t-dossiers">{% icone "registre" %} Dossiers numériques</h2>
+  <p class="texte-doux">Pièces chiffrées, classées par type. Chaque ouverture d'un dossier ou d'une pièce est journalisée.</p>
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Agent</th><th scope="col">Statut et grade</th><th scope="col">Pièces</th><th scope="col">Expirées</th></tr></thead>
+    <tbody>{% for l in lignes %}<tr><td><a class="lien-fort" href="{% url 'rh:dossier' l.agent.uid %}">{{ l.agent.nom|upper }} {{ l.agent.prenom }}</a><br><span class="texte-doux chiffres">{{ l.agent.matricule }}</span></td><td>{{ l.agent.get_statut_display }}{% if l.agent.grade %} · {{ l.agent.grade }}{% endif %}</td><td class="chiffres">{{ l.pieces }}</td><td>{% if l.expires %}{% etat "alerte" l.expires %}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

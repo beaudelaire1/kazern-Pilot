@@ -16,6 +16,12 @@ from .models import Agent, Aptitude, Document, StatutAptitude
 
 TAILLE_MAX_DOCUMENT = 10 * 1024 * 1024
 TYPES_DOCUMENTS = {"application/pdf", "image/jpeg", "image/png"}
+# Signature des premiers octets : le type annoncé par le navigateur ne suffit pas.
+SIGNATURES = {
+    "application/pdf": (b"%PDF-",),
+    "image/jpeg": (b"\xff\xd8\xff",),
+    "image/png": (b"\x89PNG\r\n\x1a\n",),
+}
 
 
 def instantane(agent: Agent) -> dict:
@@ -77,6 +83,8 @@ def deposer_document(agent: Agent, acteur, fichier, *, type, titre, date_documen
     if type_mime not in TYPES_DOCUMENTS:
         raise ValidationError("Format refusé : déposez un PDF, un JPEG ou un PNG.")
     contenu = fichier.read()
+    if not contenu.startswith(SIGNATURES[type_mime]):
+        raise ValidationError("Le contenu du fichier ne correspond pas à son format (PDF, JPEG ou PNG).")
     document = Document.objects.create(
         agent=agent,
         type=type,

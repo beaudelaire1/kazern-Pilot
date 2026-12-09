@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>{{ rapport.titre }} — {{ cis.nom }}</title>
+<style>
+  @page { size: A4 landscape; margin: 12mm 12mm 14mm; @bottom-left { content: "Kazern Pilot — {{ cis.nom }} — édité le {{ edite_le|date:'d/m/Y H:i' }}"; font-size: 7.5pt; color: #4B5563; } @bottom-right { content: "Page " counter(page) " / " counter(pages); font-size: 7.5pt; color: #4B5563; } }
+  body { font-family: Arial, "Liberation Sans", "DejaVu Sans", sans-serif; font-size: 8.5pt; color: #111827; }
+  header { display: flex; align-items: center; gap: 4mm; border-bottom: 1mm solid {{ charte.couleur|default:"#B3121F" }}; padding-bottom: 2mm; margin-bottom: 4mm; }
+  header img { max-height: 14mm; max-width: 20mm; }
+  h1 { font-size: 13pt; margin: 0; text-transform: uppercase; color: {{ charte.couleur|default:"#B3121F" }}; }
+  .sous { color: #4B5563; }
+  table { width: 100%; border-collapse: collapse; }
+  thead { display: table-header-group; }
+  th { background: #1C2A44; color: #fff; text-align: left; padding: 1.4mm 1.6mm; font-size: 7.5pt; text-transform: uppercase; }
+  td { border-bottom: .3mm solid #D1D5DB; padding: 1.2mm 1.6mm; vertical-align: top; }
+  tr { page-break-inside: avoid; }
+</style></head>
+<body>
+<header>
+  {% if charte.logo_pompiers %}<img src="{{ charte.logo_pompiers_uri }}" alt="">{% endif %}
+  <div><h1>{{ rapport.titre }}</h1><div class="sous">Centre d'incendie et de secours de {{ cis.nom }} · {{ lignes|length }} ligne(s) · {{ edite_le|date:"d/m/Y" }}</div></div>
+  {% if charte.logo_cis %}<img src="{{ charte.logo_cis_uri }}" alt="">{% endif %}
+</header>
+<table>
+  <thead><tr>{% for e in entetes %}<th>{{ e }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for ligne in lignes %}<tr>{% for v in ligne %}<td>{% if v.year %}{{ v|date:"d/m/Y" }}{% elif v is None %}—{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="{{ entetes|length }}">Aucune donnée.</td></tr>{% endfor %}</tbody>
+</table>
+</body></html>

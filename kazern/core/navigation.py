@@ -35,6 +35,8 @@ MODULES = (
     Module("Mes compétences", "diplome", "personnel:mes_competences", 11, (R.AGENT,), exact=True),
     Module("Mes données", "utilisateur", "personnel:mes_donnees", 11, (R.AGENT,), exact=True),
     Module("Visite médicale et obligations", "horloge", "personnel:mes_obligations", 11, (R.AGENT,), exact=True),
+    Module("Mes tenues", "boite", "rh:mes_tenues", 11, (R.AGENT,), exact=True),
+    Module("Mon dossier", "registre", "rh:mon_dossier", 11, (R.AGENT,), exact=True),
     Module("Vérifications", "liste", "verifications:a_faire", 5, TERRAIN),
     Module("Documents", "boite", "documents:index", 11),
     # Encadrement, RH et administration.
@@ -74,6 +76,13 @@ MODULES = (
         "parametrage:index",
         10,
         (R.ADMINISTRATEUR, R.REFERENT_MATERIEL, R.CHEF_CENTRE, R.REFERENT_FORMATION),
+    ),
+    Module(
+        "Ressources humaines",
+        "personnes",
+        "rh:tableau",
+        11,
+        (R.GESTIONNAIRE_RH, R.CHEF_CENTRE, R.REFERENT_APTITUDE, R.REFERENT_FORMATION),
     ),
     Module("Import et export Excel", "telechargement", "echanges:index", 11, (R.GESTIONNAIRE_RH, R.ADMINISTRATEUR)),
     Module("Prévisions POJ", "graphique", None, 7, PILOTAGE),

@@ -1,0 +1,38 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Formations — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Ressources humaines{% endblock %}
+{% block contenu %}
+{% include "rh/_onglets.html" %}
+<div class="barre-outils"><span></span><a class="bouton bouton--principal" href="{% url 'rh:nouvelle_session' %}">{% icone "plus" %}Nouvelle session</a></div>
+<section class="verre carte" aria-labelledby="t-sessions">
+  <h2 class="carte-titre" id="t-sessions">{% icone "calendrier" %} Sessions à venir</h2>
+  <ul class="liste-lignes">
+    {% for f in sessions %}<li class="ligne"><a class="ligne-texte" href="{% url 'rh:session' f.uid %}"><strong>{{ f.debut|date:"d/m/Y H:i" }} · {{ f.intitule }}</strong><span class="texte-doux">{{ f.get_nature_display }}{% if f.competence %} · {{ f.competence.libelle }}{% endif %}{% if f.lieu %} · {{ f.lieu }}{% endif %}</span></a><span class="pastille-compte" title="Inscrits">{{ f.inscriptions.all|length }}{% if f.places %}/{{ f.places }}{% endif %}</span></li>
+    {% empty %}<li class="etat-vide"><span class="etat-vide-icone">{% icone "calendrier" %}</span><p class="texte-doux">Aucune session prévue.</p></li>{% endfor %}
+  </ul>
+</section>
+<section class="verre carte carte--table" aria-labelledby="t-incomplets">
+  <h2 class="carte-titre" id="t-incomplets">{% icone "alerte" %} Sapeurs incomplets en compétences</h2>
+  <p class="texte-doux">Recyclages et FMPA en retard, sessions manquées dans l'année, et postes d'armement qu'ils ne peuvent plus tenir alors qu'ils en détiennent les compétences.</p>
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Agent</th><th scope="col">En retard</th><th scope="col">Sessions manquées</th><th scope="col">Postes perdus</th></tr></thead>
+    <tbody>
+      {% for i in incomplets %}
+      <tr>
+        <td><strong>{{ i.agent.nom|upper }}</strong> {{ i.agent.prenom }}<br><span class="texte-doux">{{ i.agent.grade|default:"" }}</span></td>
+        <td>{% for o in i.manques %}<div>{{ o.libelle }} <span class="texte-doux">— {{ o.detail }}</span></div>{% empty %}—{% endfor %}</td>
+        <td>{% for s in i.absences %}<div>{{ s.intitule }} <span class="texte-doux chiffres">{{ s.debut|date:"d/m/Y" }}</span></div>{% empty %}—{% endfor %}</td>
+        <td>{% for p, motif in i.postes_perdus %}<div>{{ p }} <span class="texte-doux">— {{ motif }}</span></div>{% empty %}—{% endfor %}</td>
+      </tr>
+      {% empty %}<tr><td colspan="4"><p class="texte-doux">Tout le monde est à jour.</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% if passees %}
+<section class="verre carte" aria-labelledby="t-passees">
+  <h2 class="carte-titre" id="t-passees">{% icone "registre" %} Sessions passées</h2>
+  <ul class="liste-lignes">{% for f in passees %}<li class="ligne"><a class="ligne-texte" href="{% url 'rh:session' f.uid %}"><strong>{{ f.debut|date:"d/m/Y" }} · {{ f.intitule }}</strong><span class="texte-doux">{{ f.get_nature_display }}</span></a>{% if f.etat == "cloturee" %}{% etat "ok" "Clôturée" %}{% else %}{% etat "inactif" f.get_etat_display %}{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

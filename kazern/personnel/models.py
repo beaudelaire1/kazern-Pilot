@@ -225,7 +225,11 @@ class Absence(models.Model):
 
 
 class TypeDocument(models.TextChoices):
-    ARRETE = "arrete", "Arrêté"
+    ARRETE_NOMINATION = "arrete_nomination", "Arrêté de nomination"
+    ARRETE_AVANCEMENT = "arrete_avancement", "Arrêté d'avancement"
+    ARRETE_ENGAGEMENT = "arrete_engagement", "Arrêté d'engagement"
+    ARRETE = "arrete", "Autre arrêté"
+    IDENTITE = "identite", "Pièce d'identité"
     CONTRAT = "contrat", "Contrat"
     ATTESTATION = "attestation", "Attestation"
     CONVENTION = "convention", "Convention employeur"

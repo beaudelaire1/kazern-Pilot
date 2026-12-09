@@ -1,0 +1,37 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Visites médicales — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Ressources humaines{% endblock %}
+{% block contenu %}
+{% include "rh/_onglets.html" %}
+<p class="texte-doux">Échéance = la première de la prochaine visite prévue et de la fin de validité de l'aptitude. Seules la décision et ses dates apparaissent ici : le détail reste au référent aptitude.</p>
+<div class="actions-page">
+  {% for cle, libelle in filtres %}<a class="bouton {% if cle == filtre %}bouton--principal{% else %}bouton--discret{% endif %} bouton--petit" href="?vue={{ cle }}">{{ libelle }}</a>{% endfor %}
+  <span class="texte-doux">{{ compteurs.echue }} échue(s) · {{ compteurs.30 }} sous 30 j · {{ compteurs.60 }} sous 60 j</span>
+</div>
+<section class="verre carte carte--table" aria-labelledby="t-suivi">
+  <h2 class="carte-titre" id="t-suivi">{% icone "horloge" %} Suivi des visites</h2>
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Agent</th><th scope="col">Décision</th><th scope="col">Valable jusqu'au</th><th scope="col">Échéance</th><th scope="col">Situation</th><th scope="col">Rendez-vous</th></tr></thead>
+    <tbody>
+      {% for s in lignes %}
+      <tr>
+        <td><strong>{{ s.agent.nom|upper }}</strong> {{ s.agent.prenom }}<br><span class="texte-doux">{{ s.agent.grade|default:"" }}</span></td>
+        <td>{{ s.decision }}{% if s.decide_le %}<br><span class="texte-doux chiffres">le {{ s.decide_le|date:"d/m/Y" }}</span>{% endif %}</td>
+        <td class="chiffres">{{ s.valide_jusqu_au|date:"d/m/Y"|default:"—" }}</td>
+        <td class="chiffres">{{ s.echeance|date:"d/m/Y"|default:"—" }}</td>
+        <td>{% etat s.pastille s.libelle %}</td>
+        <td>{% if s.planifiee %}<a class="lien-fort" href="{% url 'rh:visite' s.planifiee.uid %}">{{ s.planifiee.rendez_vous|date:"d/m/Y H:i" }}</a>{% elif peut_planifier %}<a class="bouton bouton--discret bouton--petit" href="{% url 'rh:planifier_visite' s.agent.uid %}">{% icone "plus" %}Planifier</a>{% else %}—{% endif %}</td>
+      </tr>
+      {% empty %}<tr><td colspan="6"><p class="texte-doux">Aucun agent dans cette situation.</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+<section class="verre carte" aria-labelledby="t-planifiees">
+  <h2 class="carte-titre" id="t-planifiees">{% icone "calendrier" %} Rendez-vous planifiés</h2>
+  <ul class="liste-lignes">
+    {% for v in planifiees %}<li class="ligne"><a class="ligne-texte" href="{% url 'rh:visite' v.uid %}"><strong>{{ v.rendez_vous|date:"d/m/Y H:i" }} · {{ v.agent.nom|upper }} {{ v.agent.prenom }}</strong><span class="texte-doux">{{ v.get_nature_display }} · {{ v.lieu }}</span></a>{% if v.convocation %}{% if v.convocation.etat == "brouillon" %}{% etat "attente" "Convocation à diffuser" %}{% else %}{% etat "ok" "Convoqué" %}{% endif %}{% else %}{% etat "a_faire" "Sans convocation" %}{% endif %}</li>
+    {% empty %}<li class="etat-vide"><span class="etat-vide-icone">{% icone "calendrier" %}</span><p class="texte-doux">Aucun rendez-vous planifié.</p></li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

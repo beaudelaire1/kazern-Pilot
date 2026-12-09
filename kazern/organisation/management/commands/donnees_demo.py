@@ -5,9 +5,11 @@ import uuid
 from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 
 from kazern.competences.models import Competence, CompetenceAgent
@@ -182,6 +184,7 @@ class Command(BaseCommand):
         self._materiel(sdis, principal)
         self._registre(principal)
         self._documents(principal)
+        self._rh(sdis, principal)
         self.stdout.write(
             self.style.SUCCESS(
                 "Démo prête : comptes chef, garde, materiel, rh, agent, aptitude, conducteur, equipier, admin "
@@ -939,6 +942,197 @@ class Command(BaseCommand):
             champs={"a_l_attention": "Monsieur le chef de centre", "evenement": "Vérification du matin"},
         )
         self.stdout.write(f"Documents du centre : {DocumentCIS.objects.filter(cis=principal).count()}")
+
+    def _rh(self, sdis, principal):
+        """Habillement (articles, dotations, tailles, stock, demandes), visites, formations, dossiers."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from kazern.competences.models import Competence
+        from kazern.personnel import services as personnel
+        from kazern.personnel.models import Document
+        from kazern.personnel.selectors import agents_du_cis
+        from kazern.rh import formations, habillement, visites
+        from kazern.rh.models import (
+            ArticleTenue,
+            DemandeTenue,
+            DetentionTenue,
+            DotationTenue,
+            SessionFormation,
+            TaillesAgent,
+            VisiteMedicale,
+        )
+
+        if ArticleTenue.objects.filter(sdis=sdis).exists():
+            return
+        Utilisateur = get_user_model()
+        rh = Utilisateur.objects.get(username="rh")
+        chef = Utilisateur.objects.get(username="chef")
+        agents = list(agents_du_cis([principal.pk]).filter(actif=True).order_by("matricule"))
+        articles = {}
+        for code, libelle, taille in [
+            ("VESTE-F1", "Veste de protection F1", "veste"),
+            ("PANT-F1", "Pantalon F1", "pantalon"),
+            ("POLO", "Polo manches courtes", "haut"),
+            ("TSHIRT", "Tee-shirt", "haut"),
+            ("RANGERS", "Rangers d'intervention", "chaussures"),
+            ("CASQ", "Casquette", "tete"),
+            ("GANTS", "Gants d'intervention", "gants"),
+            ("CEINT", "Ceinturon", "unique"),
+        ]:
+            articles[code] = ArticleTenue.objects.create(sdis=sdis, code=code, libelle=libelle, type_taille=taille)
+        for code, quantite, statut in [
+            ("VESTE-F1", 1, ""),
+            ("PANT-F1", 2, ""),
+            ("POLO", 3, ""),
+            ("TSHIRT", 3, ""),
+            ("RANGERS", 1, ""),
+            ("CASQ", 1, ""),
+            ("GANTS", 1, ""),
+            ("CEINT", 1, ""),
+            ("PANT-F1", 3, "spp"),
+            ("POLO", 4, "spp"),
+        ]:
+            DotationTenue.objects.create(sdis=sdis, article=articles[code], quantite=quantite, statut=statut)
+        tailles_possibles = ["S", "M", "L", "XL"]
+        for i, agent in enumerate(agents):
+            if i % 7 == 6:
+                continue  # quelques agents sans tailles : à renseigner
+            taille = tailles_possibles[i % 4]
+            TaillesAgent.objects.create(
+                agent=agent,
+                veste=taille,
+                pantalon=str(38 + 2 * (i % 5)),
+                chaussures=str(39 + i % 7),
+                haut=taille,
+                tete=str(55 + i % 5),
+                gants=str(8 + i % 3),
+            )
+            mesures = TaillesAgent.objects.get(agent=agent)
+            for article, quantite in habillement.dotation_requise(
+                agent, DotationTenue.objects.filter(sdis=sdis)
+            ).items():
+                manque = 1 if i % 4 == 1 and article.code in ("POLO", "RANGERS") else 0
+                if quantite - manque > 0:
+                    DetentionTenue.objects.create(
+                        agent=agent,
+                        article=article,
+                        taille=mesures.taille_pour(article.type_taille),
+                        quantite=quantite - manque,
+                    )
+        for code, taille, quantite in [
+            ("POLO", "M", 6),
+            ("POLO", "L", 4),
+            ("TSHIRT", "M", 10),
+            ("CEINT", "", 3),
+            ("RANGERS", "42", 1),
+            ("GANTS", "9", 2),
+        ]:
+            habillement.mouvement(
+                principal, articles[code], taille, quantite, "entree", rh, commentaire="Stock initial"
+            )
+        suite = [
+            ("POLO", "usure", [DemandeTenue.Etat.DISPONIBLE]),
+            ("RANGERS", "usure", [DemandeTenue.Etat.COMMANDEE]),
+            ("TSHIRT", "taille", [DemandeTenue.Etat.DISPONIBLE, DemandeTenue.Etat.DISTRIBUEE]),
+            ("GANTS", "perte", []),
+        ]
+        for i, (code, motif, etapes) in enumerate(suite):
+            agent = agents[1 + 4 * i] if len(agents) > 1 + 4 * i else agents[0]
+            mesures = TaillesAgent.objects.filter(agent=agent).first() or TaillesAgent(agent=agent)
+            article = articles[code]
+            demande = habillement.demander(
+                DemandeTenue(
+                    agent=agent,
+                    cis=principal,
+                    article=article,
+                    motif=motif,
+                    quantite=1,
+                    taille=mesures.taille_pour(article.type_taille) or "M",
+                ),
+                agent.utilisateur or rh,
+            )
+            for etape in etapes:
+                try:
+                    habillement.avancer(demande, etape, rh)
+                except ValidationError:
+                    break
+
+        # Visites : rendez-vous pour les échues, convocation préparée pour la première.
+        suivi = [s for s in visites.suivi(agents) if s.categorie != visites.A_JOUR][:3]
+        for n, ligne in enumerate(suivi):
+            visite = visites.planifier(
+                VisiteMedicale(
+                    agent=ligne.agent,
+                    cis=principal,
+                    nature=VisiteMedicale.Nature.PERIODIQUE,
+                    rendez_vous=timezone.now().replace(hour=12, minute=0, second=0, microsecond=0)
+                    + timedelta(days=7 + n),
+                    lieu="Pôle santé du SDIS, Cayenne",
+                ),
+                rh,
+            )
+            if n == 0:
+                visites.generer_convocation(visite, rh)
+
+        # Formations : un recyclage à venir avec les concernés, une FMPA passée avec un absent.
+        competence = (
+            Competence.objects.filter(sdis=sdis, duree_validite_mois__isnull=False)
+            .annotate(titulaires=Count("detenteurs"))
+            .order_by("-titulaires", "code")
+            .first()
+        )
+        if competence:
+            debut = timezone.now().replace(hour=11, minute=0, second=0, microsecond=0) + timedelta(days=14)
+            session = formations.enregistrer_session(
+                SessionFormation(
+                    cis=principal,
+                    nature="recyclage",
+                    competence=competence,
+                    intitule=f"Recyclage {competence.libelle}",
+                    debut=debut,
+                    fin=debut + timedelta(hours=7),
+                    lieu="Plateau technique",
+                    places=12,
+                ),
+                chef,
+            )
+            concernes = [a for a, _ in formations.concernes(session, agents)]
+            if not concernes:  # tous à jour : on inscrit les titulaires, comme un recyclage anticipé
+                titulaires = set(competence.detenteurs.values_list("agent_id", flat=True))
+                concernes = [a for a in agents if a.id in titulaires]
+            formations.inscrire(session, concernes[:8], chef)
+            passee = SessionFormation.objects.create(
+                cis=principal,
+                nature="fmpa",
+                competence=competence,
+                intitule=f"FMPA {competence.libelle}",
+                debut=timezone.now() - timedelta(days=20),
+                fin=timezone.now() - timedelta(days=20) + timedelta(hours=4),
+                lieu="CIS Matoury",
+                heures=4,
+                cree_par=chef,
+            )
+            formations.inscrire(passee, agents[:5], chef)
+            formations.cloturer(passee, {a.id for a in agents[:4]}, chef)
+
+        # Dossiers : arrêtés d'engagement et de nomination, une pièce expirée.
+        pdf = b"%PDF-1.4\n% Document de demonstration Kazern Pilot\n"
+        for i, agent in enumerate(agents[:6]):
+            for type_, titre, jour, echeance in [
+                ("arrete_engagement", "Arrêté d'engagement", date(2021, 3, 1), date(2026, 3, 1) if i == 2 else None),
+                ("arrete_nomination", f"Arrêté de nomination — {agent.grade or 'grade'}", date(2023, 9, 1), None),
+            ]:
+                if not Document.objects.filter(agent=agent, type=type_).exists():
+                    personnel.deposer_document(
+                        agent,
+                        rh,
+                        SimpleUploadedFile(f"{type_}.pdf", pdf, content_type="application/pdf"),
+                        type=type_,
+                        titre=titre,
+                        date_document=jour,
+                        echeance=echeance,
+                    )
+        self.stdout.write(f"RH : {len(articles)} articles de tenue, {DemandeTenue.objects.count()} demandes.")
 
 
 # PNG 1×1 transparent : signature fictive des fiches de démonstration.

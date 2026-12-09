@@ -56,7 +56,7 @@
           <dt>Décision du</dt><dd>{{ aptitude.decide_le|date:"d/m/Y" }}</dd>
           <dt>Valable jusqu'au</dt><dd>{{ aptitude.valide_jusqu_au|date:"d/m/Y"|default:"—" }}</dd>
           <dt>Prochaine visite</dt><dd>{{ aptitude.prochaine_visite|date:"d/m/Y"|default:"—" }}</dd>
-          {% if aptitude.fonctions_interdites %}<dt>Fonctions interdites</dt><dd>{{ aptitude.fonctions_interdites|join:", " }}</dd>{% endif %}
+          {% if aptitude.fonctions_interdites and voir_restrictions %}<dt>Fonctions interdites</dt><dd>{{ aptitude.fonctions_interdites|join:", " }}</dd>{% endif %}
         </dl>
       {% else %}
         <p class="vide">Aucune décision d'aptitude. L'agent ne peut être affecté à aucun poste tant qu'elle n'est pas saisie.</p>
@@ -123,8 +123,17 @@
 
   {% if peut_gerer or est_moi %}
   <section class="verre carte">
+    <div class="carte-entete"><h3 class="carte-titre">{% icone "boite" %} Tailles d'habillement</h3>
+      <a class="bouton bouton--discret" href="{% url 'rh:tailles' agent.uid %}">{% icone "crayon" %}Modifier</a></div>
+    {% if tailles %}
+    <dl class="definitions"><dt>Veste</dt><dd>{{ tailles.veste|default:"—" }}</dd><dt>Pantalon</dt><dd>{{ tailles.pantalon|default:"—" }}</dd><dt>Pointure</dt><dd>{{ tailles.chaussures|default:"—" }}</dd><dt>Polo, tee-shirt</dt><dd>{{ tailles.haut|default:"—" }}</dd><dt>Tour de tête</dt><dd>{{ tailles.tete|default:"—" }}</dd><dt>Gants</dt><dd>{{ tailles.gants|default:"—" }}</dd></dl>
+    {% else %}<p class="vide">Tailles non renseignées.</p>{% endif %}
+  </section>
+
+  <section class="verre carte">
     <div class="carte-entete"><h3 class="carte-titre">Documents</h3>
-      {% if peut_gerer %}<a class="bouton bouton--discret" href="{% url 'personnel:deposer_document' agent.uid %}">{% icone "televersement" %}Déposer</a>{% endif %}</div>
+      <div class="actions-page"><a class="bouton bouton--discret" href="{% url 'rh:dossier' agent.uid %}">{% icone "registre" %}Dossier numérique</a>
+      {% if peut_gerer %}<a class="bouton bouton--discret" href="{% url 'personnel:deposer_document' agent.uid %}">{% icone "televersement" %}Déposer</a>{% endif %}</div></div>
     <ul class="liste-lignes">
       {% for d in documents %}
         <li class="ligne">{% icone "registre" %}<div class="ligne-texte"><strong>{{ d.titre }}</strong><span class="texte-doux">{{ d.get_type_display }}{% if d.echeance %} · échéance {{ d.echeance|date:"d/m/Y" }}{% endif %}</span></div>

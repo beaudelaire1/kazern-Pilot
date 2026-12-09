@@ -1,0 +1,32 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Stock d'habillement — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Ressources humaines{% endblock %}
+{% block contenu %}
+{% include "rh/_onglets.html" %}
+{% include "rh/_sous_onglets_habillement.html" %}
+<div class="grille-fiche grille-fiche--large">
+  <section class="verre carte carte--table" aria-labelledby="t-stock">
+    <h2 class="carte-titre" id="t-stock">{% icone "boite" %} Stock par article et taille</h2>
+    <div class="table-defilante"><table class="table">
+      <thead><tr><th scope="col">Article</th><th scope="col">Taille</th><th scope="col">Quantité</th></tr></thead>
+      <tbody>{% for s in stocks %}<tr><td>{{ s.article.libelle }}</td><td>{{ s.taille|default:"unique" }}</td><td class="chiffres">{% if s.quantite == 0 %}{% etat "alerte" "0" %}{% else %}{{ s.quantite }}{% endif %}</td></tr>{% empty %}<tr><td colspan="3"><p class="texte-doux">Stock vide : enregistrez une livraison.</p></td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  <section class="verre carte" aria-labelledby="t-mouvement">
+    <h2 class="carte-titre" id="t-mouvement">{% icone "plus" %} Entrée ou sortie</h2>
+    <p class="texte-doux">Les distributions et retours liés à une demande se font depuis la demande.</p>
+    <form class="formulaire" method="post" novalidate>{% csrf_token %}
+      {% include "partials/formulaire.html" %}
+      <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Enregistrer</button></div>
+    </form>
+  </section>
+</div>
+<section class="verre carte carte--table" aria-labelledby="t-mouvements">
+  <h2 class="carte-titre" id="t-mouvements">{% icone "liste" %} Derniers mouvements</h2>
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Date</th><th scope="col">Article</th><th scope="col">Taille</th><th scope="col">Mouvement</th><th scope="col">Quantité</th><th scope="col">Agent</th><th scope="col">Par</th></tr></thead>
+    <tbody>{% for m in mouvements %}<tr><td class="chiffres">{{ m.le|date:"d/m/Y H:i" }}</td><td>{{ m.article.libelle }}</td><td>{{ m.taille|default:"unique" }}</td><td>{{ m.get_nature_display }}{% if m.commentaire %}<br><span class="texte-doux">{{ m.commentaire }}</span>{% endif %}</td><td class="chiffres">{% if m.quantite > 0 %}+{% endif %}{{ m.quantite }}</td><td>{{ m.agent|default:"—" }}</td><td>{{ m.par.get_full_name|default:m.par.username }}</td></tr>{% empty %}<tr><td colspan="7"><p class="texte-doux">Aucun mouvement.</p></td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

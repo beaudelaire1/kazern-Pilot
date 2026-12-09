@@ -31,7 +31,8 @@ from kazern.materiel.models import (
     TypeEngin,
 )
 from kazern.organisation.models import CIS, Groupement
-from kazern.personnel.models import TypeTitre
+from kazern.personnel.models import Grade, TypeTitre
+from kazern.rh.models import ArticleTenue, DotationTenue
 from kazern.verifications.forms import CHOIX_POSTES, JOURS
 from kazern.verifications.models import Gabarit, Planification
 
@@ -41,6 +42,7 @@ MATERIEL = (R.REFERENT_MATERIEL, R.ADMINISTRATEUR)
 PARC = (R.REFERENT_MATERIEL, R.CHEF_CENTRE, R.ADMINISTRATEUR)
 VERIFS = (R.REFERENT_MATERIEL, R.CHEF_CENTRE, R.ADMINISTRATEUR)
 FORMATION = (R.ADMINISTRATEUR, R.REFERENT_FORMATION)
+HABILLEMENT = (R.GESTIONNAIRE_RH, R.CHEF_CENTRE, R.ADMINISTRATEUR)
 
 
 @dataclass(frozen=True)
@@ -487,6 +489,54 @@ REFERENTIELS = (
         ),
         rattacher=_fixer(sdis="sdis"),
         widgets={"prerequis": forms.CheckboxSelectMultiple, "titres_requis": forms.CheckboxSelectMultiple},
+    ),
+    Referentiel(
+        cle="articles-tenue",
+        groupe="Habillement",
+        libelle="Articles de tenue",
+        singulier="article de tenue",
+        icone="boite",
+        modele=ArticleTenue,
+        champs=("code", "libelle", "type_taille"),
+        roles=HABILLEMENT,
+        portee="sdis",
+        colonnes=(
+            ("Code", lambda a: a.code),
+            ("Libellé", lambda a: a.libelle),
+            ("Taille selon", lambda a: a.get_type_taille_display()),
+        ),
+        perimetre=lambda ctx: ArticleTenue.objects.filter(sdis=ctx.sdis),
+        archivage=Archivage("actif"),
+        rattacher=_fixer(sdis="sdis"),
+        aide="Pièces de tenue suivies : la taille de l'agent est reprise selon le type choisi.",
+    ),
+    Referentiel(
+        cle="dotations-tenue",
+        groupe="Habillement",
+        libelle="Dotations types",
+        singulier="dotation type",
+        icone="liste",
+        modele=DotationTenue,
+        champs=("article", "quantite", "statut", "grade"),
+        roles=HABILLEMENT,
+        portee="sdis",
+        colonnes=(
+            ("Article", lambda d: d.article.libelle),
+            ("Quantité", lambda d: d.quantite),
+            ("Statut", lambda d: d.get_statut_display() or "Tous"),
+            ("Grade", lambda d: d.grade or "Tous"),
+        ),
+        perimetre=lambda ctx: DotationTenue.objects.filter(sdis=ctx.sdis).select_related("article", "grade"),
+        archivage=Archivage("actif"),
+        preparer=lambda f, ctx: _dans_sdis(
+            f,
+            ctx,
+            article=ArticleTenue.objects.filter(sdis=ctx.sdis, actif=True),
+            grade=Grade.objects.filter(sdis=ctx.sdis),
+        ),
+        rattacher=_fixer(sdis="sdis"),
+        aide="Ce que chaque agent doit détenir. Pour un même article, la règle la plus précise "
+        "l'emporte : grade, puis statut, puis tous les agents.",
     ),
     Referentiel(
         cle="utilisateurs",

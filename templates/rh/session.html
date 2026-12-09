@@ -1,0 +1,63 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}{{ session.intitule }} — Formations{% endblock %}
+{% block titre_page %}Ressources humaines{% endblock %}
+{% block contenu %}
+{% include "rh/_onglets.html" %}
+<a class="lien-retour" href="{% url 'rh:formations' %}">{% icone "fleche-gauche" %}Formations</a>
+<section class="verre carte" aria-labelledby="t-session">
+  <div class="carte-entete"><h2 class="carte-titre" id="t-session">{% icone "diplome" %} {{ session.intitule }}</h2>
+    {% if session.etat == "prevue" %}{% etat "attente" "Prévue" %}{% elif session.etat == "cloturee" %}{% etat "ok" "Clôturée" %}{% else %}{% etat "inactif" "Annulée" %}{% endif %}</div>
+  <dl class="definitions">
+    <dt>Nature</dt><dd>{{ session.get_nature_display }}</dd>
+    {% if session.competence %}<dt>Compétence</dt><dd>{{ session.competence.libelle }}</dd>{% endif %}
+    <dt>Dates</dt><dd>du {{ session.debut|date:"d/m/Y H:i" }} au {{ session.fin|date:"d/m/Y H:i" }}</dd>
+    {% if session.lieu %}<dt>Lieu</dt><dd>{{ session.lieu }}</dd>{% endif %}
+    <dt>Places</dt><dd>{{ inscriptions|length }} inscrit(s){% if session.places %} sur {{ session.places }}{% endif %}</dd>
+    {% if session.heures %}<dt>Heures validées</dt><dd>{{ session.heures }} h</dd>{% endif %}
+  </dl>
+  {% if session.etat == "prevue" %}
+  <div class="actions-page">
+    <a class="bouton bouton--discret" href="{% url 'rh:modifier_session' session.uid %}">{% icone "crayon" %}Modifier</a>
+    <form method="post" action="{% url 'rh:action_session' session.uid 'annuler' %}">{% csrf_token %}<button class="bouton bouton--danger" type="submit">{% icone "croix" %}Annuler la session</button></form>
+  </div>
+  {% endif %}
+</section>
+
+<section class="verre carte" aria-labelledby="t-inscrits">
+  <h2 class="carte-titre" id="t-inscrits">{% icone "personnes" %} Inscrits{% if session.etat == "prevue" %} — pointez les présents pour clôturer{% endif %}</h2>
+  {% if session.etat == "prevue" %}
+  <form id="cloture" method="post" action="{% url 'rh:action_session' session.uid 'cloturer' %}">{% csrf_token %}</form>
+  {% endif %}
+  <ul class="liste-lignes">
+    {% for i in inscriptions %}
+    <li class="ligne">
+      {% if session.etat == "prevue" %}
+        <label class="ligne-texte"><span><input type="checkbox" name="presents" value="{{ i.agent_id }}" form="cloture" checked> <strong>{{ i.agent.nom|upper }} {{ i.agent.prenom }}</strong></span><span class="texte-doux">{{ i.agent.grade|default:"" }}</span></label>
+        <form method="post" action="{% url 'rh:action_session' session.uid 'desinscrire' %}">{% csrf_token %}<input type="hidden" name="agent" value="{{ i.agent_id }}"><button class="bouton bouton--discret bouton--petit" type="submit">Désinscrire</button></form>
+      {% else %}
+        <div class="ligne-texte"><strong>{{ i.agent.nom|upper }} {{ i.agent.prenom }}</strong></div>{% if i.presence == "present" %}{% etat "ok" "Présent" %}{% elif i.presence == "absent" %}{% etat "alerte" "Absent" %}{% else %}{% etat "inactif" "Inscrit" %}{% endif %}
+      {% endif %}
+    </li>
+    {% empty %}<li class="etat-vide"><p class="texte-doux">Personne n'est encore inscrit.</p></li>{% endfor %}
+  </ul>
+  {% if session.etat == "prevue" and inscriptions %}
+  <p class="texte-doux">À la clôture, la formation est reportée sur la compétence des présents : obtention, recyclage ou heures de FMPA.</p>
+  <button class="bouton bouton--principal" type="submit" form="cloture">{% icone "coche" %}Clôturer la session</button>
+  {% endif %}
+</section>
+
+{% if formulaire %}
+<section class="verre carte" aria-labelledby="t-inscrire">
+  <h2 class="carte-titre" id="t-inscrire">{% icone "plus" %} Inscrire des agents</h2>
+  {% if concernes %}
+  <p class="texte-doux">Concernés en priorité :</p>
+  <ul class="liste-simple">{% for agent, raison in concernes %}<li><strong>{{ agent.nom|upper }} {{ agent.prenom }}</strong> — {{ raison }}</li>{% endfor %}</ul>
+  {% endif %}
+  <form class="formulaire" method="post" novalidate>{% csrf_token %}
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Inscrire</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

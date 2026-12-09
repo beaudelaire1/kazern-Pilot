@@ -1,0 +1,31 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Demande de tenue — {{ demande.agent }}{% endblock %}
+{% block titre_page %}{% if gestion %}Ressources humaines{% else %}Mes tenues{% endif %}{% endblock %}
+{% block contenu %}
+{% if gestion %}{% include "rh/_onglets.html" %}<a class="lien-retour" href="{% url 'rh:demandes' %}">{% icone "fleche-gauche" %}Demandes de tenue</a>{% else %}<a class="lien-retour" href="{% url 'rh:mes_tenues' %}">{% icone "fleche-gauche" %}Mes tenues</a>{% endif %}
+<section class="verre carte" aria-labelledby="t-demande">
+  <div class="carte-entete"><h2 class="carte-titre" id="t-demande">{% icone "boite" %} {{ demande.quantite }} × {{ demande.article }}{% if demande.taille %} · taille {{ demande.taille }}{% endif %}</h2>{% etat "a_faire" demande.get_etat_display %}</div>
+  <dl class="definitions">
+    <dt>Agent</dt><dd>{{ demande.agent.nom|upper }} {{ demande.agent.prenom }}</dd>
+    <dt>Motif</dt><dd>{{ demande.get_motif_display }}{% if demande.precision %} — {{ demande.precision }}{% endif %}</dd>
+  </dl>
+  {% if actions %}
+  <div class="actions-page">
+    {% for etat, libelle in actions %}
+      {% if etat == "recuperee" %}
+      <form class="formulaire" method="post" action="{% url 'rh:avancer_demande' demande.uid %}">{% csrf_token %}<input type="hidden" name="etat" value="{{ etat }}">
+        {% with formulaire=recuperation %}{% include "partials/formulaire.html" %}{% endwith %}
+        <button class="bouton bouton--principal" type="submit">{% icone "coche" %}{{ libelle }}</button></form>
+      {% else %}
+      <form method="post" action="{% url 'rh:avancer_demande' demande.uid %}">{% csrf_token %}<input type="hidden" name="etat" value="{{ etat }}"><button class="bouton {% if etat == 'annulee' %}bouton--danger{% else %}bouton--principal{% endif %}" type="submit">{{ libelle }}</button></form>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+<section class="verre carte" aria-labelledby="t-historique">
+  <h2 class="carte-titre" id="t-historique">{% icone "horloge" %} Historique</h2>
+  <ul class="liste-lignes">{% for e in etapes %}<li class="ligne"><div class="ligne-texte"><strong>{{ e.get_etat_display }}</strong><span class="texte-doux">{{ e.le|date:"d/m/Y H:i" }} · {{ e.par.get_full_name|default:e.par.username }}{% if e.commentaire %} · {{ e.commentaire }}{% endif %}</span></div></li>{% endfor %}</ul>
+</section>
+{% endblock %}

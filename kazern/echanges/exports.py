@@ -253,3 +253,13 @@ def mois_demande(texte: str | None) -> date:
         return date(annee, mois, 1)
     except (TypeError, ValueError):
         return aujourd_hui.replace(day=1)
+
+
+def _rapports_rh():
+    """Rapports RH (kazern.rh.rapports) proposés aussi dans l'écran d'export."""
+    from kazern.rh.rapports import RAPPORTS
+
+    return {f"rh-{cle}": r for cle, r in RAPPORTS.items() if cle != "aptitudes"}
+
+
+EXPORTS.update(_rapports_rh())

@@ -112,6 +112,10 @@ def fiche(request, uid):
             else [],
             "echeances": selectors.echeances([agent], horizon_jours=180),
             "est_moi": agent.utilisateur_id == request.user.id,
+            # Les restrictions d'aptitude : l'agent et le référent aptitude ; les RH ne voient que la décision.
+            "voir_restrictions": agent.utilisateur_id == request.user.id
+            or selectors.peut_voir(request.user, agent, [Role.REFERENT_APTITUDE]),
+            "tailles": getattr(agent, "tailles", None),
             "peut_changer_photo": photos.peut_changer(request.user, agent),
         },
     )

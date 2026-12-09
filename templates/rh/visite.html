@@ -1,0 +1,36 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Visite de {{ visite.agent }}{% endblock %}
+{% block titre_page %}Ressources humaines{% endblock %}
+{% block contenu %}
+{% include "rh/_onglets.html" %}
+<a class="lien-retour" href="{% url 'rh:visites' %}">{% icone "fleche-gauche" %}Visites médicales</a>
+<section class="verre carte" aria-labelledby="t-visite">
+  <div class="carte-entete"><h2 class="carte-titre" id="t-visite">{% icone "horloge" %} {{ visite.get_nature_display }} · {{ visite.agent.nom|upper }} {{ visite.agent.prenom }}</h2>
+    {% if visite.etat == "planifiee" %}{% etat "attente" visite.get_etat_display %}{% elif visite.etat == "realisee" %}{% etat "ok" visite.get_etat_display %}{% else %}{% etat "inactif" visite.get_etat_display %}{% endif %}</div>
+  <dl class="definitions">
+    <dt>Rendez-vous</dt><dd>{{ visite.rendez_vous|date:"l j F Y à H:i" }}</dd>
+    <dt>Lieu</dt><dd>{{ visite.lieu }}</dd>
+    {% if visite.commentaire %}<dt>Remarque</dt><dd>{{ visite.commentaire }}</dd>{% endif %}
+    <dt>Convocation</dt><dd>{% if visite.convocation %}<a class="lien-fort" href="{% url 'documents:document' visite.convocation.uid %}">{% if visite.convocation.reference %}{{ visite.convocation.reference }}{% else %}Brouillon à relire et diffuser{% endif %}</a>{% else %}Pas encore générée{% endif %}</dd>
+    {% if aptitude %}<dt>Décision</dt><dd>{{ decision }} · le {{ aptitude.decide_le|date:"d/m/Y" }}{% if aptitude.valide_jusqu_au %} · valable jusqu'au {{ aptitude.valide_jusqu_au|date:"d/m/Y" }}{% endif %}{% if aptitude.prochaine_visite %} · prochaine visite le {{ aptitude.prochaine_visite|date:"d/m/Y" }}{% endif %}</dd>{% endif %}
+  </dl>
+  {% if gestion and visite.etat == "planifiee" %}
+  <div class="actions-page">
+    {% if not visite.convocation %}<form method="post" action="{% url 'rh:action_visite' visite.uid 'convocation' %}">{% csrf_token %}<button class="bouton bouton--principal" type="submit">{% icone "message" %}Générer la convocation</button></form>{% endif %}
+    <form method="post" action="{% url 'rh:action_visite' visite.uid 'non_presente' %}">{% csrf_token %}<button class="bouton bouton--discret" type="submit">Agent non présenté</button></form>
+    <form method="post" action="{% url 'rh:action_visite' visite.uid 'annulee' %}">{% csrf_token %}<button class="bouton bouton--danger" type="submit">{% icone "croix" %}Annuler la visite</button></form>
+  </div>
+  {% endif %}
+</section>
+{% if formulaire %}
+<section class="verre carte" aria-labelledby="t-resultat">
+  <h2 class="carte-titre" id="t-resultat">{% icone "coche" %} Résultat de la visite (référent aptitude)</h2>
+  <p class="texte-doux">La décision seule : jamais de diagnostic. Les RH et le chef de centre ne verront que la décision et ses dates.</p>
+  <form class="formulaire formulaire--grille" method="post" novalidate>{% csrf_token %}
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Enregistrer la décision</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

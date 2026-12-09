@@ -1,0 +1,7 @@
+{% load kazern %}
+<div class="actions-page">
+  <a class="bouton bouton--discret" href="{% url 'rh:habillement' %}">{% icone "personnes" %}État des agents</a>
+  <a class="bouton bouton--discret" href="{% url 'rh:demandes' %}">{% icone "liste" %}Demandes de tenue</a>
+  <a class="bouton bouton--discret" href="{% url 'rh:stock' %}">{% icone "boite" %}Stock</a>
+  <a class="bouton bouton--discret" href="{% url 'parametrage:liste' 'articles-tenue' %}">{% icone "reglages" %}Articles et dotations types</a>
+</div>
