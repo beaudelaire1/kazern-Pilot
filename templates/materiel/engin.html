@@ -18,6 +18,7 @@
     <a class="bouton bouton--principal" href="{% url 'verifications:engin' engin.pk %}">{% icone "liste" %}Vérifier l'engin</a>
     <form method="post" action="{% url 'verifications:apres_intervention' engin.pk %}">{% csrf_token %}<button class="bouton bouton--discret" type="submit">{% icone "flamme" %}Vérification après intervention</button></form>
     <a class="bouton bouton--discret" href="{% url 'materiel:nouvelle_anomalie' %}?cis={{ engin.cis_id }}&engin={{ engin.pk }}">{% icone "alerte" %}Signaler une anomalie</a>
+    <a class="bouton bouton--discret" href="{% url 'materiel:arborescence' 'engin' engin.pk %}">{% icone "boite" %}Matériel embarqué</a>
   </div>
 </section>
 

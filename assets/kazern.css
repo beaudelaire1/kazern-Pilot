@@ -1087,6 +1087,8 @@
   .groupe-boutons { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
   .groupe-boutons form, .actions-ligne form { display: inline-flex; }
   .actions-ligne { white-space: nowrap; text-align: right; }
+  .actions-ligne details { display: inline-block; vertical-align: middle; }
+  .actions-ligne details[open] { display: block; }
   .actions-ligne .noeud-panneau { white-space: normal; text-align: left; position: relative; }
   .attendus { font-size: 0.92rem; }
   .attendus td { vertical-align: middle; }
@@ -1097,6 +1099,12 @@
   .formulaire-attendu { display: grid; gap: 0.6rem; margin-top: 0.5rem; }
   .ajout-racine { margin-top: 1rem; }
   .vignette-saisie { width: 100%; max-width: 18rem; border-radius: 0.75rem; margin: 0.25rem 0 0.5rem; }
+  /* Qui est qui (P5.4) */
+  .grille-qui { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); margin-bottom: 1rem; }
+  .liste-personnes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+  .personne { display: flex; gap: 0.75rem; align-items: center; }
+  .personne-texte { display: grid; gap: 0.1rem; min-width: 0; }
+  .contacts { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; font-size: 0.88rem; overflow-wrap: anywhere; }
   .entete-accueil { display: flex; align-items: center; gap: 1rem; }
   .liste-simple { margin: 0.4rem 0 0; padding-left: 1rem; list-style: disc; }
 }

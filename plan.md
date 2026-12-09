@@ -254,11 +254,37 @@ Preuves P3 :
 - Statistiques : le graphique des disponibilités compte aussi les plages et l'astreinte.
 
 ### P4 — Matériel par engin
-- [ ] P4.1 Chaque engin ou type d'engin a une arborescence d'emplacements imbriqués, ordonnés, entièrement modifiable : ajout, modification, déplacement (monter, descendre, changer de parent) et archivage.
-- [ ] P4.2 Chaque emplacement porte son matériel attendu : quantité, pression minimale, niveau minimal de carburant, péremption.
-- [ ] P4.3 Une photo peut illustrer chaque emplacement et chaque matériel. Les fichiers sont privés et contrôlés (type, taille, contenu réel).
-- [ ] P4.4 La fiche de vérification est générée à partir de l'arborescence, et la saisie affiche les photos.
-- [ ] P4.5 Droits de modification : chef de centre, adjoint, formateur et référent matériel. Tout changement est journalisé.
+- [x] P4.1 **terminée** — Chaque engin ou type d'engin a une arborescence d'emplacements imbriqués, ordonnés, entièrement modifiable : ajout, modification, déplacement (monter, descendre, changer de parent) et archivage.
+- [x] P4.2 **terminée** — Chaque emplacement porte son matériel attendu : quantité, pression minimale, niveau minimal de carburant, péremption.
+- [x] P4.3 **terminée** — Une photo peut illustrer chaque emplacement et chaque matériel. Les fichiers sont privés et contrôlés (type, taille, contenu réel).
+- [x] P4.4 **terminée** — La fiche de vérification est générée à partir de l'arborescence, et la saisie affiche les photos.
+- [x] P4.5 **terminée** — Droits de modification : chef de centre, adjoint, formateur et référent matériel. Tout changement est journalisé.
+
+Preuves P4 :
+- Modèles (`materiel/0004`) :
+  - `Compartiment` : emplacement imbriqué d'un type d'engin OU d'un engin (contrainte en base), ordonné et archivable ;
+  - `MaterielAttendu` : article ou libellé, quantité, pression minimale, carburant minimal (0–100 % en base), péremption ;
+  - `PhotoMateriel` : JPEG stocké en base, jamais servi comme fichier statique.
+- Service `materiel/arborescence.py` :
+  - ajout, renommage, monter/descendre, changement de parent avec refus des boucles et des parents d'un autre engin ;
+  - archivage en cascade et restauration ;
+  - matériel attendu avec contrôles de saisie ;
+  - photos contrôlées par leur contenu (Pillow : JPEG, PNG ou WebP, 8 Mo au plus, bombes de décompression refusées), réduites à 1 280 px et ré-encodées sans métadonnées.
+- Écran « Matériel embarqué » (lien depuis la fiche engin) : arbre accessible (`role=tree`), formulaires repliés, infobulles d'aide.
+  - Un engin sans arborescence propre suit celle de son type.
+  - L'écran tient en 20 requêtes au plus pour 3 emplacements et 15 matériels (test).
+- Fiche générée : une étape par emplacement contenant du matériel, un point « quantité » par matériel, plus un point « pression » (critique), « carburant » et « péremption » (critique) quand c'est demandé.
+  - Le résultat est un brouillon de gabarit à relire et publier.
+  - Une nouvelle génération met à jour le brouillon, ou ouvre v+1 après publication.
+  - La saisie terrain affiche la photo de l'emplacement et celle du matériel.
+- Droits :
+  - modification réservée au chef de centre (et à son adjoint, qui porte le même rôle), au formateur, au référent matériel et à l'administrateur ;
+  - chef de garde et agent en lecture seule (403 sur toute action) ;
+  - photo servie seulement à qui lit un engin concerné, en `Cache-Control: private` ;
+  - chaque changement est journalisé (création, modification, archivage).
+- Tests : `materiel/tests/test_arborescence.py`, 28 tests.
+- Contrôle à l'écran (compte référent matériel, FPT MAT) : création de 3 emplacements imbriqués, photo, ARI 4 × ≥ 280 bar + péremption, puis génération et renvoi vers le concepteur, 0 erreur console. Les données d'essai ont été retirées ensuite.
+- Limite connue : l'arborescence d'un type est commune au SDIS ; seul Matoury est en service pour l'instant.
 
 ### P5 — Paramétrage
 - [ ] P5.1 Gestion complète (CRUD) des types d'engins.

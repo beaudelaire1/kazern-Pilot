@@ -1,0 +1,85 @@
+{% load kazern %}{% with c=noeud.compartiment %}
+<li class="noeud" role="treeitem" aria-expanded="true" aria-level="{{ noeud.niveau|add:1 }}" id="c{{ c.pk }}">
+  <div class="noeud-entete">
+    {% if c.photo_id %}<img class="vignette-materiel" src="{% url 'materiel:photo' c.photo_id %}" alt="Photo : {{ c.libelle }}" loading="lazy" width="56" height="56">{% endif %}
+    <strong class="noeud-titre">{{ c.libelle }}</strong>
+    <span class="texte-doux">{{ noeud.attendus|length }} matériel{{ noeud.attendus|length|pluralize:"s" }}</span>
+    {% if modifiable %}
+    <details class="noeud-outils">
+      <summary class="bouton bouton--discret bouton--petit">{% icone "reglages" %}<span>Modifier</span></summary>
+      <div class="noeud-panneau">
+        {% with url=request.path|add:"action/" %}
+        <form class="formulaire-en-ligne" method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="renommer"><input type="hidden" name="compartiment" value="{{ c.pk }}">
+          <label for="ren-{{ c.pk }}">Nom</label><input id="ren-{{ c.pk }}" name="libelle" value="{{ c.libelle }}" required maxlength="100"><button class="bouton bouton--discret bouton--petit" type="submit">Renommer</button></form>
+        <form class="formulaire-en-ligne" method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="ajouter"><input type="hidden" name="parent" value="{{ c.pk }}">
+          <label for="sous-{{ c.pk }}">Sous-emplacement</label><input id="sous-{{ c.pk }}" name="libelle" required maxlength="100" placeholder="Ex. Étagère haute"><button class="bouton bouton--discret bouton--petit" type="submit">{% icone "plus" %}<span>Ajouter</span></button></form>
+        <form class="formulaire-en-ligne" method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="ranger"><input type="hidden" name="compartiment" value="{{ c.pk }}">
+          <label for="par-{{ c.pk }}">Ranger dans</label>
+          <select id="par-{{ c.pk }}" name="parent"><option value="">— Niveau principal —</option>{% for autre in tous %}{% if autre.compartiment.pk != c.pk %}<option value="{{ autre.compartiment.pk }}"{% if autre.compartiment.pk == c.parent_id %} selected{% endif %}>{{ autre.chemin }}</option>{% endif %}{% endfor %}</select>
+          <button class="bouton bouton--discret bouton--petit" type="submit">Déplacer</button></form>
+        <form class="formulaire-en-ligne" method="post" action="{{ url }}" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="photo"><input type="hidden" name="compartiment" value="{{ c.pk }}">
+          <label for="ph-{{ c.pk }}">Photo</label><input id="ph-{{ c.pk }}" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required><button class="bouton bouton--discret bouton--petit" type="submit">Envoyer</button></form>
+        <div class="groupe-boutons">
+          <form method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="monter"><input type="hidden" name="compartiment" value="{{ c.pk }}"><button class="bouton-icone" type="submit">{% icone "fleche-haut" libelle="Monter "|add:c.libelle %}</button></form>
+          <form method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="descendre"><input type="hidden" name="compartiment" value="{{ c.pk }}"><button class="bouton-icone" type="submit">{% icone "fleche-bas" libelle="Descendre "|add:c.libelle %}</button></form>
+          {% if c.photo_id %}<form method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="photo"><input type="hidden" name="retirer" value="1"><input type="hidden" name="compartiment" value="{{ c.pk }}"><button class="bouton bouton--discret bouton--petit" type="submit">Retirer la photo</button></form>{% endif %}
+          <form method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="archiver"><input type="hidden" name="compartiment" value="{{ c.pk }}"><button class="bouton bouton--danger bouton--petit" type="submit">Archiver</button></form>
+        </div>
+        {% endwith %}
+      </div>
+    </details>
+    {% endif %}
+  </div>
+
+  {% if noeud.attendus or modifiable %}
+  <table class="table attendus">
+    <caption class="sr-only">Matériel attendu : {{ c.libelle }}</caption>
+    <thead><tr><th scope="col">Matériel</th><th scope="col" class="chiffres">Qté</th><th scope="col">Contrôles</th>{% if modifiable %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for a in noeud.attendus %}
+      <tr id="a{{ a.pk }}">
+        <td>{% if a.photo_id %}<img class="vignette-materiel vignette-materiel--petite" src="{% url 'materiel:photo' a.photo_id %}" alt="Photo : {{ a.nom }}" loading="lazy" width="40" height="40">{% endif %}{{ a.nom }}{% if a.article_id and a.libelle %} <span class="texte-doux">({{ a.article.code }})</span>{% endif %}</td>
+        <td class="chiffres">{{ a.quantite }}</td>
+        <td>{% if a.pression_min is not None %}<span class="puce">≥ {{ a.pression_min }} bar</span> {% endif %}{% if a.carburant_min is not None %}<span class="puce">carburant ≥ {{ a.carburant_min }} %</span> {% endif %}{% if a.peremption %}<span class="puce">péremption</span>{% endif %}{% if a.pression_min is None and a.carburant_min is None and not a.peremption %}<span class="texte-doux">présence</span>{% endif %}</td>
+        {% if modifiable %}
+        <td class="actions-ligne">
+          {% with url=request.path|add:"action/" %}
+          <form method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="monter_attendu"><input type="hidden" name="attendu" value="{{ a.pk }}"><button class="bouton-icone" type="submit">{% icone "fleche-haut" libelle="Monter "|add:a.nom %}</button></form>
+          <form method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="descendre_attendu"><input type="hidden" name="attendu" value="{{ a.pk }}"><button class="bouton-icone" type="submit">{% icone "fleche-bas" libelle="Descendre "|add:a.nom %}</button></form>
+          <details class="noeud-outils">
+            <summary class="bouton-icone">{% icone "reglages" libelle="Modifier "|add:a.nom %}</summary>
+            <div class="noeud-panneau">
+              <form class="formulaire-attendu" method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="modifier_attendu"><input type="hidden" name="attendu" value="{{ a.pk }}">
+                {% include "materiel/_champs_attendu.html" with prefixe="m" num=a.pk %}
+                <button class="bouton bouton--principal bouton--petit" type="submit">Enregistrer</button></form>
+              <form class="formulaire-en-ligne" method="post" action="{{ url }}" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="photo"><input type="hidden" name="attendu" value="{{ a.pk }}">
+                <label for="pha-{{ a.pk }}">Photo</label><input id="pha-{{ a.pk }}" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required><button class="bouton bouton--discret bouton--petit" type="submit">Envoyer</button></form>
+              <form method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="archiver_attendu"><input type="hidden" name="attendu" value="{{ a.pk }}"><button class="bouton bouton--danger bouton--petit" type="submit">Retirer ce matériel</button></form>
+            </div>
+          </details>
+          {% endwith %}
+        </td>
+        {% endif %}
+      </tr>
+    {% empty %}
+      <tr><td colspan="{% if modifiable %}4{% else %}3{% endif %}" class="texte-doux">Aucun matériel attendu ici.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if modifiable %}
+  <details class="ajout-attendu">
+    <summary class="bouton bouton--discret bouton--petit">{% icone "plus" %}<span>Matériel attendu dans « {{ c.libelle }} »</span></summary>
+    <form class="formulaire-attendu" method="post" action="{{ request.path }}action/">{% csrf_token %}<input type="hidden" name="action" value="ajouter_attendu"><input type="hidden" name="compartiment" value="{{ c.pk }}">
+      {% include "materiel/_champs_attendu.html" with a=None prefixe="n" num=c.pk %}
+      <button class="bouton bouton--principal bouton--petit" type="submit">Ajouter</button></form>
+  </details>
+  {% endif %}
+  {% endif %}
+
+  {% if noeud.enfants %}
+  <ul class="arbre" role="group">
+    {% for noeud in noeud.enfants %}{% include "materiel/_noeud.html" %}{% endfor %}
+  </ul>
+  {% endif %}
+</li>
+{% endwith %}

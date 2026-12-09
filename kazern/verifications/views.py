@@ -192,7 +192,9 @@ def _rendre_saisie(request, *, fiche=None, engin=None, version=None):
                     element["unite"] = articles[int(e["article"])].unite
             elements.append(element)
         if elements:
-            sections.append({"id": s["id"], "titre": s["titre"], "elements": elements})
+            sections.append(
+                {"id": s["id"], "titre": s["titre"], "elements": elements, "illustration": s.get("illustration")}
+            )
     donnees = {
         "fiche": str(fiche.uid) if fiche else str(uuid.uuid4()),
         "version": version.pk,

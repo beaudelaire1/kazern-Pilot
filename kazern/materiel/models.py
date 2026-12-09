@@ -3,6 +3,7 @@
 import uuid
 
 from django.db import models
+from django.db.models import Q
 
 
 class TypeEngin(models.Model):
@@ -346,3 +347,80 @@ class SuiviAnomalie(models.Model):
     @property
     def libelle_vers(self) -> str:
         return Anomalie.Statut(self.vers).label
+
+
+# --- Arborescence du matériel par engin (P4) -----------------------------------------------------
+
+
+class PhotoMateriel(models.Model):
+    """Photo d'un emplacement ou d'un matériel : JPEG recompressé, sans métadonnées, servi après contrôle d'accès."""
+
+    contenu = models.BinaryField()
+    largeur = models.PositiveSmallIntegerField()
+    hauteur = models.PositiveSmallIntegerField()
+    ajoutee_le = models.DateTimeField(auto_now_add=True)
+    ajoutee_par = models.ForeignKey("comptes.Utilisateur", on_delete=models.SET_NULL, null=True, related_name="+")
+
+    def __str__(self):
+        return f"Photo matériel {self.pk}"
+
+
+class Compartiment(models.Model):
+    """Emplacement imbriqué d'un type d'engin ou d'un engin : cabine, coffre, étagère, sac (P4.1)."""
+
+    type_engin = models.ForeignKey(
+        TypeEngin, on_delete=models.CASCADE, null=True, blank=True, related_name="compartiments"
+    )
+    engin = models.ForeignKey(Engin, on_delete=models.CASCADE, null=True, blank=True, related_name="compartiments")
+    parent = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True, related_name="enfants")
+    libelle = models.CharField("emplacement", max_length=100)
+    ordre = models.PositiveSmallIntegerField(default=0)
+    actif = models.BooleanField(default=True, help_text="Décoché : archivé, n'apparaît plus sur les fiches")
+    photo = models.ForeignKey(PhotoMateriel, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["ordre", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                name="compartiment_un_proprietaire",
+                condition=Q(type_engin__isnull=False, engin__isnull=True)
+                | Q(type_engin__isnull=True, engin__isnull=False),
+            )
+        ]
+
+    def __str__(self):
+        return self.libelle
+
+    @property
+    def proprietaire(self):
+        return self.engin if self.engin_id else self.type_engin
+
+
+class MaterielAttendu(models.Model):
+    """Matériel attendu dans un emplacement, avec ses seuils de contrôle (P4.2)."""
+
+    compartiment = models.ForeignKey(Compartiment, on_delete=models.CASCADE, related_name="attendus")
+    article = models.ForeignKey(Article, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    libelle = models.CharField(max_length=150, blank=True, help_text="Vide : libellé de l'article")
+    quantite = models.PositiveIntegerField(default=1)
+    pression_min = models.DecimalField("pression minimale (bar)", max_digits=5, decimal_places=1, null=True, blank=True)
+    carburant_min = models.PositiveSmallIntegerField("carburant minimal (%)", null=True, blank=True)
+    peremption = models.BooleanField("contrôler la péremption", default=False)
+    ordre = models.PositiveSmallIntegerField(default=0)
+    actif = models.BooleanField(default=True)
+    photo = models.ForeignKey(PhotoMateriel, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["ordre", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                name="carburant_min_pourcentage", condition=Q(carburant_min__isnull=True) | Q(carburant_min__lte=100)
+            )
+        ]
+
+    def __str__(self):
+        return self.nom
+
+    @property
+    def nom(self) -> str:
+        return self.libelle or (self.article.libelle if self.article_id else "Matériel")

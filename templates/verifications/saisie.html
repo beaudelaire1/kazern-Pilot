@@ -28,9 +28,11 @@
         <h3 class="carte-titre" id="etape-{{ s.id }}"><span class="pastille-code">{{ forloop.counter }}/{{ donnees.sections|length }}</span> {{ s.titre }}</h3>
         <button class="bouton bouton--discret bouton--petit" type="button" data-tout-conforme>{% icone "coche" %}<span>Tout conforme</span></button>
       </div>
+      {% if s.illustration %}<img class="vignette-saisie" src="{% url 'materiel:photo' s.illustration %}" alt="Emplacement : {{ s.titre }}" loading="lazy">{% endif %}
       {% for e in s.elements %}
       <fieldset class="point{% if e.critique %} point--critique{% endif %}" data-element="{{ e.id }}" data-type="{{ e.type }}">
         <legend class="point-libelle">{{ e.libelle }}{% if e.aide %} {% infobulle e.aide "Aide : "|add:e.libelle %}{% endif %}{% if e.critique %} <span class="puce puce--critique">{% icone "alerte" %}Critique</span>{% endif %}</legend>
+        {% if e.illustration %}<img class="vignette-materiel" src="{% url 'materiel:photo' e.illustration %}" alt="Photo : {{ e.libelle }}" loading="lazy" width="56" height="56">{% endif %}
         {% if e.type == "etat" %}
           <div class="choix-etat" role="radiogroup">
             <label class="choix choix--ok"><input type="radio" name="{{ e.id }}-etat" value="ok"><span>{% icone "coche" %}OK</span></label>
