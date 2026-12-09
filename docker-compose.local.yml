@@ -1,0 +1,35 @@
+# Essai complet sur un poste (Windows, macOS ou Linux) avec Docker Desktop.
+#   docker compose -f docker-compose.local.yml up --build
+# puis ouvrir http://localhost:8000 — comptes de démonstration, mot de passe Demo-Kazern-973.
+# Données fictives uniquement. Repartir de zéro : docker compose -f docker-compose.local.yml down -v
+services:
+  db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_USER: kazern, POSTGRES_PASSWORD: kazern, POSTGRES_DB: kazern}
+    volumes: [kazern-local:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kazern"]
+      interval: 3s
+      retries: 20
+
+  web:
+    build: .
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DJANGO_DEBUG: "1"
+      DATABASE_URL: postgres://kazern:kazern@db:5432/kazern
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+      KAZERN_NOM_INSTANCE: SDIS 973 — essai local
+      KAZERN_URL_PUBLIQUE: http://localhost:8000
+    ports: ["8000:8000"]
+    command:
+      - sh
+      - -c
+      - >-
+        python manage.py migrate --noinput &&
+        python manage.py donnees_demo &&
+        exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --access-logfile -
+
+volumes:
+  kazern-local:

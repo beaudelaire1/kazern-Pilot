@@ -7,19 +7,47 @@ c'est le fil conducteur du projet.
 **Pile** (spec 21.1) : Python 3.12, Django 5.2 LTS, PostgreSQL 16, htmx, Tailwind CSS, JavaScript natif
 (aucun framework), Celery + Redis, déploiement Docker sur Coolify.
 
-## Démarrer en local
+## Essayer l'application sur son PC (le plus simple)
+
+Prérequis : [Docker Desktop](https://www.docker.com/products/docker-desktop/) installé et lancé.
+Dans un terminal (PowerShell sous Windows), depuis le dossier du projet :
+
+```powershell
+docker compose -f docker-compose.local.yml up --build
+```
+
+Au premier lancement, la construction prend quelques minutes. Quand le terminal affiche
+`Listening at: http://0.0.0.0:8000`, ouvrir **http://localhost:8000**.
+
+Comptes de démonstration (données fictives), mot de passe `Demo-Kazern-973` :
+
+| Identifiant | Rôle | À tester |
+|-------------|------|----------|
+| `agent` | Agent SPV, Cayenne | tableau de bord, mes données, notifications |
+| `garde` | Chef de garde, Cayenne | annuaire avec coordonnées, conformité des compétences |
+| `chef` | Chef de centre, Cayenne | double authentification, création d'agent, échéances, éligibilité |
+| `rh` | Gestionnaire RH, groupement | fiches, aptitude, documents, demandes de rectification |
+| `aptitude` | Référent aptitude (SSSM) | décisions d'aptitude |
+
+`chef`, `rh` et `aptitude` exigent la double authentification : à la première connexion, scanner
+le QR code avec une application d'authentification (Google Authenticator, Microsoft
+Authenticator, FreeOTP…), puis saisir le code à 6 chiffres. Les e-mails (invitations…)
+s'affichent dans le terminal au lieu d'être envoyés.
+
+Arrêter : `Ctrl+C`. Repartir d'une base vierge : `docker compose -f docker-compose.local.yml down -v`.
+
+## Développer en local
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements/dev.txt
 npm install && npm run css          # compile static/css/kazern.css (npm run css:watch en continu)
-cp .env.example .env                # DEBUG, SQLite et tâches synchrones par défaut
+docker compose -f docker-compose.dev.yml up -d   # PostgreSQL 16 et Redis
+cp .env.example .env                # DEBUG ; base postgres://kazern:kazern@localhost:5432/kazern
 python manage.py migrate
-python manage.py createsuperuser
+python manage.py donnees_demo       # jeu de données fictif et comptes de démonstration
 python manage.py runserver
 ```
-
-Pour travailler sur PostgreSQL et Redis, renseignez `DATABASE_URL` et `REDIS_URL` dans `.env`.
 
 ## Tests et qualité
 
