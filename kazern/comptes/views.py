@@ -55,6 +55,7 @@ def double_authentification(request):
             "enrolement": enrolement,
             "qr": services.qr_svg(appareil) if enrolement else "",
             "secret": appareil.secret if enrolement else "",
+            "lien_application": services.uri_totp(appareil) if enrolement else "",
             "obligatoire": exige_double_authentification(request.user),
             "next": _suivant(request),
         },

@@ -87,6 +87,8 @@ def test_qr_totp_redimensionnable_et_stable_au_rechargement(client, django_user_
     # viewBox sans width/height figés : le CSS peut réduire le QR sans le rogner.
     assert "<svg viewBox=" in page and '<svg width="' not in page
     secret = AppareilTOTP.objects.get(utilisateur=u).secret
+    # Sur le téléphone qui affiche la page, impossible de scanner : lien direct vers l'application.
+    assert 'href="otpauth://totp/' in page and f"secret={secret}" in page
     # Recharger la page après le scan ne doit pas changer le secret déjà enregistré par l'application.
     client.get(reverse("comptes:double_authentification"))
     assert AppareilTOTP.objects.get(utilisateur=u).secret == secret

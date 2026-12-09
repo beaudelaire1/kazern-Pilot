@@ -56,8 +56,12 @@ def preparer_totp(utilisateur) -> AppareilTOTP:
     return appareil
 
 
+def uri_totp(appareil: AppareilTOTP) -> str:
+    return totp.uri_provisionnement(appareil.secret, appareil.utilisateur.username, settings.KAZERN_NOM_INSTANCE)
+
+
 def qr_svg(appareil: AppareilTOTP) -> str:
-    uri = totp.uri_provisionnement(appareil.secret, appareil.utilisateur.username, settings.KAZERN_NOM_INSTANCE)
+    uri = uri_totp(appareil)
     # omitsize : viewBox au lieu de width/height fixes, pour que le CSS redimensionne le QR
     # au lieu de le rogner. border=4 : zone de silence minimale exigée par la norme QR.
     return segno.make(uri, error="m").svg_inline(scale=1, dark="#000000", light="#FFFFFF", border=4, omitsize=True)

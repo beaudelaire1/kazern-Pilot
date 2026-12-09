@@ -11,10 +11,11 @@
   {% if enrolement %}
     <ol class="etapes">
       <li>Ouvrez une application d'authentification (FreeOTP, Aegis, Google Authenticator…).</li>
-      <li>Scannez ce code, ou saisissez la clé manuellement.</li>
+      <li>Scannez ce code depuis un autre écran. Sur le téléphone qui affiche cette page, touchez « Ajouter à l'application » ou saisissez la clé.</li>
       <li>Entrez le code à 6 chiffres affiché.</li>
     </ol>
     <div class="qr">{{ qr|safe }}</div>
+    <a class="bouton bouton--discret bouton--large" href="{{ lien_application }}">Ajouter à l'application d'authentification</a>
     <p class="cle-secrete"><span class="texte-doux">Clé :</span> <code id="cle-totp">{{ secret }}</code>
       <button class="bouton bouton--discret" type="button" data-copier="cle-totp">Copier la clé</button></p>
     {% if obligatoire %}<p class="texte-doux">Votre rôle exige la double authentification.</p>{% endif %}
