@@ -179,11 +179,13 @@ class Command(BaseCommand):
                     utilisateur=utilisateur
                 )
         self._planning(sdis, principal, secondaire, aleatoire)
+        self._comptes_de_garde(principal, mot_de_passe)
         self._materiel(sdis, principal)
         self._registre(principal)
         self.stdout.write(
             self.style.SUCCESS(
-                f"Démo prête : comptes chef, garde, materiel, rh, agent, aptitude (mot de passe : {mot_de_passe})."
+                "Démo prête : comptes chef, garde, materiel, rh, agent, aptitude, conducteur, equipier "
+                f"(mot de passe : {mot_de_passe})."
             )
         )
 
@@ -254,6 +256,41 @@ class Command(BaseCommand):
             services.creer_planning(cis, mois + relativedelta(months=1))
         self.stdout.write(f"Plannings créés : {Planning.objects.count()}")
         self._confirmations(principal)
+
+    def _comptes_de_garde(self, principal, mot_de_passe):
+        """Comptes « conducteur » et « equipier » : les agents qui tiennent ces postes du VSAV sur la garde en cours."""
+        from kazern.planning.models import AffectationGarde
+        from kazern.verifications.services import creneau_en_cours
+
+        creneau = creneau_en_cours(principal, timezone.now())
+        if creneau is None:
+            return
+        Utilisateur = get_user_model()
+        for identifiant, prenom, fonction in (
+            ("conducteur", "Conducteur", "conducteur"),
+            ("equipier", "Équipier", "equipier"),
+        ):
+            if Utilisateur.objects.filter(username=identifiant).exists():
+                continue
+            affectation = (
+                AffectationGarde.objects.filter(
+                    creneau=creneau,
+                    engin__type__code="VSAV",
+                    poste__fonction=fonction,
+                    agent__utilisateur__isnull=True,
+                )
+                .select_related("agent")
+                .order_by("poste__ordre")
+                .first()
+            )
+            if affectation is None:
+                continue
+            utilisateur = Utilisateur.objects.create_user(
+                identifiant, password=mot_de_passe, first_name=prenom, last_name="VSAV"
+            )
+            Habilitation.objects.create(utilisateur=utilisateur, role=Role.AGENT, cis=principal)
+            affectation.agent.utilisateur = utilisateur
+            affectation.agent.save(update_fields=["utilisateur"])
 
     def _confirmations(self, principal):
         """Demandes de confirmation des prochains jours, avec quelques réponses déjà reçues."""
@@ -432,81 +469,119 @@ class Command(BaseCommand):
         def section(titre, elements):
             return {"id": verifs.nouvel_identifiant(), "titre": titre, "elements": elements}
 
-        structure_vsav = {
-            "sections": [
-                section(
-                    "Extérieur et signalisation",
-                    [
-                        element("Gyrophares et deux-tons", "etat", critique=True),
-                        element("Éclairage et clignotants", "etat"),
-                        element("Pneumatiques (état, pression)", "etat"),
-                        element("Carburant", "valeur", min=50, unite="%", aide="Faire le plein sous la moitié"),
-                    ],
-                ),
-                section(
-                    "Cellule sanitaire",
-                    [
-                        element("Pression oxygène principal", "valeur", min=150, unite="bar", critique=True),
-                        element("Bouteilles d'oxygène portables", "quantite", article=a["o2"].pk, attendu=2),
-                        element("Défibrillateur : voyant vert, électrodes", "etat", critique=True),
-                        element("Aspirateur de mucosités", "etat", critique=True),
-                        element("Couvertures de survie", "quantite", article=a["couvertures"].pk, attendu=4),
-                        element("Gants nitrile", "quantite", article=a["gants"].pk, attendu=2),
-                    ],
-                ),
-                section(
-                    "Sac de premiers secours",
-                    [
-                        element("Compresses stériles", "quantite", article=a["compresses"].pk, attendu=20),
-                        element("Pansements compressifs", "quantite", article=a["pansements"].pk, attendu=6),
-                        element("Sérum physiologique", "quantite", article=a["serum"].pk, attendu=10),
-                        element("Dates de péremption contrôlées", "etat"),
-                    ],
-                ),
-                section("Pour finir", [element("Remarques", "texte"), element("Photo du tableau de bord", "photo")]),
-            ]
-        }
-        structure_fpt = {
-            "sections": [
-                section(
-                    "Moteur et pompe",
-                    [
-                        element("Niveau d'huile moteur", "etat"),
-                        element("Pompe : amorçage et mise en pression", "etat", critique=True),
-                        element("Niveau de la citerne", "valeur", min=90, max=100, unite="%"),
-                    ],
-                ),
-                section(
-                    "Armement",
-                    [
-                        element("Tuyaux DN 70", "quantite", article=a["tuyaux"].pk, attendu=8),
-                        element("Lances à débit variable", "quantite", article=a["lances"].pk, attendu=4),
-                        element("ARI : pression des bouteilles", "valeur", min=270, unite="bar", critique=True),
-                        element("Signalisation et balisage", "etat"),
-                    ],
-                ),
-            ]
-        }
-        g_vsav = verifs.creer_gabarit(
-            sdis,
-            "Prise de garde VSAV",
-            type_engin=types["VSAV"],
-            structure=structure_vsav,
-            description="Contrôle complet à chaque relève",
-        )
-        g_fpt = verifs.creer_gabarit(sdis, "Vérification FPT", type_engin=types["FPT"], structure=structure_fpt)
-        for g in (g_vsav, g_fpt):
+        # Chaque engin a plusieurs parties, chacune confiée à un poste de la garde.
+        parties = [
+            (
+                "VSAV — partie conducteur",
+                "VSAV",
+                "conducteur",
+                "Cabine, niveaux, pneus, éclairage, carburant, radio",
+                [
+                    section(
+                        "Extérieur et signalisation",
+                        [
+                            element("Gyrophares et deux-tons", "etat", critique=True),
+                            element("Éclairage et clignotants", "etat"),
+                            element("Pneumatiques (état, pression)", "etat"),
+                        ],
+                    ),
+                    section(
+                        "Cabine et niveaux",
+                        [
+                            element("Niveau d'huile moteur", "etat"),
+                            element("Carburant", "valeur", min=50, unite="%", aide="Faire le plein sous la moitié"),
+                            element("Radio : essai avec le CTA", "etat", critique=True),
+                            element("Photo du tableau de bord", "photo"),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                "VSAV — cellule sanitaire",
+                "VSAV",
+                "equipier",
+                "Oxygène, DSA, sacs et consommables",
+                [
+                    section(
+                        "Cellule sanitaire",
+                        [
+                            element("Pression oxygène principal", "valeur", min=150, unite="bar", critique=True),
+                            element("Bouteilles d'oxygène portables", "quantite", article=a["o2"].pk, attendu=2),
+                            element("Défibrillateur : voyant vert, électrodes", "etat", critique=True),
+                            element("Aspirateur de mucosités", "etat", critique=True),
+                            element("Couvertures de survie", "quantite", article=a["couvertures"].pk, attendu=4),
+                            element("Gants nitrile", "quantite", article=a["gants"].pk, attendu=2),
+                        ],
+                    ),
+                    section(
+                        "Sac de premiers secours",
+                        [
+                            element("Compresses stériles", "quantite", article=a["compresses"].pk, attendu=20),
+                            element("Pansements compressifs", "quantite", article=a["pansements"].pk, attendu=6),
+                            element("Sérum physiologique", "quantite", article=a["serum"].pk, attendu=10),
+                            element("Dates de péremption contrôlées", "etat"),
+                            element("Remarques", "texte"),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                "FPT — partie conducteur",
+                "FPT",
+                "conducteur",
+                "Moteur, pompe, citerne, pneus, éclairage",
+                [
+                    section(
+                        "Moteur et pompe",
+                        [
+                            element("Niveau d'huile moteur", "etat"),
+                            element("Pompe : amorçage et mise en pression", "etat", critique=True),
+                            element("Niveau de la citerne", "valeur", min=90, max=100, unite="%"),
+                        ],
+                    ),
+                    section(
+                        "Extérieur",
+                        [
+                            element("Gyrophares et deux-tons", "etat", critique=True),
+                            element("Pneumatiques (état, pression)", "etat"),
+                            element("Radio : essai avec le CTA", "etat", critique=True),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                "FPT — matériel et ARI",
+                "FPT",
+                "equipier",
+                "ARI, tuyaux, lances, balisage",
+                [
+                    section(
+                        "Armement",
+                        [
+                            element("Tuyaux DN 70", "quantite", article=a["tuyaux"].pk, attendu=8),
+                            element("Lances à débit variable", "quantite", article=a["lances"].pk, attendu=4),
+                            element("ARI : pression des bouteilles", "valeur", min=270, unite="bar", critique=True),
+                            element("Signalisation et balisage", "etat"),
+                        ],
+                    ),
+                ],
+            ),
+        ]
+        gabarits = {}
+        for nom, type_code, fonction, description, sections in parties:
+            g = verifs.creer_gabarit(
+                sdis,
+                nom,
+                type_engin=types[type_code],
+                structure={"sections": sections},
+                description=description,
+                fonction=fonction,
+            )
             verifs.publier(g.brouillon(), chef)
-        Planification.objects.create(gabarit=g_vsav, cis=principal, periodicite=Periodicite.PRISE_DE_GARDE)
-        Planification.objects.create(gabarit=g_fpt, cis=principal, periodicite=Periodicite.PRISE_DE_GARDE)
-        Planification.objects.create(
-            gabarit=g_fpt,
-            cis=principal,
-            periodicite=Periodicite.HEBDOMADAIRE,
-            jour_semaine=0,
-            fonction="conducteur",
-            delai_heures=8,
-        )
+            Planification.objects.create(
+                gabarit=g, cis=principal, periodicite=Periodicite.PRISE_DE_GARDE, fonction=fonction
+            )
+            gabarits[nom] = g
         hier = aujourd_hui - timedelta(days=1)
         verifs.planifier(hier, principal)
         verifs.planifier(aujourd_hui, principal)
@@ -520,8 +595,10 @@ class Command(BaseCommand):
                     reponses[e["id"]] = {"valeur": str(fiche.attendus.get(e["id"], e.get("attendu", 0)))}
                 elif e["type"] == "valeur":
                     reponses[e["id"]] = {"valeur": str(e.get("max") or (e.get("min", 0) + 20))}
+            par_libelle = {e["libelle"]: e["id"] for e in fiche.version.elements()}
             for libelle, reponse in ecarts:
-                reponses[next(e["id"] for e in fiche.version.elements() if e["libelle"] == libelle)] = reponse
+                if libelle in par_libelle:  # chaque partie ne porte que ses propres points
+                    reponses[par_libelle[libelle]] = reponse
             if auteur is None:
                 agent = fiche.assignee_a
                 auteur = agent.utilisateur if agent and agent.utilisateur else chef
@@ -543,17 +620,22 @@ class Command(BaseCommand):
             remplir(fiche, [("Éclairage et clignotants", {"etat": "nok", "commentaire": "Feu arrière droit grillé"})])
         for fiche in Fiche.objects.filter(cis=principal, prevue_le=hier, engin=fpt):
             remplir(fiche)
-        apres = verifs.fiche_ponctuelle(fpt, gabarit=g_fpt, par=chef)
+        # Retour d'intervention : le conducteur et l'équipier du FPT vérifient chacun leur partie.
+        garde = get_user_model().objects.get(username="garde")
         remplir(
-            apres,
+            verifs.fiche_ponctuelle(fpt, gabarit=gabarits["FPT — partie conducteur"], par=chef),
             [
                 (
                     "Pompe : amorçage et mise en pression",
                     {"etat": "nok", "commentaire": "Désamorçage après 2 min, fuite au presse-étoupe"},
-                ),
-                ("Tuyaux DN 70", {"valeur": "6", "commentaire": "2 tuyaux restés sur intervention"}),
+                )
             ],
-            auteur=get_user_model().objects.get(username="garde"),
+            auteur=garde,
+        )
+        remplir(
+            verifs.fiche_ponctuelle(fpt, gabarit=gabarits["FPT — matériel et ARI"], par=chef),
+            [("Tuyaux DN 70", {"valeur": "6", "commentaire": "2 tuyaux restés sur intervention"})],
+            auteur=garde,
         )
         clim = materiel.creer_anomalie(
             principal,

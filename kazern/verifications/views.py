@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 from kazern.comptes.models import Role
 from kazern.comptes.perimetre import a_role, cis_accessibles
 from kazern.core.vues import choisir_cis, exiger, refuser
-from kazern.materiel.models import Article, Engin, StatutEngin
+from kazern.materiel.models import Article, Engin, Fonction, StatutEngin
 
 from . import forms, services
 from .models import Conflit, Fiche, Gabarit, Periodicite, PhotoFiche, Planification, TypeElement
@@ -40,13 +40,10 @@ def _cis_lisibles(request) -> set[int]:
     return ids
 
 
-def peut_saisir(request, objet) -> bool:
-    """Fiche assignée à l'agent, ou chef d'agrès / référent matériel du CIS."""
-    if isinstance(objet, Fiche):
-        agent = _agent(request)
-        if agent is not None and objet.assignee_a_id == agent.pk:
-            return True
-        return a_role(request.user, ROLES_SIGNATURE, objet.cis_id)
+def peut_saisir(request, objet, postes: set | None = None) -> bool:
+    """Fiche dont l'agent tient le poste sur la garde, ou chef d'agrès / référent matériel du CIS."""
+    if isinstance(objet, Fiche) and services.fiche_de_l_agent(objet, _agent(request), postes):
+        return True
     return a_role(request.user, ROLES_SIGNATURE, objet.cis_id)
 
 
@@ -61,6 +58,28 @@ def _onglets(request, cis):
 # --- Mes vérifications -------------------------------------------------------------------
 
 
+def _avancement(fiches, engins) -> list[dict]:
+    """Pour chaque engin, ses parties du jour et leur état (vue chef d'agrès / chef de garde)."""
+    par_engin = {}
+    for f in fiches:
+        par_engin.setdefault(f.engin_id, []).append(f)
+    lignes = []
+    for engin in [*engins, None]:
+        parties = sorted(par_engin.get(engin.pk if engin else None, []), key=lambda f: (f.version.gabarit.nom, f.pk))
+        if not parties:
+            continue
+        lignes.append(
+            {
+                "engin": engin,
+                "parties": parties,
+                "faites": sum(f.statut == Fiche.Statut.SIGNEE for f in parties),
+                "total": len(parties),
+                "retard": any(f.retard for f in parties),
+            }
+        )
+    return lignes
+
+
 @login_required
 def a_faire(request):
     cis, centres = choisir_cis(request)
@@ -71,24 +90,30 @@ def a_faire(request):
     fiches = (
         Fiche.objects.filter(cis=cis, prevue_le__range=(aujourd_hui - timedelta(days=1), aujourd_hui))
         .exclude(statut=Fiche.Statut.ANNULEE)
-        .select_related("engin__type", "version__gabarit", "assignee_a", "creneau__modele")
+        .select_related("engin__type", "version__gabarit", "planification", "assignee_a", "creneau__modele")
         .order_by("statut", "echeance")
     )
     fiches = [f for f in fiches if f.statut == Fiche.Statut.A_FAIRE or f.prevue_le == aujourd_hui]
+    postes = services.postes_tenus(agent, {f.creneau_id for f in fiches if f.creneau_id})
     for f in fiches:
+        services.reassigner(f)  # la feuille de garde a pu changer depuis la création de la fiche
         f.retard = f.en_retard(maintenant)
-        f.a_moi = agent is not None and f.assignee_a_id == agent.pk
-        f.saisissable = f.statut == Fiche.Statut.A_FAIRE and peut_saisir(request, f)
+        f.a_moi = services.fiche_de_l_agent(f, agent, postes)
+        f.saisissable = f.statut == Fiche.Statut.A_FAIRE and peut_saisir(request, f, postes)
     a_faire = [f for f in fiches if f.statut == Fiche.Statut.A_FAIRE]
     signer_libre = a_role(request.user, ROLES_SIGNATURE, cis.pk)
+    # Chef d'agrès (rôle ou poste tenu sur la garde) et chef de garde suivent chaque engin, partie par partie.
+    voit_avancement = a_role(request.user, (*ROLES_SUIVI, Role.CHEF_AGRES), cis.pk) or any(
+        fonction == Fonction.CHEF_AGRES for _, _, fonction in postes
+    )
+    engins = list(Engin.objects.filter(cis=cis).exclude(statut=StatutEngin.REFORME).select_related("type"))
     contexte = _onglets(request, cis) | {
         "centres": centres,
         "mes_fiches": [f for f in a_faire if f.a_moi],
-        "autres": [f for f in a_faire if not f.a_moi],
-        "faites": [f for f in fiches if f.statut == Fiche.Statut.SIGNEE],
-        "engins": Engin.objects.filter(cis=cis).exclude(statut=StatutEngin.REFORME).select_related("type")
-        if signer_libre
-        else [],
+        "avancement": _avancement(fiches, engins) if voit_avancement else [],
+        "autres": [] if voit_avancement else [f for f in a_faire if not f.a_moi],
+        "faites": [] if voit_avancement else [f for f in fiches if f.statut == Fiche.Statut.SIGNEE],
+        "engins": engins if signer_libre else [],
         "compte": {
             "a_faire": len(a_faire),
             "retard": sum(f.retard for f in a_faire),
@@ -157,8 +182,13 @@ def saisie(request, uid):
 def engin_direct(request, pk):
     """Accès direct par QR code : la fiche du moment, sinon une vérification ponctuelle."""
     engin = get_object_or_404(Engin.objects.select_related("cis__groupement", "type"), pk=pk)
-    fiche = services.fiche_du_moment(engin)
-    if fiche is not None and peut_saisir(request, fiche):
+    # Plusieurs parties à faire sur cet engin : d'abord celle du poste tenu par l'agent.
+    candidates = services.fiches_du_moment(engin)
+    agent = _agent(request)
+    fiche = next((f for f in candidates if services.fiche_de_l_agent(f, agent)), None) or next(
+        (f for f in candidates if peut_saisir(request, f)), None
+    )
+    if fiche is not None:
         services.actualiser_version(fiche)
         return _rendre_saisie(request, fiche=fiche)
     if not peut_saisir(request, engin):
@@ -337,7 +367,12 @@ def gabarits(request):
     if request.method == "POST" and formulaire.is_valid():
         d = formulaire.cleaned_data
         gabarit = services.creer_gabarit(
-            cis.groupement.sdis, d["nom"], type_engin=d["type_engin"], cis=cis, description=d["description"]
+            cis.groupement.sdis,
+            d["nom"],
+            type_engin=d["type_engin"],
+            cis=cis,
+            description=d["description"],
+            fonction=d["fonction"],
         )
         services.ajouter_section(gabarit.brouillon(), "Contrôles extérieurs")
         return redirect("verifications:concepteur", pk=gabarit.pk)

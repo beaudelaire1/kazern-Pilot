@@ -50,8 +50,10 @@ def nouvel_identifiant() -> str:
 # --- Concepteur (spec 10.1) --------------------------------------------------------------
 
 
-def creer_gabarit(sdis, nom: str, *, type_engin=None, cis=None, description="", structure=None) -> Gabarit:
-    gabarit = Gabarit.objects.create(sdis=sdis, nom=nom, type_engin=type_engin, cis=cis, description=description)
+def creer_gabarit(sdis, nom: str, *, type_engin=None, cis=None, description="", structure=None, fonction="") -> Gabarit:
+    gabarit = Gabarit.objects.create(
+        sdis=sdis, nom=nom, type_engin=type_engin, cis=cis, description=description, fonction=fonction
+    )
     VersionGabarit.objects.create(gabarit=gabarit, numero=1, structure=structure or {"sections": []})
     return gabarit
 
@@ -196,6 +198,51 @@ def assigne(creneau: Creneau | None, engin: Engin | None, fonction: str):
     return affectation.agent if affectation else None
 
 
+def postes_tenus(agent, creneaux_ids) -> set[tuple[int, int | None, str]]:
+    """(créneau, engin, fonction) de chaque poste que l'agent tient sur ces créneaux."""
+    if agent is None:
+        return set()
+    return set(
+        AffectationGarde.objects.filter(agent=agent, creneau_id__in=creneaux_ids).values_list(
+            "creneau_id", "engin_id", "poste__fonction"
+        )
+    )
+
+
+def fiche_de_l_agent(fiche: Fiche, agent, postes: set | None = None) -> bool:
+    """La fiche revient-elle à l'agent ?
+
+    Sur une garde, c'est la feuille de garde qui décide : l'agent qui tient le poste de la
+    partie sur cet engin (tous les postes de l'engin si la partie n'en vise aucun). Un échange
+    de poste après la création de la fiche est donc pris en compte. Hors garde (vérification
+    ponctuelle), la fiche revient à celui à qui elle est assignée.
+    """
+    if agent is None:
+        return False
+    if fiche.creneau_id is None:
+        return fiche.assignee_a_id == agent.pk
+    if postes is None:
+        postes = postes_tenus(agent, [fiche.creneau_id])
+    fonction = fiche.fonction
+    return any(
+        creneau == fiche.creneau_id
+        and (fiche.engin_id is None or engin == fiche.engin_id)
+        and (not fonction or tenue == fonction)
+        for creneau, engin, tenue in postes
+    )
+
+
+def reassigner(fiche: Fiche) -> Fiche:
+    """Aligne l'assignation d'une fiche à faire sur la feuille de garde du moment."""
+    if fiche.statut != Fiche.Statut.A_FAIRE or fiche.creneau_id is None:
+        return fiche
+    agent = assigne(fiche.creneau, fiche.engin, fiche.fonction)
+    if (agent.pk if agent else None) != fiche.assignee_a_id:
+        fiche.assignee_a = agent
+        fiche.save(update_fields=["assignee_a"])
+    return fiche
+
+
 def creneau_en_cours(cis, instant: datetime) -> Creneau | None:
     return (
         Creneau.objects.filter(
@@ -301,12 +348,12 @@ def gabarit_pour(engin: Engin, periodicite: str | None = None) -> Gabarit | None
     return gabarits.order_by("cis_id", "nom").first()
 
 
-def fiche_du_moment(engin: Engin) -> Fiche | None:
-    """La fiche à faire la plus urgente pour cet engin aujourd'hui."""
-    return (
+def fiches_du_moment(engin: Engin) -> list[Fiche]:
+    """Les fiches à faire pour cet engin aujourd'hui (une par partie), les plus urgentes d'abord."""
+    return list(
         Fiche.objects.filter(engin=engin, statut=Fiche.Statut.A_FAIRE, prevue_le__lte=timezone.localdate())
+        .select_related("planification", "version__gabarit", "cis")
         .order_by("echeance")
-        .first()
     )
 
 

@@ -11,7 +11,7 @@
   <div class="saisie-entete">
     <span class="carte-verif-icone" aria-hidden="true">{% icone "engin" %}</span>
     <div>
-      <p class="surtitre">{{ version.gabarit.nom }} · v{{ version.numero }}</p>
+      <p class="surtitre">{{ version.gabarit.nom }} · {% if fiche %}{{ fiche.poste_libelle }}{% else %}{{ version.gabarit.poste_libelle }}{% endif %} · v{{ version.numero }}</p>
       <h2 class="titre-section" id="titre-saisie">{{ engin.indicatif|default:"Vérification" }}</h2>
       {% if fiche %}<p class="texte-doux">{% if fiche.creneau %}Garde {{ fiche.creneau.modele.code }} · {% endif %}{% if fiche.echeance %}à faire avant {{ fiche.echeance|time:"H:i" }}{% endif %}{% if fiche.assignee_a %} · {{ fiche.assignee_a }}{% endif %}</p>{% else %}<p class="texte-doux">Vérification ponctuelle</p>{% endif %}
     </div>

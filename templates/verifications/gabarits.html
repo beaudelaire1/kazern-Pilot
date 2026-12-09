@@ -13,7 +13,7 @@
           {% if l.publiee %}{% etat "ok" l.publiee.etiquette %}{% else %}{% etat "a_faire" "Jamais publié" %}{% endif %}</div>
         <p class="texte-doux">{{ l.gabarit.type_engin.libelle|default:"Tous engins" }} · {{ l.nb_elements }} point{{ l.nb_elements|pluralize }}{% if not l.gabarit.cis %} · commun au SDIS{% endif %}</p>
         {% if l.brouillon %}<p class="etat etat--attente bloc">{% icone "crayon" %}<span>Brouillon v{{ l.brouillon.numero }} en cours</span></p>{% endif %}
-        <p class="cellule-puces">{% for p in l.planifications %}<span class="puce{% if not p.actif %} puce--inactive{% endif %}">{{ p.get_periodicite_display }}{% if p.engin %} · {{ p.engin }}{% endif %}</span>{% empty %}<span class="texte-doux">Aucune planification dans ce centre</span>{% endfor %}</p>
+        <p class="cellule-puces">{% for p in l.planifications %}<span class="puce{% if not p.actif %} puce--inactive{% endif %}">{{ p.get_periodicite_display }}{% if p.engin %} · {{ p.engin }}{% endif %} · {{ p.poste_libelle }}</span>{% empty %}<span class="texte-doux">Aucune planification dans ce centre</span>{% endfor %}</p>
       </a></li>
     {% empty %}
       <li class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "liste" %}</span><h3 class="carte-titre">Aucun gabarit</h3><p class="texte-doux">Créez la première fiche de vérification ci-contre.</p></li>
