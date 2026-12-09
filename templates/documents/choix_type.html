@@ -1,0 +1,21 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Rédiger un document — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Documents du centre{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'documents:index' %}?cis={{ cis.pk }}">{% icone "fleche-gauche" %}Documents</a>
+<section class="entete-section">
+  <p class="surtitre">Rédaction guidée · {{ cis.nom }}</p>
+  <h2 class="titre-section">Quel document voulez-vous rédiger ?</h2>
+  <p class="texte-doux">Chaque type a sa mise en page, ses champs et une trame à compléter. Le numéro est attribué à la diffusion.</p>
+</section>
+{% include "planning/_choix_cis.html" %}
+<ul class="grille-tuiles types-documents">
+  {% for t in types %}
+  <li><a class="tuile tuile--lien verre" href="{% url 'documents:nouveau' %}?cis={{ cis.pk }}&amp;type={{ t.cle }}">
+    <div class="tuile-entete"><span class="tuile-icone">{% icone t.icone %}</span><h3 class="tuile-titre">{{ t.libelle }}</h3></div>
+    <p class="tuile-aide">{{ t.aide }}</p>
+  </a></li>
+  {% endfor %}
+</ul>
+{% endblock %}

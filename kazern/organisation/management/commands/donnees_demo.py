@@ -181,6 +181,7 @@ class Command(BaseCommand):
         self._comptes_de_garde(principal, mot_de_passe)
         self._materiel(sdis, principal)
         self._registre(principal)
+        self._documents(principal)
         self.stdout.write(
             self.style.SUCCESS(
                 "Démo prête : comptes chef, garde, materiel, rh, agent, aptitude, conducteur, equipier, admin "
@@ -845,6 +846,99 @@ class Command(BaseCommand):
         )
         type(passation).objects.filter(pk=passation.pk).update(horodatage=hier.replace(hour=7, minute=25))
         self.stdout.write(f"Interventions enregistrées : {Intervention.objects.filter(cis=principal).count()}")
+
+    def _documents(self, principal):
+        """Charte du centre (sans logo : le centre dépose les siens) et documents à chaque étape."""
+        from kazern.documents import services as documents
+        from kazern.documents.models import Charte, DocumentCIS
+
+        Charte.objects.get_or_create(
+            cis=principal,
+            defaults={
+                "intitule": f"Service départemental d'incendie et de secours — {principal.groupement.sdis.nom}",
+                "adresse": "Adresse du centre à compléter\n97351 Matoury",
+                "telephone": "0594 00 00 00",
+                "ville": "Matoury",
+                "pied_de_page": "Document interne au centre — ne pas diffuser à l'extérieur",
+            },
+        )
+        if DocumentCIS.objects.filter(cis=principal).exists():
+            return
+        Utilisateur = get_user_model()
+        chef, garde = Utilisateur.objects.get(username="chef"), Utilisateur.objects.get(username="garde")
+        sapeur = Utilisateur.objects.filter(username="agent").first()
+        agent_sapeur = getattr(sapeur, "agent", None)
+        jour = timezone.localdate()
+        personnes = documents.personnes_du_cis(principal)
+
+        def rediger(type_, auteur, objet, corps, **champs):
+            return documents.enregistrer_brouillon(
+                DocumentCIS(
+                    cis=principal,
+                    type=type_,
+                    objet=objet,
+                    date_document=champs.pop("date_document", jour),
+                    corps=corps,
+                    signataire=documents.nom_affiche(auteur),
+                    qualite_signataire=champs.pop("qualite", ""),
+                    **champs,
+                ),
+                auteur,
+            )
+
+        note = rediger(
+            "note_service",
+            chef,
+            "Tenue et propreté de la remise",
+            "À compter du lundi, la remise est balayée et les engins lavés à chaque relève.\n\n"
+            "- Chef de garde montant : contrôle visuel\n- Équipe descendante : nettoyage\n\n"
+            "Les chefs de garde veillent à l'application de la présente note.",
+            date_document=jour - timedelta(days=6),
+            qualite="Chef de centre",
+            champs={"application": (jour - timedelta(days=3)).isoformat()},
+            roles_lecteurs=["agent"],
+        )
+        note = documents.diffuser(note, personnes, chef)
+        for destinataire in note.destinataires.select_related("utilisateur")[: max(1, len(personnes) // 2)]:
+            documents.accuser_lecture(note, destinataire.utilisateur)
+        compte_rendu = rediger(
+            "compte_rendu",
+            garde,
+            "Manœuvre secours routier",
+            "Points abordés\n- Calage et stabilisation\n- Découpe de pavillon\n\n"
+            "Décisions\n- Refaire la manœuvre de nuit le mois prochain",
+            qualite="Chef de garde",
+            champs={"date_reunion": f"{(jour - timedelta(days=2)).isoformat()}T19:00", "lieu": "Cour du centre"},
+            roles_lecteurs=["chef_agres"],
+        )
+        documents.diffuser(compte_rendu, [chef], garde)
+        if agent_sapeur is not None:
+            convocation = rediger(
+                "convocation",
+                chef,
+                "Visite médicale d'aptitude",
+                "Vous êtes prié(e) de vous présenter à la date, à l'heure et au lieu indiqués ci-dessus.\n\n"
+                "En cas d'empêchement, prévenez votre chef de centre au plus tôt.",
+                qualite="Chef de centre",
+                agent_concerne=agent_sapeur,
+                champs={
+                    "rendez_vous": f"{(jour + timedelta(days=12)).isoformat()}T08:30",
+                    "lieu": "Pôle santé du SDIS",
+                    "motif": "Visite médicale périodique",
+                    "a_prevoir": "Carnet de vaccination, lunettes de vue",
+                },
+            )
+            documents.diffuser(convocation, [], chef)
+        rediger(
+            "rapport",
+            garde,
+            "Panne de la pompe du FPT",
+            "Faits :\nLa pompe n'a pas amorcé lors de la vérification du matin.\n\n"
+            "Propositions :\nPasser l'engin en maintenance.",
+            qualite="Chef de garde",
+            champs={"a_l_attention": "Monsieur le chef de centre", "evenement": "Vérification du matin"},
+        )
+        self.stdout.write(f"Documents du centre : {DocumentCIS.objects.filter(cis=principal).count()}")
 
 
 # PNG 1×1 transparent : signature fictive des fiches de démonstration.

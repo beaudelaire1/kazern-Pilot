@@ -1,0 +1,28 @@
+{% extends "base_app.html" %}
+{% load kazern static %}
+{% block titre %}Charte des documents — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Paramétrage{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'parametrage:index' %}">{% icone "fleche-gauche" %}Paramétrage</a>
+<div class="barre-outils">{% include "planning/_choix_cis.html" %}</div>
+<section class="verre carte" aria-labelledby="titre-charte">
+  <h2 class="carte-titre" id="titre-charte">{% icone "reglages" %} Charte des documents · {{ cis.nom }}</h2>
+  <p class="texte-doux">En-tête, logos, coordonnées et couleur de tous les documents du centre, à l'écran comme en PDF. Déposez vos propres logos (PNG ou JPEG) : aucun logo n'est récupéré ailleurs.</p>
+  {% if charte.logo_pompiers or charte.logo_cis %}
+  <div class="actions-page">
+    {% if charte.logo_pompiers %}<img class="apercu-logo" src="{{ charte.logo_pompiers_uri }}" alt="Logo des sapeurs-pompiers actuel">{% endif %}
+    {% if charte.logo_cis %}<img class="apercu-logo" src="{{ charte.logo_cis_uri }}" alt="Logo du centre actuel">{% endif %}
+  </div>
+  {% endif %}
+  <form class="formulaire formulaire--grille" method="post" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}<input type="hidden" name="cis" value="{{ cis.pk }}">
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Enregistrer</button></div>
+  </form>
+</section>
+<section class="verre carte" aria-labelledby="titre-exemple">
+  <h2 class="carte-titre" id="titre-exemple">{% icone "registre" %} Exemple de mise en page</h2>
+  <iframe class="apercu-document" src="{% url 'documents:charte_apercu' %}?cis={{ cis.pk }}" title="Exemple de document avec la charte" data-apercu-document></iframe>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/documents.js' %}" defer></script>{% endblock %}

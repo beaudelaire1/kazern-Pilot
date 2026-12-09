@@ -36,6 +36,7 @@ MODULES = (
     Module("Mes données", "utilisateur", "personnel:mes_donnees", 11, (R.AGENT,), exact=True),
     Module("Visite médicale et obligations", "horloge", "personnel:mes_obligations", 11, (R.AGENT,), exact=True),
     Module("Vérifications", "liste", "verifications:a_faire", 5, TERRAIN),
+    Module("Documents", "boite", "documents:index", 11),
     # Encadrement, RH et administration.
     Module(
         "Effectifs par grade",

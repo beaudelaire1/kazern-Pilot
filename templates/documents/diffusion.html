@@ -1,0 +1,22 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Diffuser — {{ document.objet }}{% endblock %}
+{% block titre_page %}Documents du centre{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'documents:document' document.uid %}">{% icone "fleche-gauche" %}Retour au document</a>
+<section class="verre carte" aria-labelledby="titre-diffusion">
+  <h2 class="carte-titre" id="titre-diffusion">{% icone "message" %} Diffuser : {{ document.get_type_display }} · {{ document.objet }}</h2>
+  <p class="texte-doux">À la diffusion, le document reçoit son numéro et ne se modifie plus. Chaque destinataire est prévenu et doit confirmer sa lecture.</p>
+  {% if concerne %}<p>{% etat "ok" "D'office" %} {{ document.agent_concerne.nom|upper }} {{ document.agent_concerne.prenom }}, agent concerné, le reçoit.</p>{% endif %}
+  {% if concerne_sans_compte %}<p class="etat etat--attente">{% icone "alerte" %}<span>L'agent concerné n'a pas de compte : remettez-lui le PDF en main propre.</span></p>{% endif %}
+  {% if lecteurs %}<p class="texte-doux">Lisible aussi, sans accusé de lecture, par : {{ lecteurs|join:", " }}.</p>{% endif %}
+  <form class="formulaire" method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire">
+      <button class="bouton bouton--principal" type="submit">{% icone "message" %}Numéroter et diffuser</button>
+      <a class="bouton bouton--discret" href="{% url 'documents:document' document.uid %}">Annuler</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

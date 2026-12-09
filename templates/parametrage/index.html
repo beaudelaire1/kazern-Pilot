@@ -21,4 +21,15 @@
   </ul>
 </section>
 {% endfor %}
+{% if charte_documents %}
+<section aria-labelledby="groupe-documents">
+  <h2 class="titre-section" id="groupe-documents">Documents</h2>
+  <ul class="grille-tuiles grille-tuiles--compacte">
+    <li><a class="tuile tuile--lien verre" href="{% url 'documents:charte' %}">
+      <div class="tuile-entete"><span class="tuile-icone">{% icone "registre" %}</span><h3 class="tuile-titre">Charte des documents</h3></div>
+      <p class="tuile-aide">Logos, adresse, téléphone et couleur · par centre</p>
+    </a></li>
+  </ul>
+</section>
+{% endif %}
 {% endblock %}

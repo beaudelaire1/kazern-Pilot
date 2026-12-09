@@ -94,9 +94,12 @@ def index(request):
     for ref in REFERENTIELS:
         if a_role(request.user, ref.roles):
             groupes.setdefault(ref.groupe, []).append(ref)
-    if not groupes:
+    from kazern.documents.services import ROLES_CHARTE
+
+    charte = a_role(request.user, ROLES_CHARTE)
+    if not groupes and not charte:
         refuser(request, "paramétrage réservé")
-    return render(request, "parametrage/index.html", {"groupes": groupes})
+    return render(request, "parametrage/index.html", {"groupes": groupes, "charte_documents": charte})
 
 
 @login_required
