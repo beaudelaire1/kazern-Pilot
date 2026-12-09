@@ -146,9 +146,9 @@ def edition(request, cle, pk=None):
         ref.preparer(formulaire, ctx)
     if request.method == "POST" and formulaire.is_valid():
         objet = formulaire.save(commit=False)
-        if ref.rattacher:
-            ref.rattacher(objet, ctx)
         try:
+            if ref.rattacher:
+                ref.rattacher(objet, ctx)  # peut refuser une valeur (ValidationError par champ)
             # Le formulaire ne voit pas le SDIS ni le CIS : unicité et contraintes revérifiées ici.
             objet.full_clean(exclude=["password"] if hasattr(objet, "password") else None)
         except ValidationError as erreur:

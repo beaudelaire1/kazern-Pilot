@@ -44,12 +44,70 @@ class Equipe(models.Model):
     cis = models.ForeignKey("organisation.CIS", on_delete=models.CASCADE, related_name="equipes")
     nom = models.CharField(max_length=30)
     membres = models.ManyToManyField("personnel.Agent", blank=True, related_name="equipes")
+    chef = models.ForeignKey(
+        "personnel.Agent",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="equipes_dirigees",
+        verbose_name="chef de garde du groupe",
+    )
+    adjoint = models.ForeignKey(
+        "personnel.Agent",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="equipes_adjointes",
+        verbose_name="adjoint",
+    )
+    actif = models.BooleanField(default=True, help_text="Décoché : archivé, n'est plus proposé")
 
     class Meta:
         ordering = ["cis", "nom"]
+        verbose_name = "groupe de garde"
 
     def __str__(self):
         return f"Équipe {self.nom}"
+
+
+class ObjectifPOJ(models.Model):
+    """Potentiel opérationnel journalier : effectif minimal attendu sur un engin pour un créneau type (P5.2)."""
+
+    cis = models.ForeignKey("organisation.CIS", on_delete=models.CASCADE, related_name="objectifs_poj")
+    engin = models.ForeignKey("materiel.Engin", on_delete=models.CASCADE, related_name="objectifs_poj")
+    modele = models.ForeignKey(
+        ModeleCreneau,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="objectifs_poj",
+        verbose_name="créneau type",
+        help_text="Vide : tous les créneaux du centre",
+    )
+    effectif_min = models.PositiveSmallIntegerField(
+        "effectif minimal", help_text="Nombre d'agents à affecter au minimum sur l'engin"
+    )
+    jours = models.CharField(
+        max_length=7, default="1111111", help_text="Jours concernés du lundi au dimanche (1 = concerné)"
+    )
+    actif = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["cis", "engin__ordre", "modele__ordre"]
+        verbose_name = "objectif POJ"
+        constraints = [
+            models.UniqueConstraint(fields=["engin", "modele"], name="objectif_poj_unique"),
+            models.UniqueConstraint(
+                fields=["engin"], condition=models.Q(modele__isnull=True), name="objectif_poj_unique_tous"
+            ),
+            models.CheckConstraint(name="objectif_poj_effectif_positif", condition=models.Q(effectif_min__gte=1)),
+        ]
+
+    def __str__(self):
+        return f"{self.engin} — {self.modele.code if self.modele_id else 'tous créneaux'} : {self.effectif_min}"
+
+    def concerne(self, jour) -> bool:
+        return self.jours[jour.weekday()] == "1"
 
 
 class Cycle(models.Model):

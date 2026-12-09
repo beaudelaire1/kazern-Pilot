@@ -11,7 +11,7 @@ from kazern.core.feries import est_ferie
 from kazern.core.temps import duree_heures, fuseau
 from kazern.personnel.models import Agent
 
-from .models import AffectationGarde, Creneau, Cycle, Disponibilite, Regime
+from .models import AffectationGarde, Creneau, Cycle, Disponibilite, ObjectifPOJ, Regime
 
 
 @dataclass(frozen=True)
@@ -315,3 +315,50 @@ def gardes_de_l_agent(agent, debut: datetime, fin: datetime, publies_seulement=T
     if publies_seulement:
         qs = qs.exclude(creneau__planning__etat=Planning.Etat.BROUILLON)
     return qs.order_by("debut")
+
+
+# --- POJ : effectifs minimaux par engin et par créneau (P5.2) ------------------------------------
+
+
+@dataclass
+class LignePOJ:
+    creneau: Creneau
+    engin: object
+    attendu: int
+    affectes: int
+
+    @property
+    def manque(self) -> int:
+        return max(self.attendu - self.affectes, 0)
+
+    @property
+    def tenu(self) -> bool:
+        return self.manque == 0
+
+
+def couverture_poj(cis_id: int, creneaux) -> list[LignePOJ]:
+    """Pour chaque créneau, chaque engin qui a un objectif : effectif attendu et effectif affecté (3 requêtes).
+
+    L'objectif propre au créneau type l'emporte sur l'objectif « tous créneaux » du même engin.
+    """
+    creneaux = list(creneaux)
+    if not creneaux:
+        return []
+    objectifs = {}
+    for o in ObjectifPOJ.objects.filter(cis_id=cis_id, actif=True).select_related("engin"):
+        objectifs[(o.engin_id, o.modele_id)] = o
+    comptes = defaultdict(int)
+    for creneau_id, engin_id in AffectationGarde.objects.filter(creneau__in=creneaux, engin__isnull=False).values_list(
+        "creneau_id", "engin_id"
+    ):
+        comptes[(creneau_id, engin_id)] += 1
+    lignes = []
+    engins = {o.engin_id: o.engin for o in objectifs.values()}
+    for creneau in creneaux:
+        jour = creneau.debut.astimezone(fuseau()).date()
+        for engin_id, engin in sorted(engins.items(), key=lambda e: (e[1].ordre, e[1].indicatif)):
+            o = objectifs.get((engin_id, creneau.modele_id)) or objectifs.get((engin_id, None))
+            if o is None or not o.concerne(jour):
+                continue
+            lignes.append(LignePOJ(creneau, engin, o.effectif_min, comptes[(creneau.pk, engin_id)]))
+    return lignes

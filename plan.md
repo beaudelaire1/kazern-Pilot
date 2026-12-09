@@ -287,11 +287,42 @@ Preuves P4 :
 - Limite connue : l'arborescence d'un type est commune au SDIS ; seul Matoury est en service pour l'instant.
 
 ### P5 — Paramétrage
-- [ ] P5.1 Gestion complète (CRUD) des types d'engins.
-- [ ] P5.2 Gestion complète du POJ : effectifs minimaux par engin et par créneau.
-- [ ] P5.3 Groupes de garde, équipes, et désignation des chefs de garde et des chefs d'agrès.
-- [ ] P5.4 « Qui est qui » : organigramme et contacts du centre.
-- [ ] P5.5 Audit des référentiels encore sans écran, listés au § 9, puis chacun reçoit un écran ou une décision écrite.
+- [x] P5.1 **terminée** — Gestion complète (CRUD) des types d'engins.
+- [x] P5.2 **terminée** — Gestion complète du POJ : effectifs minimaux par engin et par créneau.
+- [x] P5.3 **terminée** — Groupes de garde, équipes, et désignation des chefs de garde et des chefs d'agrès.
+- [x] P5.4 **terminée** — « Qui est qui » : organigramme et contacts du centre.
+- [x] P5.5 **terminée** — Audit des référentiels encore sans écran, listés au § 9, puis chacun reçoit un écran ou une décision écrite.
+
+Preuves P5 :
+- P5.1 Types d'engins : ajout, modification, archivage et restauration ; suppression définitive seulement sans engin ni poste rattaché.
+  - Ouvert au référent matériel et au chef de centre, plus seulement à l'administrateur.
+  - Colonnes « engins » et « postes » calculées en une requête ; lien vers l'arborescence du matériel du type.
+- P5.2 POJ : modèle `ObjectifPOJ` (migration `planning/0004`) : engin, créneau type ou « tous les créneaux », effectif minimal ≥ 1, jours concernés.
+  - Unicité par engin et créneau, en base.
+  - Écran Paramétrage › POJ ; refus d'un engin d'un autre centre, de jours mal saisis et des doublons.
+  - `selectors.couverture_poj` donne, par créneau, l'effectif attendu, affecté et manquant en 3 requêtes. L'objectif propre au créneau l'emporte sur « tous les créneaux ». Il servira au cockpit (P6) et aux prévisions (P9).
+- P5.3 Groupes de garde : nom, chef de garde du groupe, adjoint, membres (agents du centre seulement), archivage.
+  - Désignation des chefs de garde et chefs d'agrès par le chef de centre, bornée à ces deux rôles et à son centre, avec dates de début et de fin.
+  - Retirer une désignation la clôt à la date du jour.
+- P5.4 « Qui est qui » (menu, pour tous) : organigramme par fonction (désignations en cours, centre et groupement) et groupes de garde.
+  - Le courriel du compte est visible de tous.
+  - Le téléphone personnel (chiffré) n'est visible que des rôles qui voient déjà les coordonnées.
+- P5.5 Audit des référentiels :
+
+  | Référentiel | Décision |
+  |---|---|
+  | Grades, permis et titres, motifs d'absence, modèles de messages | Écran ajouté dans Paramétrage |
+  | Créneaux types, groupes de garde | Écran ajouté dans Paramétrage. L'écran « Paramétrage du planning » reste, pour la saisie rapide. |
+  | Cycles | Écran existant : Planning › Paramétrage du planning (`planning:parametrage`, séquence d'équipes) |
+  | Échéances d'engin | Écran existant : fiche engin |
+  | Dotation propre à un engin (`DotationEngin`) | Remplacée par l'arborescence propre à l'engin (P4). Aucun écran ; à retirer après la reprise des données. |
+  | Paramètres datés (`Parametre` : délais, seuils, plafonds) | Écran dédié prévu au cockpit (P6), car il faut un historique par date d'effet. D'ici là, seul l'administrateur technique les modifie. |
+  | SDIS | Une seule instance par déploiement ; il se règle à l'installation. Pas d'écran. |
+- Tests : `parametrage/tests/test_planning_centre.py`, plus l'existant, qui ouvre chaque écran en administrateur.
+- Contrôle à l'écran :
+  - « Qui est qui » vu par le chef de garde puis par le référent matériel : 4 fonctions et 3 groupes de garde, l'entrée du menu est surlignée, 0 erreur console ;
+  - liste des types d'engins vue par le référent matériel.
+  - Les écrans réservés au chef de centre ne sont vérifiés que par les tests : ce compte exige la double authentification.
 
 ### P6 — Poste de pilotage du chef de centre
 - [ ] P6.1 Sur l'accueil du chef de centre, aucune action « poser une garde » ni « faire une vérification ».
@@ -349,7 +380,7 @@ Preuves P4 :
 |---|---|---|
 | H1 | « Adjoint » et « formateur » correspondent aux rôles existants chef de centre (adjoint désigné) et référent formation | À confirmer quand P4 et P5 arriveront ; sinon, ajout d'un rôle adjoint |
 | H2 | La fenêtre J-5 à J-1 vaut pour toutes les gardes (jour, nuit, 24 h) | Paramètre daté, modifiable par CIS |
-| H3 | Le POJ se paramètre par type d'engin et par créneau (jour, nuit) | Valider l'écran P5.2 avec l'utilisateur |
+| H3 | Le POJ se paramètre par engin (plus précis que par type, puisqu'un centre peut avoir deux FPT armés différemment) et par créneau type, ou « tous les créneaux » | Valider l'écran Paramétrage › POJ avec l'utilisateur |
 
 ## 9. BACKLOG technique (hors P1 à P9)
 
@@ -357,7 +388,7 @@ Preuves P4 :
 - [ ] B2 Remesurer toutes les pages principales après P1 et P2.
 - [ ] B3 Pages publiques (connexion, invitation) : vérifier `noindex`.
 - [x] B4 Les dépendances de dev (pytest-cov, pip-audit) sont figées dans requirements/dev.txt — **terminée**.
-- [ ] B5 Lister les référentiels sans écran de paramétrage (P5.5).
+- [x] B5 **terminée** — Référentiels sans écran listés et traités : voir les preuves P5.5.
 - [ ] B6 Couvrir les tâches Celery (`*/tasks.py`) et `planning/forms.py` par des tests.
 - [x] B7 `noindex` sur toutes les réponses (en-tête et meta) — **terminée**, test dans `core/tests/test_socle.py`.
 - [x] B8 N+1 du module RH et de « Mes compétences » — **terminée** (voir § 3.2).

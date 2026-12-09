@@ -1099,6 +1099,27 @@
   .formulaire-attendu { display: grid; gap: 0.6rem; margin-top: 0.5rem; }
   .ajout-racine { margin-top: 1rem; }
   .vignette-saisie { width: 100%; max-width: 18rem; border-radius: 0.75rem; margin: 0.25rem 0 0.5rem; }
+  /* Poste de pilotage du chef de centre (P6) */
+  .actions-rapides { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); margin-bottom: 1rem; }
+  .action-rapide { display: flex; gap: 0.75rem; align-items: center; padding: 0.85rem 1rem; border-radius: 1rem; text-decoration: none; color: inherit; }
+  .action-rapide > span { display: grid; gap: 0.1rem; }
+  .action-rapide .icone { width: 1.5rem; height: 1.5rem; flex: none; color: var(--color-brand-700); }
+  .action-rapide:hover, .action-rapide:focus-visible { outline: 2px solid var(--color-brand-700); outline-offset: 2px; }
+  .tendance { display: block; margin-top: 0.35rem; font-size: 0.8rem; }
+  .tendance--hausse::before { content: "▲ "; }
+  .tendance--baisse::before { content: "▼ "; }
+  .tendance--stable::before { content: "= "; }
+  .poj-jours { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+  .poj-jour { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; padding: 0.45rem 0.6rem; border-radius: 0.6rem; }
+  .poj-jour--trou { background: rgb(179 18 31 / 0.08); }
+  .poj-date { min-width: 8.5rem; text-transform: capitalize; }
+  .poj-case { color: #fff; display: inline-block; padding: 0.15rem 0.55rem; border-radius: 0.45rem; font-weight: 700; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+  .poj-case--ok { background: var(--color-etat-ok); }
+  .poj-case--alerte { background: var(--color-etat-alerte); }
+  .poj-case--inactif { background: var(--color-etat-inactif); }
+  .poj-detail { font-size: 0.85rem; }
+  .bloc-large { grid-column: 1 / -1; }
+
   /* Qui est qui (P5.4) */
   .grille-qui { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); margin-bottom: 1rem; }
   .liste-personnes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }

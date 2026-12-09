@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from django import forms
 from django.contrib.auth import get_user_model
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from kazern.competences.models import Competence
@@ -30,8 +30,11 @@ from kazern.materiel.models import (
     StatutEngin,
     TypeEngin,
 )
+from kazern.notifications.models import ModeleMessage
 from kazern.organisation.models import CIS, Groupement
-from kazern.personnel.models import Grade, TypeTitre
+from kazern.personnel.models import Grade, MotifAbsence, TypeTitre
+from kazern.personnel.selectors import agents_du_cis
+from kazern.planning.models import Equipe, ModeleCreneau, ObjectifPOJ
 from kazern.rh.models import ArticleTenue, DotationTenue
 from kazern.verifications.forms import CHOIX_POSTES, JOURS
 from kazern.verifications.models import Gabarit, Planification
@@ -43,6 +46,9 @@ PARC = (R.REFERENT_MATERIEL, R.CHEF_CENTRE, R.ADMINISTRATEUR)
 VERIFS = (R.REFERENT_MATERIEL, R.CHEF_CENTRE, R.ADMINISTRATEUR)
 FORMATION = (R.ADMINISTRATEUR, R.REFERENT_FORMATION)
 HABILLEMENT = (R.GESTIONNAIRE_RH, R.CHEF_CENTRE, R.ADMINISTRATEUR)
+CENTRE = (R.CHEF_CENTRE, R.ADMINISTRATEUR)
+RH = (R.GESTIONNAIRE_RH, R.ADMINISTRATEUR)
+ROLES_CHEFS = (R.CHEF_GARDE, R.CHEF_AGRES)
 
 
 @dataclass(frozen=True)
@@ -107,6 +113,83 @@ def _fixer(**valeurs):
             setattr(objet, champ, getattr(ctx, source))
 
     return rattacher
+
+
+# --- Planning du centre (P5.2, P5.3) -------------------------------------------------------------
+
+
+def _preparer_poj(f, ctx):
+    _dans_sdis(
+        f,
+        ctx,
+        engin=Engin.objects.filter(cis=ctx.cis).exclude(statut=StatutEngin.REFORME).order_by("ordre", "indicatif"),
+        modele=ModeleCreneau.objects.filter(cis=ctx.cis, actif=True),
+    )
+    f.fields["modele"].required = False
+    f.fields["modele"].empty_label = "Tous les créneaux"
+    f.fields["jours"].help_text = "7 chiffres du lundi au dimanche : 1 = concerné. Ex. 0000011 pour le week-end."
+
+
+def _jours_valides(valeur: str) -> bool:
+    return len(valeur) == 7 and set(valeur) <= {"0", "1"} and "1" in valeur
+
+
+def _rattacher_poj(objet, ctx):
+    objet.cis = ctx.cis
+    if not _jours_valides(objet.jours or ""):
+        from django.core.exceptions import ValidationError
+
+        raise ValidationError({"jours": "7 chiffres 0 ou 1, au moins un jour concerné."})
+
+
+def _preparer_groupe(f, ctx):
+    agents = agents_du_cis([ctx.cis.pk]).order_by("nom", "prenom")
+    _dans_sdis(f, ctx, chef=agents, adjoint=agents, membres=agents)
+    f.fields["chef"].required = False
+    f.fields["adjoint"].required = False
+    if "membres" in f.fields:
+        f.fields["membres"].widget = forms.CheckboxSelectMultiple()
+        f.fields["membres"].required = False
+
+
+def _preparer_creneau_type(f, ctx):
+    f.fields["jours"].help_text = "7 chiffres du lundi au dimanche : 1 = actif."
+    f.fields["heure_debut"].widget = forms.TimeInput(attrs={"type": "time"}, format="%H:%M")
+
+
+def _rattacher_creneau_type(objet, ctx):
+    objet.cis = ctx.cis
+    if not _jours_valides(objet.jours or ""):
+        from django.core.exceptions import ValidationError
+
+        raise ValidationError({"jours": "7 chiffres 0 ou 1, au moins un jour actif."})
+
+
+def _preparer_chef(f, ctx):
+    agents = agents_du_cis([ctx.cis.pk]).filter(utilisateur__isnull=False)
+    _dans_sdis(
+        f,
+        ctx,
+        utilisateur=get_user_model()
+        .objects.filter(is_active=True, agent__in=agents)
+        .order_by("last_name", "first_name"),
+    )
+    f.fields["role"].choices = [(r.value, r.label) for r in ROLES_CHEFS]
+    f.fields["utilisateur"].label_from_instance = lambda u: u.get_full_name() or u.username
+
+
+def _rattacher_chef(objet, ctx):
+    objet.cis, objet.groupement, objet.sdis = ctx.cis, None, None
+    if objet.role not in ROLES_CHEFS:
+        from django.core.exceptions import ValidationError
+
+        raise ValidationError({"role": "Seuls les rôles de chef de garde et de chef d'agrès se désignent ici."})
+
+
+def _lien_type_engin(t):
+    from django.urls import reverse
+
+    return reverse("materiel:arborescence", args=["type", t.pk]), "Arborescence du matériel"
 
 
 # --- Matériel -----------------------------------------------------------------------------------
@@ -275,12 +358,22 @@ REFERENTIELS = (
         icone="engin",
         modele=TypeEngin,
         champs=("code", "libelle"),
-        roles=ADMIN,
+        roles=PARC,
         portee="sdis",
-        colonnes=(("Code", lambda t: t.code), ("Libellé", lambda t: t.libelle), ("Engins", lambda t: t.engins.count())),
-        perimetre=lambda ctx: TypeEngin.objects.filter(sdis=ctx.sdis),
+        colonnes=(
+            ("Code", lambda t: t.code),
+            ("Libellé", lambda t: t.libelle),
+            ("Engins", lambda t: t.nb_engins),
+            ("Postes", lambda t: t.nb_postes),
+        ),
+        perimetre=lambda ctx: TypeEngin.objects.filter(sdis=ctx.sdis).annotate(
+            nb_engins=Count("engins", distinct=True), nb_postes=Count("postes", distinct=True)
+        ),
         archivage=Archivage("actif"),
         rattacher=_fixer(sdis="sdis"),
+        aide="Un type regroupe les engins de même armement : ses postes d'armement et son arborescence "
+        "de matériel valent pour tous ses engins. Archiver un type ne touche pas aux engins existants.",
+        lien=_lien_type_engin,
     ),
     Referentiel(
         cle="postes",
@@ -454,6 +547,104 @@ REFERENTIELS = (
         },
     ),
     Referentiel(
+        cle="creneaux-types",
+        groupe="Planning du centre",
+        libelle="Créneaux types",
+        singulier="créneau type",
+        icone="horloge",
+        modele=ModeleCreneau,
+        champs=("libelle", "code", "heure_debut", "duree_heures", "regime", "nuit", "jours", "ordre"),
+        roles=CENTRE,
+        portee="cis",
+        colonnes=(
+            ("Code", lambda m: m.code),
+            ("Créneau", lambda m: m.libelle),
+            ("Relève", lambda m: m.heure_debut.strftime("%H:%M")),
+            ("Durée", lambda m: f"{m.duree_heures} h"),
+            ("Régime", lambda m: m.get_regime_display()),
+        ),
+        perimetre=lambda ctx: ModeleCreneau.objects.filter(cis=ctx.cis),
+        archivage=Archivage("actif"),
+        preparer=_preparer_creneau_type,
+        rattacher=_rattacher_creneau_type,
+        labels={"heure_debut": "Heure de relève", "duree_heures": "Durée (heures)", "regime": "Régime"},
+        aide="Les gardes du planning sont découpées selon ces créneaux. Archiver un créneau n'efface aucun planning.",
+    ),
+    Referentiel(
+        cle="poj",
+        groupe="Planning du centre",
+        libelle="POJ : effectifs minimaux",
+        singulier="objectif POJ",
+        icone="poj",
+        modele=ObjectifPOJ,
+        champs=("engin", "modele", "effectif_min", "jours"),
+        roles=CENTRE,
+        portee="cis",
+        colonnes=(
+            ("Engin", lambda o: o.engin.indicatif),
+            ("Créneau", lambda o: o.modele.libelle if o.modele_id else "Tous les créneaux"),
+            ("Effectif minimal", lambda o: o.effectif_min),
+            ("Jours", lambda o: "".join(j if c == "1" else "·" for j, c in zip("LMMJVSD", o.jours, strict=False))),
+        ),
+        perimetre=lambda ctx: ObjectifPOJ.objects.filter(cis=ctx.cis).select_related("engin", "modele"),
+        archivage=Archivage("actif", libelle="Suspendre", libelle_restaurer="Réactiver"),
+        preparer=_preparer_poj,
+        rattacher=_rattacher_poj,
+        labels={"modele": "Créneau type", "effectif_min": "Effectif minimal"},
+        aide="Le potentiel opérationnel journalier : combien d'agents chaque engin doit compter au minimum. "
+        "Un objectif propre à un créneau l'emporte sur l'objectif « tous les créneaux » du même engin.",
+    ),
+    Referentiel(
+        cle="groupes-garde",
+        groupe="Planning du centre",
+        libelle="Groupes de garde et équipes",
+        singulier="groupe de garde",
+        icone="personnes",
+        modele=Equipe,
+        champs=("nom", "chef", "adjoint", "membres"),
+        roles=CENTRE,
+        portee="cis",
+        colonnes=(
+            ("Groupe", lambda e: e.nom),
+            ("Chef", lambda e: e.chef or "—"),
+            ("Adjoint", lambda e: e.adjoint or "—"),
+            ("Membres", lambda e: e.membres.count()),
+        ),
+        perimetre=lambda ctx: Equipe.objects.filter(cis=ctx.cis).select_related("chef", "adjoint"),
+        archivage=Archivage("actif"),
+        preparer=_preparer_groupe,
+        rattacher=_fixer(cis="cis"),
+        labels={"nom": "Nom du groupe", "chef": "Chef de garde du groupe"},
+        aide="Les groupes tournent selon les cycles du centre. Le chef désigné ici apparaît dans « Qui est qui ».",
+    ),
+    Referentiel(
+        cle="chefs",
+        groupe="Planning du centre",
+        libelle="Chefs de garde et chefs d'agrès",
+        singulier="désignation",
+        icone="identite",
+        modele=Habilitation,
+        champs=("utilisateur", "role", "debut", "fin"),
+        roles=CENTRE,
+        portee="cis",
+        colonnes=(
+            ("Agent", lambda h: h.utilisateur.get_full_name() or h.utilisateur.username),
+            ("Rôle", lambda h: h.get_role_display()),
+            ("Depuis", lambda h: h.debut.strftime("%d/%m/%Y") if h.debut else "—"),
+            ("Jusqu'au", lambda h: h.fin.strftime("%d/%m/%Y") if h.fin else "—"),
+        ),
+        perimetre=lambda ctx: Habilitation.objects.filter(cis=ctx.cis, role__in=ROLES_CHEFS).select_related(
+            "utilisateur"
+        ),
+        archivage=Archivage("fin", None, timezone.localdate, libelle="Retirer", libelle_restaurer="Rétablir"),
+        est_actif=lambda h: h.fin is None or h.fin > timezone.localdate(),
+        preparer=_preparer_chef,
+        rattacher=_rattacher_chef,
+        labels={"role": "Désigné comme", "debut": "Du", "fin": "Au (vide : sans limite)"},
+        aide="Désigner un chef de garde ou un chef d'agrès lui donne les droits correspondants sur ce centre. "
+        "Retirer clôt la désignation à la date du jour : l'historique est conservé.",
+    ),
+    Referentiel(
         cle="competences",
         groupe="Personnel et formation",
         libelle="Compétences",
@@ -537,6 +728,72 @@ REFERENTIELS = (
         rattacher=_fixer(sdis="sdis"),
         aide="Ce que chaque agent doit détenir. Pour un même article, la règle la plus précise "
         "l'emporte : grade, puis statut, puis tous les agents.",
+    ),
+    Referentiel(
+        cle="grades",
+        groupe="Personnel et formation",
+        libelle="Grades",
+        singulier="grade",
+        icone="identite",
+        modele=Grade,
+        champs=("code", "libelle", "ordre"),
+        roles=ADMIN,
+        portee="sdis",
+        colonnes=(("Code", lambda g: g.code), ("Grade", lambda g: g.libelle), ("Ordre", lambda g: g.ordre)),
+        perimetre=lambda ctx: Grade.objects.filter(sdis=ctx.sdis),
+        rattacher=_fixer(sdis="sdis"),
+        aide="L'ordre sert aux tris (du plus élevé au plus bas). Un grade porté par un agent ne se supprime pas.",
+    ),
+    Referentiel(
+        cle="types-titres",
+        groupe="Personnel et formation",
+        libelle="Permis et titres",
+        singulier="type de titre",
+        icone="diplome",
+        modele=TypeTitre,
+        champs=("code", "libelle", "categorie"),
+        roles=RH,
+        portee="sdis",
+        colonnes=(
+            ("Code", lambda t: t.code),
+            ("Titre", lambda t: t.libelle),
+            ("Catégorie", lambda t: t.get_categorie_display()),
+        ),
+        perimetre=lambda ctx: TypeTitre.objects.filter(sdis=ctx.sdis),
+        rattacher=_fixer(sdis="sdis"),
+        labels={"categorie": "Catégorie"},
+        aide="Permis et titres exigés par certains postes d'armement (ex. permis C pour conduire un FPT).",
+    ),
+    Referentiel(
+        cle="motifs-absence",
+        groupe="Personnel et formation",
+        libelle="Motifs d'absence",
+        singulier="motif d'absence",
+        icone="calendrier",
+        modele=MotifAbsence,
+        champs=("code", "libelle"),
+        roles=RH,
+        portee="sdis",
+        colonnes=(("Code", lambda m: m.code), ("Motif", lambda m: m.libelle)),
+        perimetre=lambda ctx: MotifAbsence.objects.filter(sdis=ctx.sdis),
+        rattacher=_fixer(sdis="sdis"),
+    ),
+    Referentiel(
+        cle="modeles-messages",
+        groupe="Comptes et organisation",
+        libelle="Modèles de messages",
+        singulier="modèle de message",
+        icone="message",
+        modele=ModeleMessage,
+        champs=("code", "libelle", "titre", "corps", "sms"),
+        roles=ADMIN,
+        portee="sdis",
+        colonnes=(("Code", lambda m: m.code), ("Message", lambda m: m.libelle)),
+        perimetre=lambda ctx: ModeleMessage.objects.filter(sdis=ctx.sdis),
+        rattacher=_fixer(sdis="sdis"),
+        labels={"corps": "Texte du message", "sms": "Version SMS"},
+        aide="Textes envoyés par l'application (confirmation de garde, rappel de visite…). "
+        "Les champs entre accolades sont remplacés à l'envoi : gardez-les.",
     ),
     Referentiel(
         cle="utilisateurs",

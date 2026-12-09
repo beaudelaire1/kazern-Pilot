@@ -39,6 +39,7 @@ MODULES = (
     Module("Mes tenues", "tenue", "rh:mes_tenues", 11, (R.AGENT,), exact=True, couvre=("rh:tailles",)),
     Module("Mon dossier", "dossier", "rh:mon_dossier", 11, (R.AGENT,), exact=True),
     Module("Documents", "document", "documents:index", 11),
+    Module("Qui est qui", "message", "personnel:qui_est_qui", 11, exact=True),
     # Encadrement, RH et administration.
     Module(
         "Statistiques",

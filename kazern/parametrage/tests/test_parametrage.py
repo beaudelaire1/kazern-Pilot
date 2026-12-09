@@ -43,8 +43,9 @@ def test_le_referent_materiel_ne_voit_que_ses_referentiels(client, donnees):
     page = client.get(_url("index"))
     cles = {ref.cle for refs in page.context["groupes"].values() for ref in refs}
     assert {"articles", "emplacements", "dotations", "seuils", "gabarits", "planifications", "engins"} <= cles
-    assert not cles & {"types-engins", "utilisateurs", "habilitations", "cis", "competences"}
-    assert client.get(_url("liste", "types-engins")).status_code == 403
+    assert "types-engins" in cles  # P5.1 : le référent matériel gère aussi les types d'engins
+    assert not cles & {"utilisateurs", "habilitations", "cis", "competences", "poj", "chefs", "groupes-garde"}
+    assert client.get(_url("liste", "poj")).status_code == 403
     assert client.get(_url("liste", "habilitations")).status_code == 403
 
 
