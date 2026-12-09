@@ -375,7 +375,7 @@
   .champ--erreur input, .champ--erreur select, .champ--erreur textarea { border-color: var(--color-etat-alerte); border-width: 2px; }
   .etapes { text-align: left; padding-left: 1.25rem; list-style: decimal; display: flex; flex-direction: column; gap: 0.35rem; }
   .qr { display: grid; place-items: center; }
-  .qr svg { width: 12rem; height: 12rem; border-radius: 0.75rem; }
+  .qr svg { width: 14rem; height: auto; max-width: 100%; padding: 0.5rem; border-radius: 0.75rem; background: #fff; }
   .cle-secrete code { word-break: break-all; font-size: 0.85rem; }
 
   /* Listes de lignes (appareils, éléments simples) */

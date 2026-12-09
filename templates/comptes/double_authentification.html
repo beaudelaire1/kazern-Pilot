@@ -15,7 +15,8 @@
       <li>Entrez le code à 6 chiffres affiché.</li>
     </ol>
     <div class="qr">{{ qr|safe }}</div>
-    <p class="cle-secrete"><span class="texte-doux">Clé :</span> <code>{{ secret }}</code></p>
+    <p class="cle-secrete"><span class="texte-doux">Clé :</span> <code id="cle-totp">{{ secret }}</code>
+      <button class="bouton bouton--discret" type="button" data-copier="cle-totp">Copier la clé</button></p>
     {% if obligatoire %}<p class="texte-doux">Votre rôle exige la double authentification.</p>{% endif %}
   {% else %}
     <p>Saisissez le code affiché par votre application d'authentification.</p>

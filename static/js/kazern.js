@@ -61,6 +61,19 @@
     }
   });
 
+  /* Bouton « Copier » : copie le texte de l'élément visé par data-copier (id). */
+  document.addEventListener("click", function (evenement) {
+    var bouton = evenement.target.closest ? evenement.target.closest("[data-copier]") : null;
+    if (!bouton) return;
+    var source = document.getElementById(bouton.getAttribute("data-copier"));
+    if (!source || !navigator.clipboard) return;
+    var libelle = bouton.textContent;
+    navigator.clipboard.writeText(source.textContent.trim()).then(function () {
+      bouton.textContent = "Copiée";
+      window.setTimeout(function () { bouton.textContent = libelle; }, 2000);
+    });
+  });
+
   /* Champ à copier : sélection au focus. */
   document.addEventListener("focusin", function (evenement) {
     if (evenement.target.matches && evenement.target.matches("[data-selection-auto]")) evenement.target.select();
