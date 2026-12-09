@@ -1,0 +1,91 @@
+# Déploiement Coolify (type « Docker Compose »).
+# Coolify génère les variables SERVICE_* et attribue le domaine au service `web` (port 8000).
+# Les secrets se renseignent dans l'onglet « Environment Variables » de Coolify, jamais ici.
+
+x-app: &app
+  build:
+    context: .
+    args:
+      KAZERN_VERSION: ${KAZERN_VERSION:-dev}
+  restart: unless-stopped
+  environment: &app-env
+    DJANGO_SECRET_KEY: ${SERVICE_BASE64_64_DJANGOSECRET}
+    # Vides par défaut : les réglages se déduisent alors du domaine attribué par Coolify.
+    DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-}
+    DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
+    SERVICE_FQDN_WEB: ${SERVICE_FQDN_WEB:-}
+    SERVICE_URL_WEB: ${SERVICE_URL_WEB:-}
+    DJANGO_ADMIN_URL: ${DJANGO_ADMIN_URL:-admin/}
+    DATABASE_URL: postgres://${SERVICE_USER_POSTGRES}:${SERVICE_PASSWORD_POSTGRES}@db:5432/${POSTGRES_DB:-kazern}
+    REDIS_URL: redis://default:${SERVICE_PASSWORD_REDIS}@redis:6379/0
+    KAZERN_NOM_INSTANCE: ${KAZERN_NOM_INSTANCE:-Kazern Pilot}
+    KAZERN_FUSEAU_HORAIRE: ${KAZERN_FUSEAU_HORAIRE:-America/Cayenne}
+    EMAIL_HOST: ${EMAIL_HOST:-}
+    EMAIL_PORT: ${EMAIL_PORT:-587}
+    EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+    EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+    DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-Kazern Pilot <ne-pas-repondre@localhost>}
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  web:
+    <<: *app
+    command: ["web"]
+    environment:
+      <<: *app-env
+      # Déclare le domaine public de ce service (proxy Coolify → port 8000).
+      SERVICE_FQDN_WEB_8000:
+    volumes:
+      - media:/app/media
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    healthcheck:
+      disable: true
+    volumes:
+      - media:/app/media
+
+  beat:
+    <<: *app
+    command: ["beat"]
+    healthcheck:
+      disable: true
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${SERVICE_USER_POSTGRES}
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
+      POSTGRES_DB: ${POSTGRES_DB:-kazern}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${SERVICE_PASSWORD_REDIS}", "--appendonly", "yes"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $${SERVICE_PASSWORD_REDIS} --no-auth-warning ping | grep PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    environment:
+      SERVICE_PASSWORD_REDIS: ${SERVICE_PASSWORD_REDIS}
+
+volumes:
+  postgres:
+  redis:
+  media:

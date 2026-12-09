@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load kazern %}
+{% block corps %}
+<div class="coque">
+  <nav class="barre-laterale verre-fonce" id="navigation" aria-label="Navigation principale" data-navigation>
+    <a class="marque" href="{% url 'core:accueil' %}">
+      <span class="marque-logo">{% icone "flamme" %}</span>
+      <span class="marque-texte"><strong>Kazern</strong> Pilot<small>{{ nom_instance }}</small></span>
+    </a>
+    <ul class="nav-liste">
+      {% for module in modules_navigation %}
+        <li>
+          {% if module.url %}
+            <a class="nav-lien" href="{% url module.url %}"{% if request.resolver_match.view_name == module.url %} aria-current="page"{% endif %}>
+              {% icone module.icone %}<span>{{ module.libelle }}</span>
+            </a>
+          {% else %}
+            <span class="nav-lien nav-lien--a-venir" aria-disabled="true">
+              {% icone module.icone %}<span>{{ module.libelle }}</span>
+              <span class="pastille-a-venir">incr. {{ module.increment }}</span>
+            </span>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    <p class="nav-pied">Version {{ version_kazern }}</p>
+  </nav>
+
+  <div class="zone-principale">
+    <header class="barre-haute verre">
+      <button class="bouton-icone bouton-menu" type="button" aria-controls="navigation" aria-expanded="false" data-bascule-navigation>
+        {% icone "menu" libelle="Ouvrir la navigation" %}
+      </button>
+      <h1 class="titre-page">{% block titre_page %}{% endblock %}</h1>
+      <div class="barre-haute-actions">
+        {% include "partials/selecteur_theme.html" %}
+        {% if user.is_authenticated %}
+          <span class="utilisateur">{{ user }}</span>
+          <form method="post" action="{% url 'comptes:deconnexion' %}">
+            {% csrf_token %}
+            <button class="bouton-icone" type="submit">{% icone "sortie" libelle="Se déconnecter" %}</button>
+          </form>
+        {% endif %}
+      </div>
+    </header>
+
+    <main id="contenu" class="contenu" tabindex="-1">
+      {% if messages %}
+        <ul class="messages" role="status">
+          {% for message in messages %}<li class="verre message message--{{ message.tags }}">{{ message }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+      {% block contenu %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}

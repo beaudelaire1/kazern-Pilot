@@ -1,0 +1,15 @@
+{% load kazern %}
+<form class="selecteur-theme" method="post" action="{% url 'core:theme' %}" hx-post="{% url 'core:theme' %}" hx-swap="none" hx-trigger="change">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <fieldset>
+    <legend class="sr-only">Thème d'affichage</legend>
+    {% for valeur, libelle, pictogramme in themes_disponibles %}
+      <label class="choix-theme" title="{{ libelle }}">
+        <input type="radio" name="theme" value="{{ valeur }}"{% if theme == valeur %} checked{% endif %}>
+        {% icone pictogramme %}<span class="sr-only">{{ libelle }}</span>
+      </label>
+    {% endfor %}
+  </fieldset>
+  <noscript><button class="bouton bouton--discret" type="submit">Appliquer</button></noscript>
+</form>

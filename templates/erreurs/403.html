@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load kazern %}
+{% block titre %}Accès refusé{% endblock %}
+{% block classe_corps %}page-centree{% endblock %}
+{% block corps %}
+<main id="contenu" class="panneau-connexion verre" tabindex="-1">
+  <p class="code-erreur">403</p>
+  <h1 class="connexion-titre">Accès refusé</h1>
+  <p>Vous n'avez pas les droits pour cette page. Si vous pensez que c'est une erreur, contactez votre chef de centre.</p>
+  {% if id_requete %}<p class="texte-doux">Identifiant à communiquer au support : <code>{{ id_requete }}</code></p>{% endif %}
+  <a class="bouton bouton--principal bouton--large" href="/">Revenir à l'accueil</a>
+</main>
+{% endblock %}

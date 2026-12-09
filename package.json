@@ -1,0 +1,13 @@
+{
+  "name": "kazern-pilot-assets",
+  "private": true,
+  "description": "Compilation de la feuille de style (Tailwind CSS). Aucun JavaScript côté client n'est géré ici.",
+  "scripts": {
+    "css": "tailwindcss -i assets/kazern.css -o static/css/kazern.css --minify",
+    "css:watch": "tailwindcss -i assets/kazern.css -o static/css/kazern.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "tailwindcss": "4.3.5"
+  }
+}

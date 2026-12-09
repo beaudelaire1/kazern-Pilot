@@ -1,0 +1,9 @@
+# Dépendances d'exécution — versions figées (spec 17.2, 21.2).
+# Chaque ajout doit être justifié dans la PR.
+Django==5.2.20            # 21.1 : Django 5.2 LTS
+psycopg[binary]==3.3.10   # pilote PostgreSQL 16+
+gunicorn==27.0.1          # serveur WSGI (conteneur)
+whitenoise==6.12.0        # fichiers statiques servis par Django, compressés et hachés
+celery[redis]==5.7.0      # 21.1 : file de tâches + planificateur, transport Redis
+redis==8.2.0              # client Redis (Celery et cache Django)
+packaging==26.3           # requis par le transport Redis de kombu (version imposée)

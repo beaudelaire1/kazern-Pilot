@@ -1,0 +1,6 @@
+{% load kazern %}
+{# Spec 19.2 : bandeau hors ligne explicite. Affiché par kazern.js. #}
+<div class="bandeau-hors-ligne" data-bandeau-hors-ligne role="status" aria-live="polite" hidden>
+  {% icone "hors-ligne" %}
+  <span>Hors ligne. Les saisies sont conservées sur cet appareil et seront envoyées au retour du réseau.</span>
+</div>

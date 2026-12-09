@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load kazern %}
+{% block titre %}Hors ligne{% endblock %}
+{% block classe_corps %}page-centree{% endblock %}
+{% block corps %}
+<main id="contenu" class="panneau-connexion verre" tabindex="-1">
+  <span class="marque-logo marque-logo--grand">{% icone "hors-ligne" %}</span>
+  <h1 class="connexion-titre">Pas de réseau</h1>
+  <p>Cette page n'est pas encore disponible hors ligne. Réessayez dès que le réseau revient.</p>
+  <a class="bouton bouton--principal bouton--large" href="/">Réessayer</a>
+</main>
+{% endblock %}

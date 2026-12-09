@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load kazern %}
+{% block titre %}Connexion{% endblock %}
+{% block classe_corps %}page-centree{% endblock %}
+{% block corps %}
+<main id="contenu" class="panneau-connexion verre" tabindex="-1">
+  <div class="connexion-entete">
+    <span class="marque-logo marque-logo--grand">{% icone "flamme" %}</span>
+    <h1 class="connexion-titre"><strong>Kazern</strong> Pilot</h1>
+    <p class="texte-doux">{{ nom_instance }}</p>
+  </div>
+
+  <form method="post" class="formulaire" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+      <div class="etat etat--alerte bloc-erreur" role="alert">
+        {% icone "alerte" %}<span>{{ form.non_field_errors|join:" " }}</span>
+      </div>
+    {% endif %}
+    {% for champ in form %}
+      <div class="champ">
+        <label for="{{ champ.id_for_label }}">{{ champ.label }}</label>
+        {{ champ }}
+        {% for erreur in champ.errors %}<p class="champ-erreur">{{ erreur }}</p>{% endfor %}
+      </div>
+    {% endfor %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="bouton bouton--principal bouton--large" type="submit">Se connecter</button>
+  </form>
+  <p class="connexion-pied texte-doux">Compte activé sur invitation de votre centre.</p>
+</main>
+<div class="coin-theme">{% include "partials/selecteur_theme.html" %}</div>
+{% endblock %}

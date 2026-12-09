@@ -1,0 +1,41 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Tableau de bord{% endblock %}
+{% block titre_page %}Tableau de bord{% endblock %}
+{% block contenu %}
+<section class="entete-section">
+  <p class="surtitre">Chef de centre</p>
+  <h2 class="titre-section">Bonjour {{ user.first_name|default:user.username }}</h2>
+  <p class="texte-doux">Le socle de Kazern Pilot est en place. Les indicateurs ci-dessous s'activeront au fil des incréments du cahier des charges.</p>
+</section>
+
+<section aria-labelledby="titre-indicateurs">
+  <h2 id="titre-indicateurs" class="sr-only">Indicateurs</h2>
+  <ul class="grille-tuiles">
+    {% for libelle, pictogramme, aide in indicateurs %}
+      <li class="tuile verre">
+        <div class="tuile-entete">
+          <span class="tuile-icone">{% icone pictogramme %}</span>
+          <h3 class="tuile-titre">{{ libelle }}</h3>
+        </div>
+        <p class="tuile-valeur" aria-label="Pas encore disponible">—</p>
+        <p class="etat etat--inactif">{% icone "barre" %}<span>Pas encore disponible</span></p>
+        <p class="tuile-aide">{{ aide }}</p>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="verre carte" aria-labelledby="titre-etats">
+  <h2 id="titre-etats" class="carte-titre">Codes d'état de la charte</h2>
+  <p class="texte-doux">Toujours couleur + pictogramme + libellé : jamais l'information par la seule couleur.</p>
+  <ul class="liste-etats">
+    <li class="etat etat--ok">{% icone "coche" %}<span>Conforme</span></li>
+    <li class="etat etat--maintenance">{% icone "cle" %}<span>En maintenance</span></li>
+    <li class="etat etat--attente">{% icone "horloge" %}<span>En attente</span></li>
+    <li class="etat etat--alerte">{% icone "alerte" %}<span>Sous POJ</span></li>
+    <li class="etat etat--inactif">{% icone "barre" %}<span>Réformé</span></li>
+    <li class="etat etat--a-faire">{% icone "liste" %}<span>À faire</span></li>
+  </ul>
+</section>
+{% endblock %}

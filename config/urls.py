@@ -1,0 +1,20 @@
+from django.conf import settings
+from django.contrib import admin
+from django.urls import include, path
+
+from kazern.core import views as core_views
+
+admin.site.site_header = "Kazern Pilot — administration"
+admin.site.site_title = "Kazern Pilot"
+
+urlpatterns = [
+    path("", include("kazern.core.urls")),
+    path("comptes/", include("kazern.comptes.urls")),
+    path("sw.js", core_views.service_worker, name="service_worker"),
+    path("manifest.webmanifest", core_views.manifeste, name="manifeste"),
+    path(settings.ADMIN_URL, admin.site.urls),
+]
+
+handler403 = "kazern.core.views.erreur_403"
+handler404 = "kazern.core.views.erreur_404"
+handler500 = "kazern.core.views.erreur_500"

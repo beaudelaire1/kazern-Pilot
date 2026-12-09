@@ -1,0 +1,30 @@
+"""Navigation principale : un module par grande partie du cahier des charges.
+
+`url` vaut None tant que le module n'est pas livré : l'entrée s'affiche avec
+la mention « à venir » et l'incrément prévu (spec 23).
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Module:
+    libelle: str
+    icone: str
+    url: str | None
+    increment: int
+
+
+MODULES = (
+    Module("Tableau de bord", "tableau", "core:accueil", 1),
+    Module("Planning des gardes", "calendrier", None, 3),
+    Module("Confirmations", "coche", None, 4),
+    Module("Personnel", "personnes", None, 2),
+    Module("Compétences et formation", "diplome", None, 2),
+    Module("Engins et matériel", "engin", None, 5),
+    Module("Vérifications", "liste", None, 5),
+    Module("Registre et rapports", "registre", None, 6),
+    Module("Prévisions POJ", "graphique", None, 7),
+    Module("Consignes", "message", None, 8),
+    Module("Activité SPV", "horloge", None, 9),
+)
