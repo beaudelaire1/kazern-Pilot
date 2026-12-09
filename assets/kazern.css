@@ -293,6 +293,8 @@
   }
   .bouton--principal:hover { background: var(--color-brand-700); }
   .bouton--discret { background: var(--verre-fond); border: 1px solid var(--verre-bord); }
+  .bouton--danger { color: var(--color-etat-alerte); background: transparent; border: 1px solid currentColor; }
+  .bouton--danger:hover { color: #fff; background: var(--color-etat-alerte); }
   .bouton--large { width: 100%; }
 
   .selecteur-theme fieldset {

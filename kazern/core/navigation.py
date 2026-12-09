@@ -53,6 +53,13 @@ MODULES = (
         6,
         (R.CHEF_AGRES, R.CHEF_GARDE, R.CHEF_CENTRE, R.ENCADREMENT, R.ADMINISTRATEUR),
     ),
+    Module(
+        "Paramétrage",
+        "reglages",
+        "parametrage:index",
+        10,
+        (R.ADMINISTRATEUR, R.REFERENT_MATERIEL, R.CHEF_CENTRE, R.REFERENT_FORMATION),
+    ),
     Module("Prévisions POJ", "graphique", None, 7, PILOTAGE),
     Module("Consignes", "message", None, 8, PILOTAGE),
     Module("Activité SPV", "horloge", None, 9, PILOTAGE),

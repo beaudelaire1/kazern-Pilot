@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "kazern.planning",
     "kazern.verifications",
     "kazern.registre",
+    "kazern.parametrage",
 ]
 
 MIDDLEWARE = [

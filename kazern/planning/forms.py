@@ -43,7 +43,7 @@ class FormulaireEngin(FormulaireKazern):
     def __init__(self, *args, sdis=None, **kwargs):
         super().__init__(*args, **kwargs)
         if sdis is not None:
-            self.fields["type"].queryset = sdis.types_engins.all()
+            self.fields["type"].queryset = sdis.types_engins.filter(actif=True)
 
 
 class FormulaireEquipe(FormulaireKazern):

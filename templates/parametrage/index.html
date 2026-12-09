@@ -1,0 +1,24 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Paramétrage{% endblock %}
+{% block titre_page %}Paramétrage{% endblock %}
+{% block contenu %}
+<section class="entete-section">
+  <p class="surtitre">Référentiels</p>
+  <h2 class="titre-section">Paramétrage</h2>
+  <p class="texte-doux">Ajoutez, modifiez ou archivez les données de référence. Archiver ne supprime rien : l'historique reste consultable.</p>
+</section>
+{% for groupe, refs in groupes.items %}
+<section aria-labelledby="groupe-{{ forloop.counter }}">
+  <h2 class="titre-section" id="groupe-{{ forloop.counter }}">{{ groupe }}</h2>
+  <ul class="grille-tuiles grille-tuiles--compacte">
+    {% for ref in refs %}
+      <li><a class="tuile tuile--lien verre" href="{% url 'parametrage:liste' ref.cle %}">
+        <div class="tuile-entete"><span class="tuile-icone">{% icone ref.icone %}</span><h3 class="tuile-titre">{{ ref.libelle }}</h3></div>
+        <p class="tuile-aide">{% if ref.portee == "cis" %}Par centre{% else %}Tout le SDIS{% endif %}</p>
+      </a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% endblock %}

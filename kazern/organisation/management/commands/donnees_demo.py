@@ -100,6 +100,13 @@ class Command(BaseCommand):
         referent.set_password(mot_de_passe)
         referent.save()
         Habilitation.objects.get_or_create(utilisateur=referent, role=Role.REFERENT_APTITUDE, sdis=sdis)
+        # Administrateur fonctionnel : tout le paramétrage (types d'engins, postes, comptes, centres).
+        administrateur, _ = Utilisateur.objects.get_or_create(
+            username="admin", defaults={"first_name": "Administrateur", "last_name": "fonctionnel"}
+        )
+        administrateur.set_password(mot_de_passe)
+        administrateur.save()
+        Habilitation.objects.get_or_create(utilisateur=administrateur, role=Role.ADMINISTRATEUR, sdis=sdis)
         aujourd_hui = timezone.localdate()
 
         for i in range(agents):
@@ -184,7 +191,7 @@ class Command(BaseCommand):
         self._registre(principal)
         self.stdout.write(
             self.style.SUCCESS(
-                "Démo prête : comptes chef, garde, materiel, rh, agent, aptitude, conducteur, equipier "
+                "Démo prête : comptes chef, garde, materiel, rh, agent, aptitude, conducteur, equipier, admin "
                 f"(mot de passe : {mot_de_passe})."
             )
         )

@@ -23,7 +23,7 @@ class FormulaireGabarit(forms.ModelForm):
 
     def __init__(self, *args, sdis=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["type_engin"].queryset = TypeEngin.objects.filter(sdis=sdis)
+        self.fields["type_engin"].queryset = TypeEngin.objects.filter(sdis=sdis, actif=True)
         self.fields["fonction"].choices = CHOIX_POSTES
 
 
@@ -51,7 +51,7 @@ class FormulaireElement(forms.Form):
 
     def __init__(self, *args, sdis=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["article"].queryset = Article.objects.filter(sdis=sdis)
+        self.fields["article"].queryset = Article.objects.filter(sdis=sdis, actif=True)
 
     def clean(self):
         d = super().clean()

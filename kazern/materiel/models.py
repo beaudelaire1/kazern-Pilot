@@ -9,6 +9,7 @@ class TypeEngin(models.Model):
     sdis = models.ForeignKey("organisation.SDIS", on_delete=models.CASCADE, related_name="types_engins")
     code = models.CharField(max_length=20, help_text="Ex. VSAV, FPT, CCF")
     libelle = models.CharField(max_length=100)
+    actif = models.BooleanField(default=True, help_text="Décoché : archivé, n'est plus proposé")
 
     class Meta:
         ordering = ["code"]
@@ -128,6 +129,7 @@ class Article(models.Model):
     serialise = models.BooleanField(default=False, help_text="Suivi à l'unité par numéro de série")
     perissable = models.BooleanField(default=False)
     unite = models.CharField(max_length=20, default="unité")
+    actif = models.BooleanField(default=True, help_text="Décoché : archivé, n'est plus proposé")
 
     class Meta:
         ordering = ["libelle"]
@@ -144,6 +146,7 @@ class Emplacement(models.Model):
     engin = models.ForeignKey(Engin, on_delete=models.CASCADE, null=True, blank=True, related_name="emplacements")
     libelle = models.CharField(max_length=100)
     ordre = models.PositiveSmallIntegerField(default=0)
+    actif = models.BooleanField(default=True, help_text="Décoché : archivé, n'est plus proposé")
 
     class Meta:
         ordering = ["cis", "engin__ordre", "ordre", "libelle"]
