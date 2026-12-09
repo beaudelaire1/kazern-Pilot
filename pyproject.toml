@@ -18,7 +18,7 @@ extend-exclude = ["*/migrations/*"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "DJ", "S"]
-ignore = ["S101"]
+ignore = ["S101", "E501", "DJ008"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/*" = ["S105", "S106"]

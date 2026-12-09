@@ -7,4 +7,9 @@ app_name = "comptes"
 urlpatterns = [
     path("connexion/", views.Connexion.as_view(), name="connexion"),
     path("deconnexion/", views.Deconnexion.as_view(), name="deconnexion"),
+    path("double-authentification/", views.double_authentification, name="double_authentification"),
+    path("double-authentification/activer/", views.activer_totp, name="activer_totp"),
+    path("securite/", views.securite, name="securite"),
+    path("securite/sessions/<int:pk>/revoquer/", views.revoquer_session, name="revoquer_session"),
+    path("invitation/<str:jeton>/", views.invitation, name="invitation"),
 ]

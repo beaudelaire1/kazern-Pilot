@@ -1,0 +1,7 @@
+{% extends "emails/base.html" %}
+{% block contenu %}
+<p>Bonjour {{ utilisateur.first_name|default:utilisateur.username }},</p>
+<p>Votre centre vous invite à activer votre compte. Votre identifiant : <strong>{{ utilisateur.username }}</strong></p>
+<p><a href="{{ lien }}" style="display:inline-block;background:#B3121F;color:#ffffff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Choisir mon mot de passe</a></p>
+<p style="color:#4A576E;font-size:13px">Lien valable une seule fois, jusqu'au {{ expire_le|date:"d/m/Y à H:i" }}. Si vous n'attendiez pas ce message, ignorez-le.</p>
+{% endblock %}

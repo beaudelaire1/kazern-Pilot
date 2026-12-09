@@ -1,0 +1,9 @@
+Bonjour {{ utilisateur.first_name|default:utilisateur.username }},
+
+Votre centre vous invite à activer votre compte {{ nom_instance }}.
+Votre identifiant : {{ utilisateur.username }}
+
+Choisissez votre mot de passe en ouvrant ce lien (valable jusqu'au {{ expire_le|date:"d/m/Y à H:i" }}, une seule fois) :
+{{ lien }}
+
+Si vous n'attendiez pas ce message, ignorez-le.

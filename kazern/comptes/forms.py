@@ -1,4 +1,5 @@
 from django import forms
+from django.contrib.auth import password_validation
 from django.contrib.auth.forms import AuthenticationForm
 
 from . import services
@@ -30,4 +31,36 @@ class FormulaireConnexion(AuthenticationForm):
             services.enregistrer_echec(identifiant, self._adresse_ip())
             raise
         services.reinitialiser(identifiant, self._adresse_ip())
+        return donnees
+
+
+class FormulaireCodeTOTP(forms.Form):
+    code = forms.CharField(
+        label="Code à 6 chiffres",
+        max_length=7,
+        widget=forms.TextInput(
+            attrs={"inputmode": "numeric", "autocomplete": "one-time-code", "autofocus": True, "pattern": "[0-9 ]*"}
+        ),
+    )
+
+
+class FormulaireMotDePasse(forms.Form):
+    mot_de_passe = forms.CharField(
+        label="Mot de passe", strip=False, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"})
+    )
+    confirmation = forms.CharField(
+        label="Confirmation", strip=False, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"})
+    )
+
+    def __init__(self, utilisateur, *args, **kwargs):
+        self.utilisateur = utilisateur
+        super().__init__(*args, **kwargs)
+        self.fields["mot_de_passe"].help_text = "Au moins 12 caractères, sans rapport avec votre identité."
+
+    def clean(self):
+        donnees = super().clean()
+        if donnees.get("mot_de_passe") != donnees.get("confirmation"):
+            raise forms.ValidationError("Les deux mots de passe ne correspondent pas. Saisissez-les à l'identique.")
+        if donnees.get("mot_de_passe"):
+            password_validation.validate_password(donnees["mot_de_passe"], self.utilisateur)
         return donnees

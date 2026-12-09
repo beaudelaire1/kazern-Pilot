@@ -271,7 +271,7 @@
   .titre-page { font-size: 1.25rem; text-transform: uppercase; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @media (min-width: 40rem) { .titre-page { font-size: 1.6rem; } }
   .barre-haute-actions { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; }
-  .utilisateur { display: none; font-weight: 600; font-size: 0.9rem; }
+  .utilisateur { display: none; }
   @media (min-width: 40rem) { .utilisateur { display: inline; } }
   @media (min-width: 64rem) { .bouton-menu { display: none; } }
 
@@ -369,6 +369,25 @@
   .champ input:focus-visible { outline: 3px solid var(--color-hiviz-400); outline-offset: 1px; }
   .champ-erreur { color: var(--color-etat-alerte); font-size: 0.85rem; font-weight: 600; }
   .bloc-erreur { border-radius: 0.75rem; width: 100%; padding: 0.75rem; }
+
+  .champ-aide { font-size: 0.8rem; color: var(--texte-doux); }
+  .requis { color: var(--color-etat-alerte); }
+  .champ--erreur input, .champ--erreur select, .champ--erreur textarea { border-color: var(--color-etat-alerte); border-width: 2px; }
+  .etapes { text-align: left; padding-left: 1.25rem; list-style: decimal; display: flex; flex-direction: column; gap: 0.35rem; }
+  .qr { display: grid; place-items: center; }
+  .qr svg { width: 12rem; height: 12rem; border-radius: 0.75rem; }
+  .cle-secrete code { word-break: break-all; font-size: 0.85rem; }
+
+  /* Listes de lignes (appareils, éléments simples) */
+  .liste-lignes { display: flex; flex-direction: column; gap: 0.5rem; }
+  .ligne {
+    display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: 0.85rem;
+    background: rgb(127 127 127 / 0.08); border: 1px solid var(--verre-bord);
+  }
+  .ligne-texte { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .vide { padding: 1.25rem; text-align: center; color: var(--texte-doux); border: 1px dashed var(--champ-bord); border-radius: 0.85rem; }
+  .lien-utilisateur { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 3rem; padding: 0 0.5rem; border-radius: 0.75rem; color: inherit; text-decoration: none; font-weight: 600; }
+  .lien-utilisateur:hover { background: rgb(127 127 127 / 0.14); }
 
   .messages { display: flex; flex-direction: column; gap: 0.5rem; }
   .message { padding: 0.75rem 1rem; }

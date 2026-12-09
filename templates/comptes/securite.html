@@ -1,0 +1,41 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Sécurité du compte{% endblock %}
+{% block titre_page %}Sécurité du compte{% endblock %}
+{% block contenu %}
+<section class="verre carte">
+  <h2 class="carte-titre">Double authentification</h2>
+  {% if totp_actif %}
+    <p class="etat etat--ok">{% icone "coche" %}<span>Activée</span></p>
+  {% else %}
+    <p class="etat etat--attente">{% icone "horloge" %}<span>Non activée</span></p>
+    <p class="texte-doux">Protégez votre compte avec un code à usage unique généré par votre téléphone.</p>
+    <form method="post" action="{% url 'comptes:activer_totp' %}">{% csrf_token %}<button class="bouton bouton--principal" type="submit">Activer</button></form>
+  {% endif %}
+</section>
+
+<section class="verre carte">
+  <h2 class="carte-titre">Appareils connectés</h2>
+  <p class="texte-doux">Déconnectez à distance un appareil perdu ou partagé.</p>
+  <ul class="liste-lignes">
+    {% for session in sessions %}
+      <li class="ligne" id="session-{{ session.pk }}">
+        {% icone "auto" %}
+        <div class="ligne-texte">
+          <strong>{{ session.appareil|default:"Appareil inconnu" }}</strong>
+          <span class="texte-doux">Connecté le {{ session.cree_le|date:"d/m/Y H:i" }} · vu le {{ session.vu_le|date:"d/m/Y H:i" }}</span>
+        </div>
+        {% if session.cle_session == cle_courante %}
+          <span class="etat etat--ok">{% icone "coche" %}<span>Cet appareil</span></span>
+        {% else %}
+          <form method="post" action="{% url 'comptes:revoquer_session' session.pk %}" hx-post="{% url 'comptes:revoquer_session' session.pk %}" hx-target="#session-{{ session.pk }}" hx-swap="outerHTML">
+            {% csrf_token %}<button class="bouton bouton--discret" type="submit">Déconnecter</button>
+          </form>
+        {% endif %}
+      </li>
+    {% empty %}
+      <li class="vide">Aucun appareil enregistré.</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

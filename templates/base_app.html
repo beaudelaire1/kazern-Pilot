@@ -35,7 +35,7 @@
       <div class="barre-haute-actions">
         {% include "partials/selecteur_theme.html" %}
         {% if user.is_authenticated %}
-          <span class="utilisateur">{{ user }}</span>
+          <a class="lien-utilisateur" href="{% url 'comptes:securite' %}" title="Mon compte et sa sécurité">{% icone "utilisateur" %}<span class="utilisateur">{{ user }}</span></a>
           <form method="post" action="{% url 'comptes:deconnexion' %}">
             {% csrf_token %}
             <button class="bouton-icone" type="submit">{% icone "sortie" libelle="Se déconnecter" %}</button>

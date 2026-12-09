@@ -1,0 +1,6 @@
+{% load kazern %}
+{% if formulaire.non_field_errors %}
+  <div class="etat etat--alerte bloc-erreur" role="alert">{% icone "alerte" %}<span>{{ formulaire.non_field_errors|join:" " }}</span></div>
+{% endif %}
+{% for cache in formulaire.hidden_fields %}{{ cache }}{% endfor %}
+{% for champ in formulaire.visible_fields %}{% include "partials/champ.html" %}{% endfor %}

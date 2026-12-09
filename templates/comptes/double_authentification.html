@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load kazern %}
+{% block titre %}Double authentification{% endblock %}
+{% block classe_corps %}page-centree{% endblock %}
+{% block corps %}
+<main id="contenu" class="panneau-connexion verre" tabindex="-1">
+  <div class="connexion-entete">
+    <span class="marque-logo marque-logo--grand">{% icone "cadenas" %}</span>
+    <h1 class="connexion-titre">{% if enrolement %}Activer la double authentification{% else %}Vérification{% endif %}</h1>
+  </div>
+  {% if enrolement %}
+    <ol class="etapes">
+      <li>Ouvrez une application d'authentification (FreeOTP, Aegis, Google Authenticator…).</li>
+      <li>Scannez ce code, ou saisissez la clé manuellement.</li>
+      <li>Entrez le code à 6 chiffres affiché.</li>
+    </ol>
+    <div class="qr">{{ qr|safe }}</div>
+    <p class="cle-secrete"><span class="texte-doux">Clé :</span> <code>{{ secret }}</code></p>
+    {% if obligatoire %}<p class="texte-doux">Votre rôle exige la double authentification.</p>{% endif %}
+  {% else %}
+    <p>Saisissez le code affiché par votre application d'authentification.</p>
+  {% endif %}
+  <form method="post" class="formulaire" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {% include "partials/formulaire.html" %}
+    <button class="bouton bouton--principal bouton--large" type="submit">Valider</button>
+  </form>
+  <form method="post" action="{% url 'comptes:deconnexion' %}">{% csrf_token %}<button class="bouton bouton--discret bouton--large" type="submit">Annuler et se déconnecter</button></form>
+</main>
+{% endblock %}

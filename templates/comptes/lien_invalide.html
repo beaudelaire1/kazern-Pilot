@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load kazern %}
+{% block titre %}Lien inutilisable{% endblock %}
+{% block classe_corps %}page-centree{% endblock %}
+{% block corps %}
+<main id="contenu" class="panneau-connexion verre" tabindex="-1">
+  <span class="marque-logo marque-logo--grand">{% icone "horloge" %}</span>
+  <h1 class="connexion-titre">Lien inutilisable</h1>
+  <p>Ce lien a déjà servi ou a expiré. Demandez un nouveau lien à votre centre.</p>
+</main>
+{% endblock %}

@@ -51,6 +51,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "kazern.comptes.middleware.DoubleAuthentificationMiddleware",
+    "kazern.comptes.middleware.SuiviSessionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "kazern.core.middleware.PolitiqueSecuriteContenuMiddleware",
@@ -101,6 +103,14 @@ PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.ScryptPasswordHasher",
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
 ]
+
+# Chiffrement par champ (spec 17.2). Générer : python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+KAZERN_CLES_CHIFFREMENT = env.liste("KAZERN_CLES_CHIFFREMENT")
+# URL publique de l'instance, pour les liens envoyés par e-mail et SMS.
+KAZERN_URL_PUBLIQUE = (
+    env.chaine("KAZERN_URL_PUBLIQUE", "") or (env.liste("SERVICE_URL_WEB") or ["http://localhost:8000"])[0]
+)
+KAZERN_INVITATION_JOURS = env.entier("KAZERN_INVITATION_JOURS", 7)
 
 # Verrouillage progressif après tentatives répétées (spec 1.2).
 KAZERN_CONNEXION_ESSAIS_MAX = env.entier("KAZERN_CONNEXION_ESSAIS_MAX", 5)
