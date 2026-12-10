@@ -3,7 +3,9 @@
   <div class="noeud-entete">
     {% if c.photo_id %}<img class="vignette-materiel" src="{% url 'materiel:photo' c.photo_id %}" alt="Photo : {{ c.libelle }}" loading="lazy" width="56" height="56">{% endif %}
     <strong class="noeud-titre">{{ c.libelle }}</strong>
-    <span class="texte-doux">{{ noeud.attendus|length }} matériel{{ noeud.attendus|length|pluralize:"s" }}</span>
+    {% if noeud.niveau == 0 %}<span class="puce puce--partie-{{ c.partie }}">{{ c.get_partie_display }}</span>{% endif %}
+    {% if c.couleur %}<span class="puce">{{ c.couleur }}</span>{% endif %}
+    <span class="texte-doux">{{ noeud.attendus|length }} ligne{{ noeud.attendus|length|pluralize }}</span>
     {% if modifiable %}
     <details class="noeud-outils">
       <summary class="bouton bouton--discret bouton--petit">{% icone "reglages" %}<span>Modifier</span></summary>
@@ -11,6 +13,10 @@
         {% with url=request.path|add:"action/" %}
         <form class="formulaire-en-ligne" method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="renommer"><input type="hidden" name="compartiment" value="{{ c.pk }}">
           <label for="ren-{{ c.pk }}">Nom</label><input id="ren-{{ c.pk }}" name="libelle" value="{{ c.libelle }}" required maxlength="100"><button class="bouton bouton--discret bouton--petit" type="submit">Renommer</button></form>
+        {% if noeud.niveau == 0 %}<form class="formulaire-en-ligne" method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="partie"><input type="hidden" name="compartiment" value="{{ c.pk }}">
+          <label for="pa-{{ c.pk }}">Partie</label><select id="pa-{{ c.pk }}" name="partie">{% for valeur, libelle in parties %}<option value="{{ valeur }}"{% if c.partie == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select><button class="bouton bouton--discret bouton--petit" type="submit">Changer</button></form>{% endif %}
+        <form class="formulaire-en-ligne" method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="couleur"><input type="hidden" name="compartiment" value="{{ c.pk }}">
+          <label for="co-{{ c.pk }}">Couleur de repérage</label><input id="co-{{ c.pk }}" name="couleur" value="{{ c.couleur }}" maxlength="20" placeholder="Ex. verte"><button class="bouton bouton--discret bouton--petit" type="submit">Enregistrer</button></form>
         <form class="formulaire-en-ligne" method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="ajouter"><input type="hidden" name="parent" value="{{ c.pk }}">
           <label for="sous-{{ c.pk }}">Sous-emplacement</label><input id="sous-{{ c.pk }}" name="libelle" required maxlength="100" placeholder="Ex. Étagère haute"><button class="bouton bouton--discret bouton--petit" type="submit">{% icone "plus" %}<span>Ajouter</span></button></form>
         <form class="formulaire-en-ligne" method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="ranger"><input type="hidden" name="compartiment" value="{{ c.pk }}">
@@ -39,8 +45,8 @@
     {% for a in noeud.attendus %}
       <tr id="a{{ a.pk }}">
         <td>{% if a.photo_id %}<img class="vignette-materiel vignette-materiel--petite" src="{% url 'materiel:photo' a.photo_id %}" alt="Photo : {{ a.nom }}" loading="lazy" width="40" height="40">{% endif %}{{ a.nom }}{% if a.article_id and a.libelle %} <span class="texte-doux">({{ a.article.code }})</span>{% endif %}</td>
-        <td class="chiffres">{{ a.quantite }}</td>
-        <td>{% if a.pression_min is not None %}<span class="puce">≥ {{ a.pression_min }} bar</span> {% endif %}{% if a.carburant_min is not None %}<span class="puce">carburant ≥ {{ a.carburant_min }} %</span> {% endif %}{% if a.peremption %}<span class="puce">péremption</span>{% endif %}{% if a.pression_min is None and a.carburant_min is None and not a.peremption %}<span class="texte-doux">présence</span>{% endif %}</td>
+        <td class="chiffres">{% if a.nature == "controle" %}—{% elif a.quantite == 0 %}0 <span class="texte-doux">non doté</span>{% else %}{{ a.quantite }}{% endif %}</td>
+        <td>{% if a.nature == "controle" %}<span class="puce">OK ou anomalie</span>{% else %}{% if a.pression_min is not None %}<span class="puce">≥ {{ a.pression_min }} bar</span> {% endif %}{% if a.carburant_min is not None %}<span class="puce">carburant ≥ {{ a.carburant_min }} %</span> {% endif %}{% if a.peremption %}<span class="puce">péremption</span>{% endif %}{% if a.pression_min is None and a.carburant_min is None and not a.peremption %}<span class="texte-doux">présence</span>{% endif %}{% endif %}</td>
         {% if modifiable %}
         <td class="actions-ligne">
           {% with url=request.path|add:"action/" %}
@@ -62,13 +68,13 @@
         {% endif %}
       </tr>
     {% empty %}
-      <tr><td colspan="{% if modifiable %}4{% else %}3{% endif %}" class="texte-doux">Aucun matériel attendu ici.</td></tr>
+      <tr><td colspan="{% if modifiable %}4{% else %}3{% endif %}" class="texte-doux">Aucun matériel ni contrôle ici.</td></tr>
     {% endfor %}
     </tbody>
   </table>
   {% if modifiable %}
   <details class="ajout-attendu">
-    <summary class="bouton bouton--discret bouton--petit">{% icone "plus" %}<span>Matériel attendu dans « {{ c.libelle }} »</span></summary>
+    <summary class="bouton bouton--discret bouton--petit">{% icone "plus" %}<span>Matériel ou contrôle dans « {{ c.libelle }} »</span></summary>
     <form class="formulaire-attendu" method="post" action="{{ request.path }}action/">{% csrf_token %}<input type="hidden" name="action" value="ajouter_attendu"><input type="hidden" name="compartiment" value="{{ c.pk }}">
       {% include "materiel/_champs_attendu.html" with a=None prefixe="n" num=c.pk %}
       <button class="bouton bouton--principal bouton--petit" type="submit">Ajouter</button></form>

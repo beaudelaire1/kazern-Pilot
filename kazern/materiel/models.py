@@ -365,8 +365,19 @@ class PhotoMateriel(models.Model):
         return f"Photo matériel {self.pk}"
 
 
+class PartieArmement(models.TextChoices):
+    """Partie de la vérification à laquelle appartient un emplacement (fiche d'armement type)."""
+
+    CONDUCTEUR = "conducteur", "Partie conducteur"
+    EQUIPIER = "equipier", "Partie équipier (cellule, coffres)"
+
+
 class Compartiment(models.Model):
-    """Emplacement imbriqué d'un type d'engin ou d'un engin : cabine, coffre, étagère, sac (P4.1)."""
+    """Emplacement imbriqué d'un type d'engin ou d'un engin : cabine, coffre, étagère, sac (P4.1).
+
+    L'armement type vit sur le type d'engin ; un engin qui a sa propre arborescence (surcharge)
+    la tient d'une copie du type : `origine` relie chaque copie à l'emplacement du type.
+    """
 
     type_engin = models.ForeignKey(
         TypeEngin, on_delete=models.CASCADE, null=True, blank=True, related_name="compartiments"
@@ -374,9 +385,24 @@ class Compartiment(models.Model):
     engin = models.ForeignKey(Engin, on_delete=models.CASCADE, null=True, blank=True, related_name="compartiments")
     parent = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True, related_name="enfants")
     libelle = models.CharField("emplacement", max_length=100)
+    partie = models.CharField(
+        max_length=12,
+        choices=PartieArmement.choices,
+        default=PartieArmement.EQUIPIER,
+        help_text="Partie de la vérification : conducteur ou équipier. Les sous-emplacements suivent leur parent.",
+    )
+    couleur = models.CharField(max_length=20, blank=True, help_text="Couleur de repérage (pochette verte…)")
     ordre = models.PositiveSmallIntegerField(default=0)
     actif = models.BooleanField(default=True, help_text="Décoché : archivé, n'apparaît plus sur les fiches")
     photo = models.ForeignKey(PhotoMateriel, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    origine = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="copies",
+        help_text="Emplacement du type copié",
+    )
 
     class Meta:
         ordering = ["ordre", "pk"]
@@ -397,9 +423,26 @@ class Compartiment(models.Model):
 
 
 class MaterielAttendu(models.Model):
-    """Matériel attendu dans un emplacement, avec ses seuils de contrôle (P4.2)."""
+    """Matériel attendu dans un emplacement, avec ses seuils de contrôle (P4.2).
+
+    Nature « contrôle » : un point vérifié OK ou anomalie, sans quantité (feux, niveaux, pneus).
+    Une quantité 0 signifie « non doté » : la ligne reste visible mais n'entre pas dans la fiche.
+    """
+
+    class Nature(models.TextChoices):
+        MATERIEL = "materiel", "Matériel (quantité)"
+        CONTROLE = "controle", "Point de contrôle (OK ou anomalie)"
 
     compartiment = models.ForeignKey(Compartiment, on_delete=models.CASCADE, related_name="attendus")
+    nature = models.CharField(max_length=10, choices=Nature.choices, default=Nature.MATERIEL)
+    origine = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="copies",
+        help_text="Ligne du type copiée",
+    )
     article = models.ForeignKey(Article, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     libelle = models.CharField(max_length=150, blank=True, help_text="Vide : libellé de l'article")
     quantite = models.PositiveIntegerField(default=1)

@@ -183,6 +183,8 @@ class Command(BaseCommand):
         self._poj(sdis, principal)
         self._comptes_de_garde(principal, mot_de_passe)
         self._materiel(sdis, principal)
+        # Armement type réel de Matoury (fiches d'armement) : rejouable, n'ajoute que ce qui manque.
+        call_command("charger_armement_type", sdis=sdis.code, generer=True, stdout=self.stdout)
         self._registre(principal)
         self._documents(principal)
         self._rh(sdis, principal)

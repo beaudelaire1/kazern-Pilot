@@ -12,7 +12,8 @@ from kazern.comptes.perimetre import a_role, acces_verifications, cis_accessible
 from kazern.core.vues import refuser
 
 from . import arborescence as arbo
-from .models import Article, Compartiment, Engin, MaterielAttendu, PhotoMateriel, TypeEngin
+from . import armement
+from .models import Article, Compartiment, Engin, MaterielAttendu, PartieArmement, PhotoMateriel, TypeEngin
 
 
 def _proprietaire(request, genre: str, pk: int):
@@ -51,6 +52,16 @@ def arborescence(request, genre, pk):
         "nb_attendus": sum(len(n.attendus) for n in tous),
         "herite": genre == "engin" and not tous,
         "type_engin": proprietaire.type if genre == "engin" else proprietaire,
+        "parties": PartieArmement.choices,
+        "natures": MaterielAttendu.Nature.choices,
+        "par_partie": [
+            (
+                libelle,
+                sum(1 for n in tous if n.compartiment.partie == valeur),
+                sum(len(n.attendus) for n in tous if n.compartiment.partie == valeur),
+            )
+            for valeur, libelle in PartieArmement.choices
+        ],
     }
     return render(request, "materiel/arborescence.html", contexte)
 
@@ -82,9 +93,29 @@ def action(request, genre, pk):
     try:
         if nom == "ajouter":
             c = arbo.ajouter_compartiment(
-                proprietaire, request.POST.get("libelle", ""), request.user, compartiment("parent")
+                proprietaire,
+                request.POST.get("libelle", ""),
+                request.user,
+                compartiment("parent"),
+                request.POST.get("partie") or PartieArmement.EQUIPIER,
             )
             ancre, message = f"c{c.pk}", f"Emplacement « {c.libelle} » ajouté."
+        elif nom == "partie":
+            c = compartiment()
+            arbo.changer_partie(c, request.POST.get("partie", ""), request.user)
+            ancre, message = (
+                f"c{c.pk}",
+                f"« {c.libelle} » rattaché à la {PartieArmement(request.POST['partie']).label.lower()}.",
+            )
+        elif nom == "couleur":
+            c = compartiment()
+            arbo.definir_couleur(c, request.POST.get("couleur", ""), request.user)
+            ancre, message = f"c{c.pk}", "Couleur enregistrée."
+        elif nom == "personnaliser":
+            if genre != "engin":
+                raise Http404("Action réservée à un engin")
+            n = armement.personnaliser(proprietaire, request.user)
+            message = f"Armement du type copié sur l'engin ({n} emplacements) : il peut maintenant être adapté."
         elif nom == "renommer":
             c = compartiment()
             arbo.renommer(c, request.POST.get("libelle", ""), request.user)
@@ -119,7 +150,9 @@ def action(request, genre, pk):
         elif nom in ("ajouter_attendu", "modifier_attendu"):
             existant = attendu() if nom == "modifier_attendu" else None
             c = existant.compartiment if existant else compartiment()
-            donnees = {k: request.POST.get(k) for k in ("libelle", "quantite", "pression_min", "carburant_min")}
+            donnees = {
+                k: request.POST.get(k) for k in ("libelle", "nature", "quantite", "pression_min", "carburant_min")
+            }
             donnees |= {"article": article(), "peremption": request.POST.get("peremption")}
             a = arbo.enregistrer_attendu(c, donnees, request.user, existant)
             ancre, message = f"a{a.pk}", f"« {a.nom} » enregistré."
@@ -132,15 +165,15 @@ def action(request, genre, pk):
             arbo.archiver_attendu(a, request.user)
             ancre, message = f"c{a.compartiment_id}", f"« {a.nom} » retiré."
         elif nom == "generer":
-            version = arbo.generer_gabarit(proprietaire, request.user)
-            messages.success(
-                request,
-                f"Fiche « {version.gabarit.nom} » générée en brouillon v{version.numero} : relisez-la puis publiez-la.",
-            )
+            versions = arbo.generer_fiches(proprietaire, request.user)
+            noms = ", ".join(f"« {v.gabarit.nom} » v{v.numero}" for v in versions)
+            messages.success(request, f"Fiches générées en brouillon : {noms}. Relisez-les puis publiez-les.")
             from kazern.verifications.views import ROLES_CONCEPTION
 
             if a_role(request.user, ROLES_CONCEPTION) and acces_verifications(request.user):
-                return redirect("verifications:concepteur", version.gabarit_id)
+                if len(versions) == 1:
+                    return redirect("verifications:concepteur", versions[0].gabarit_id)
+                return redirect("verifications:gabarits")
             return redirect(_url(genre, pk))
         else:
             raise Http404("Action inconnue")
@@ -150,6 +183,32 @@ def action(request, genre, pk):
         if message:
             messages.success(request, message)
     return redirect(_url(genre, pk, ancre))
+
+
+@login_required
+def appliquer(request, pk):
+    """Armement type → engins du type : différentiel par engin, puis application aux engins cochés."""
+    type_engin, modifiable = _proprietaire(request, "type", pk)
+    if not modifiable:
+        refuser(request, "application de l'armement type réservée", type_engin)
+    cis_ids = cis_accessibles(request.user, arbo.ROLES_ARBORESCENCE)
+    if request.method == "POST":
+        choisis = {int(x) for x in request.POST.getlist("engin") if x.isdigit()}
+        engins = Engin.objects.filter(type=type_engin, cis_id__in=cis_ids, pk__in=choisis)
+        total = sum(armement.appliquer(type_engin, e, request.user) for e in engins)
+        if engins:
+            messages.success(
+                request,
+                f"Armement type appliqué à {len(engins)} engin{'s' if len(engins) > 1 else ''} : {total} changement{'s' if total > 1 else ''}.",
+            )
+        else:
+            messages.error(request, "Cochez au moins un engin.")
+        return redirect("materiel:armement_appliquer", pk=type_engin.pk)
+    return render(
+        request,
+        "materiel/armement_appliquer.html",
+        {"type_engin": type_engin, "differentiels": armement.differentiels(type_engin, cis_ids)},
+    )
 
 
 def _cis_lisibles(request) -> set[int]:

@@ -342,6 +342,14 @@ Preuves P6 :
 - Contrôle visuel : rendu de l'accueil du chef (démo) dans Chrome sans interface, thèmes clair et sombre, 0 erreur JavaScript. Le compte chef exige la double authentification : le rendu vient du client de test, pas d'une session ouverte sur runserver.
 - Limite : la démo n'a pas encore d'objectif POJ, le bloc POJ affiche donc l'invitation à saisir le premier objectif. Les objectifs de démo arrivent avec H3 (POJ par type d'engin). **Levée** : voir ci-dessous.
 
+### Armement type par type d'engin (fiches réelles, demande du 2026-12-10)
+
+- [x] AT.1 Modèle : partie conducteur/équipier et couleur par emplacement, nature matériel/contrôle, lien `origine` des copies ; migration 0005. Preuve : `materiel/tests/test_armement.py`.
+- [x] AT.2 Import idempotent `charger_armement_type` (JSON `kazern/materiel/donnees/armement_type_matoury.json`), appelé par `donnees_demo`, rattachements D10, rien d'écrasé de ce qui a été corrigé. Preuve : `test_import_idempotent_et_rattachements`, `test_import_ne_touche_pas_aux_corrections`, `test_fichier_reel_matoury_se_charge`, `test_commande`.
+- [x] AT.3 Fiches de vérification « Conducteur — TYPE » et « Matériel — TYPE » générées en brouillon depuis l'armement (contrôles en points « état », quantité 0 hors fiche). Preuve : `test_fiches_conducteur_et_equipier`.
+- [x] AT.4 Engin : suit le type par défaut, « Adapter pour cet engin » (surcharge), « Appliquer aux engins du type » avec différentiel (ajouts, modifications, retraits) avant application, lignes propres à l'engin conservées, journal. Preuve : `test_surcharge_puis_differentiel_et_application`, `test_ecran_appliquer_montre_le_diff_puis_applique`.
+- [x] AT.5 Écran : CRUD de l'arbre, partie, couleur, nature, quantités, seuils. Preuve : `test_actions_de_l_ecran`, rendu clair et sombre.
+
 ### Espace du chef de centre sur mesure (demande du 2026-12-10)
 - [x] **terminée** — Le chef de centre et son adjoint ont un espace de pilotage, sans geste de terrain même de garde.
 
@@ -406,6 +414,8 @@ Preuves P8 : `rh/tests/test_aptitude_sssm.py` (synthèse, écran et journal, non
 | D7 | Fenêtre de confirmation bornée de J-5 à J-1 (5 par défaut), relance à J-1 ; le chef de garde peut demander plus tôt | Paramètre `confirmation.delai_jours` hors bornes ramené aux bornes | 2026-12-09 |
 | D8 | Textes d'aide en infobulle (survol, focus, toucher) via `{% infobulle %}` et `champ.html` | Aide moins visible : l'icône « ? » doit rester repérable | 2026-12-09 |
 | D9 | POJ par type d'engin : un objectif par type et par créneau ; effectif minimal par engin armé ; nombre d'engins à armer (vide : tous) | Deux engins d'un même type ne peuvent plus avoir des minimums différents | 2026-12-10 |
+| D10 | Armement type tenu par TYPE d'engin (cohérent avec H3/D9) et appliqué par défaut à chaque engin du type ; un engin peut recevoir une copie modifiable (surcharge), alignée ensuite sur le type après revue du différentiel. Les fiches « FPT SR » et « CCFM » sont **rattachées** aux types existants FPT et CCF (même engin, libellé historique gardé) plutôt que de créer des doublons ; « VSAV HR » et « VID » sont créés | Le code du type affiché reste FPT/CCF ; renommage possible dans Paramétrage sans perte | 2026-12-10 |
+| D11 | Un point de la fiche d'armement sans quantité (feux, niveaux, pneus) devient un « point de contrôle » jugé OK ou anomalie ; une quantité 0 lue sur la fiche signifie « non doté » : la ligne reste visible mais n'entre pas dans la fiche de vérification | Saisie de la quantité 0 possible à l'écran ; à corriger si un 0 était une erreur de lecture | 2026-12-10 |
 | D5 | Le déploiement Coolify passe en dernier, après l'incrément 10 | Les réglages de prod sont vérifiés par `check --deploy` simulé en attendant | 2026-12-09 |
 
 ## 7. RISKS
@@ -417,6 +427,7 @@ Preuves P8 : `rh/tests/test_aptitude_sssm.py` (synthèse, écran et journal, non
 | R3 | Pages lentes quand l'effectif grossit (N+1 restants : vérifications, planning) | Moyen | Moyenne | Chargements groupés, mesures de requêtes à chaque partie | Tableau § 3.2 remesuré |
 | R4 | Ampleur du backlog P1 à P9 face à l'exigence « rien de bricolé » | Élevé (retard ou dette) | Élevée | Une partie à la fois, chacune livrée complète et testée, priorités tenues | plan.md à jour, commits par partie |
 | R5 | Plusieurs serveurs runserver en double sur le poste de dev, d'où des traces trompeuses | Faible | Moyenne | Un seul serveur ; l'utilisateur ferme les doublons | Un seul processus en écoute sur 8000 |
+| R7 | Fiches d'armement scannées : quantités ou libellés mal lus lors de la transcription (points à confirmer ci-dessous) | Moyen (fiche de vérification fausse) | Moyenne | Hypothèses par défaut gardées et listées ; correction à l'écran « Armement type » puis « Appliquer aux engins du type » | Réponses de l'utilisateur aux points A1 à A8 |
 | R6 | Réinitialisation de la base de démo sans accord | Moyen (perte des saisies de l'utilisateur) | Faible | Ajouts de démo additifs ; réinitialisations groupées, avec accord préalable | Question posée et réponse dans le fil |
 
 ## 8. Hypothèses
@@ -426,6 +437,19 @@ Preuves P8 : `rh/tests/test_aptitude_sssm.py` (synthèse, écran et journal, non
 | H1 | « Adjoint » et « formateur » correspondent aux rôles existants chef de centre (adjoint désigné) et référent formation | À confirmer quand P4 et P5 arriveront ; sinon, ajout d'un rôle adjoint |
 | H2 | La fenêtre J-5 à J-1 vaut pour toutes les gardes (jour, nuit, 24 h) | Paramètre daté, modifiable par CIS |
 | H3 | ~~Le POJ se paramètre par engin~~ **Validée autrement le 2026-12-10 : par type d'engin** (tous les VSAV identiques), par créneau type ou « tous les créneaux », avec un nombre d'engins à armer | Décision de l'utilisateur (carte du 2026-12-10, 01:30 UTC) ; voir D9 |
+
+### Points à confirmer : fiches d'armement type (hypothèses par défaut appliquées)
+
+| # | Point | Hypothèse retenue en attendant la réponse |
+|---|---|---|
+| A1 | VSAV HR : partie conducteur | Reprise de celle du VSAV ; **les tiroirs du VSAV ne s'appliquent pas au VSAV HR** (question posée) |
+| A2 | VSAV HR : 2e masque HC noté « Adulte » en double | Lu comme masque HC **Enfant** (question posée) |
+| A3 | FPT SR, cabine : 4 lignes à quantité 0 | Gardées à 0 = non doté (D11) |
+| A4 | CCFM : pas de fiche conducteur | Partie conducteur vide ; à fournir (question posée) |
+| A5 | CCFM, arrière : une ligne de quantité 1 sans désignation | Ignorée |
+| A6 | VID : deux sections « Compartiment droit » | Fusionnées en une |
+| A7 | Quantités illisibles déduites : VSAV tiroir 1 (Dakin 1, ciseaux 1, pansements 2, Velpeau 5 cm 2, compresses 25, garrot 1) ; VID (pince monseigneur 1, pulvérisateur 1, projecteurs 2, électropompe 1) | Valeurs déduites gardées, corrigeables à l'écran |
+| A8 | Type de démo CCF face à la fiche CCFM | Rattachement CCFM → CCF (D10) |
 
 ## 9. BACKLOG technique (hors P1 à P9)
 

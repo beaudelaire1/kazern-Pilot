@@ -23,7 +23,7 @@ from kazern.audit.models import EvenementAudit
 from kazern.audit.services import journaliser
 from kazern.comptes.models import Role
 
-from .models import Compartiment, Engin, MaterielAttendu, PhotoMateriel, TypeEngin
+from .models import Compartiment, Engin, MaterielAttendu, PartieArmement, PhotoMateriel, TypeEngin
 
 # P4.5 : chef de centre et adjoint, formateur, référent matériel (et l'administrateur fonctionnel).
 ROLES_ARBORESCENCE = (Role.CHEF_CENTRE, Role.REFERENT_FORMATION, Role.REFERENT_MATERIEL, Role.ADMINISTRATEUR)
@@ -61,7 +61,11 @@ def arbre(proprietaire, avec_archives: bool = False) -> list[Noeud]:
     compartiments = Compartiment.objects.filter(**_filtre(proprietaire))
     if not avec_archives:
         compartiments = compartiments.filter(actif=True)
-    compartiments = list(compartiments.only("id", "parent_id", "libelle", "ordre", "actif", "photo_id"))
+    compartiments = list(
+        compartiments.only(
+            "id", "parent_id", "libelle", "ordre", "actif", "photo_id", "partie", "couleur", "origine_id"
+        )
+    )
     attendus = MaterielAttendu.objects.filter(compartiment__in=compartiments).select_related("article")
     if not avec_archives:
         attendus = attendus.filter(actif=True)
@@ -107,14 +111,24 @@ def _suivant(**filtre) -> int:
 
 
 @transaction.atomic
-def ajouter_compartiment(proprietaire, libelle: str, par, parent: Compartiment | None = None) -> Compartiment:
+def ajouter_compartiment(
+    proprietaire, libelle: str, par, parent: Compartiment | None = None, partie: str = PartieArmement.EQUIPIER
+) -> Compartiment:
     libelle = libelle.strip()[:100]
     if not libelle:
         raise ValidationError("Nommez l'emplacement.")
     filtre = _filtre(proprietaire)
     if parent is not None and parent.proprietaire != proprietaire:
         raise ValidationError("Cet emplacement parent appartient à un autre engin.")
-    c = Compartiment.objects.create(**filtre, parent=parent, libelle=libelle, ordre=_suivant(**filtre, parent=parent))
+    if partie not in PartieArmement.values:
+        raise ValidationError("Partie de vérification inconnue.")
+    c = Compartiment.objects.create(
+        **filtre,
+        parent=parent,
+        libelle=libelle,
+        partie=parent.partie if parent is not None else partie,  # un sous-emplacement suit son parent
+        ordre=_suivant(**filtre, parent=parent),
+    )
     _journal(par, c, EvenementAudit.Action.CREATION, libelle=libelle, parent=parent.pk if parent else None)
     return c
 
@@ -127,6 +141,25 @@ def renommer(compartiment: Compartiment, libelle: str, par) -> None:
     compartiment.libelle = libelle
     compartiment.save(update_fields=["libelle"])
     _journal(par, compartiment, libelle=libelle, ancien=avant)
+
+
+@transaction.atomic
+def changer_partie(compartiment: Compartiment, partie: str, par) -> int:
+    """Rattache un emplacement principal et tous ses sous-emplacements à la partie conducteur ou équipier."""
+    if partie not in PartieArmement.values:
+        raise ValidationError("Partie de vérification inconnue.")
+    if compartiment.parent_id:
+        raise ValidationError("La partie se choisit sur l'emplacement principal ; ses sous-emplacements la suivent.")
+    ids = {compartiment.pk, *descendants(compartiment)}
+    n = Compartiment.objects.filter(pk__in=ids).update(partie=partie)
+    _journal(par, compartiment, partie=partie)
+    return n
+
+
+def definir_couleur(compartiment: Compartiment, couleur: str, par) -> None:
+    compartiment.couleur = (couleur or "").strip()[:20]
+    compartiment.save(update_fields=["couleur"])
+    _journal(par, compartiment, couleur=compartiment.couleur)
 
 
 def _echanger(objets: list, objet, sens: int) -> bool:
@@ -180,6 +213,8 @@ def changer_parent(compartiment: Compartiment, parent: Compartiment | None, par)
     compartiment.parent = parent
     compartiment.ordre = _suivant(**_filtre(compartiment.proprietaire), parent=parent)
     compartiment.save(update_fields=["parent", "ordre"])
+    if parent is not None and parent.partie != compartiment.partie:
+        Compartiment.objects.filter(pk__in={compartiment.pk, *descendants(compartiment)}).update(partie=parent.partie)
     _journal(par, compartiment, parent=parent.pk if parent else None, ancien_parent=ancien)
 
 
@@ -232,16 +267,33 @@ def _entier(valeur, nom, minimum=0, maximum=None):
 def enregistrer_attendu(compartiment: Compartiment, donnees: dict, par, attendu: MaterielAttendu | None = None):
     article = donnees.get("article")
     libelle = (donnees.get("libelle") or "").strip()[:150]
+    nature = donnees.get("nature") or MaterielAttendu.Nature.MATERIEL
+    if nature not in MaterielAttendu.Nature.values:
+        raise ValidationError("Nature inconnue : matériel ou point de contrôle.")
     if not libelle and article is None:
         raise ValidationError("Choisissez un article ou nommez le matériel.")
-    valeurs = {
-        "article": article,
-        "libelle": libelle,
-        "quantite": _entier(donnees.get("quantite"), "Quantité", minimum=1) or 1,
-        "pression_min": _decimal(donnees.get("pression_min")),
-        "carburant_min": _entier(donnees.get("carburant_min"), "Niveau de carburant", maximum=100),
-        "peremption": bool(donnees.get("peremption")),
-    }
+    if nature == MaterielAttendu.Nature.CONTROLE:
+        # Un point de contrôle se juge OK ou anomalie : ni quantité, ni seuil, ni péremption.
+        valeurs = {
+            "nature": nature,
+            "article": None,
+            "libelle": libelle or article.libelle,
+            "quantite": 1,
+            "pression_min": None,
+            "carburant_min": None,
+            "peremption": False,
+        }
+    else:
+        quantite = _entier(donnees.get("quantite"), "Quantité", minimum=0)
+        valeurs = {
+            "nature": nature,
+            "article": article,
+            "libelle": libelle,
+            "quantite": 1 if quantite is None else quantite,  # 0 : non doté, hors fiche
+            "pression_min": _decimal(donnees.get("pression_min")),
+            "carburant_min": _entier(donnees.get("carburant_min"), "Niveau de carburant", maximum=100),
+            "peremption": bool(donnees.get("peremption")),
+        }
     if attendu is None:
         suivant = (compartiment.attendus.aggregate(m=Max("ordre"))["m"] or 0) + 1
         attendu = MaterielAttendu.objects.create(compartiment=compartiment, ordre=suivant, **valeurs)
@@ -320,19 +372,28 @@ def retirer_photo(objet: Compartiment | MaterielAttendu, par) -> None:
 # --- Fiche de vérification générée (P4.4) ---------------------------------------------------------
 
 
-def structure_depuis_arbre(proprietaire) -> dict:
-    """Une section par emplacement qui contient du matériel ; un point par contrôle demandé."""
+def structure_depuis_arbre(proprietaire, partie: str = PartieArmement.EQUIPIER) -> dict:
+    """Une section par emplacement de la partie qui contient du matériel ou des contrôles ; un point par contrôle demandé.
+
+    Matériel : point « quantité » (plus pression, carburant, péremption s'ils sont demandés).
+    Contrôle : point « état » (OK ou anomalie). Quantité 0 (non doté) : hors fiche.
+    """
     sections = []
     for noeud in aplatir(arbre(proprietaire)):
-        if not noeud.attendus:
-            continue
         c = noeud.compartiment
-        section = {"id": f"c{c.pk}", "titre": noeud.chemin[:80], "elements": []}
+        lignes = [a for a in noeud.attendus if a.nature == MaterielAttendu.Nature.CONTROLE or a.quantite > 0]
+        if c.partie != partie or not lignes:
+            continue
+        titre = noeud.chemin + (f" ({c.couleur})" if c.couleur else "")
+        section = {"id": f"c{c.pk}", "titre": titre[:80], "elements": []}
         if c.photo_id:
             section["illustration"] = c.photo_id
-        for a in noeud.attendus:
-            base = {"article": a.article_id} if a.article_id else {}
+        for a in lignes:
             photo = {"illustration": a.photo_id} if a.photo_id else {}
+            if a.nature == MaterielAttendu.Nature.CONTROLE:
+                section["elements"].append({"id": f"a{a.pk}e", "type": "etat", "libelle": a.nom, **photo})
+                continue
+            base = {"article": a.article_id} if a.article_id else {}
             section["elements"].append(
                 {"id": f"a{a.pk}q", "type": "quantite", "libelle": a.nom, "attendu": a.quantite, **base, **photo}
             )
@@ -371,21 +432,25 @@ def structure_depuis_arbre(proprietaire) -> dict:
     return {"sections": sections}
 
 
+NOMS_FICHES = {PartieArmement.EQUIPIER: "Matériel", PartieArmement.CONDUCTEUR: "Conducteur"}
+
+
 @transaction.atomic
-def generer_gabarit(proprietaire, par):
-    """Crée ou met à jour le brouillon du gabarit « Matériel — … » lié à ce type ou à cet engin."""
+def generer_gabarit(proprietaire, par, partie: str = PartieArmement.EQUIPIER):
+    """Crée ou met à jour le brouillon du gabarit « Matériel — … » (ou « Conducteur — … ») de ce type ou de cet engin."""
     from kazern.verifications import services as verifs
     from kazern.verifications.models import Gabarit
 
-    structure = structure_depuis_arbre(proprietaire)
+    structure = structure_depuis_arbre(proprietaire, partie)
     if not structure["sections"]:
-        raise ValidationError("Ajoutez du matériel attendu dans au moins un emplacement.")
+        raise ValidationError("Ajoutez du matériel attendu ou un point de contrôle dans au moins un emplacement.")
+    prefixe = NOMS_FICHES[partie]
     if isinstance(proprietaire, Engin):
         sdis, type_engin, cis = proprietaire.type.sdis, proprietaire.type, proprietaire.cis
-        nom = f"Matériel — {proprietaire.indicatif}"
+        nom = f"{prefixe} — {proprietaire.indicatif}"
     else:
         sdis, type_engin, cis = proprietaire.sdis, proprietaire, None
-        nom = f"Matériel — {proprietaire.code}"
+        nom = f"{prefixe} — {proprietaire.code}"
     gabarit = Gabarit.objects.filter(sdis=sdis, nom=nom).first()
     if gabarit is None:
         gabarit = verifs.creer_gabarit(
@@ -393,14 +458,25 @@ def generer_gabarit(proprietaire, par):
             nom,
             type_engin=type_engin,
             cis=cis,
-            description="Généré depuis l'arborescence du matériel",
+            description="Généré depuis l'armement (arborescence du matériel)",
             structure=structure,
-            fonction="equipier",
+            fonction=partie,
         )
         version = gabarit.versions.get()
     else:
         version = verifs.brouillon_modifiable(gabarit)
         version.structure = structure
         version.save()
-    _journal(par, version, generation=str(proprietaire), sections=len(structure["sections"]))
+    _journal(par, version, generation=str(proprietaire), partie=partie, sections=len(structure["sections"]))
     return version
+
+
+def generer_fiches(proprietaire, par) -> list:
+    """Brouillons des fiches de chaque partie qui a du contenu (conducteur, puis équipier)."""
+    versions = []
+    for partie in (PartieArmement.CONDUCTEUR, PartieArmement.EQUIPIER):
+        if structure_depuis_arbre(proprietaire, partie)["sections"]:
+            versions.append(generer_gabarit(proprietaire, par, partie))
+    if not versions:
+        raise ValidationError("Ajoutez du matériel attendu ou un point de contrôle dans au moins un emplacement.")
+    return versions

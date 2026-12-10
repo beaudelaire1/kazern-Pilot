@@ -8,20 +8,36 @@
 <section class="verre carte entete-planning">
   <div class="entete-planning-texte">
     <p class="surtitre">{% if genre == "engin" %}Engin {{ proprietaire.indicatif }} · {{ proprietaire.type.code }}{% else %}Type d'engin {{ proprietaire.code }} · {{ proprietaire.libelle }}{% endif %}</p>
-    <h2 class="titre-section">{{ tous|length }} emplacement{{ tous|length|pluralize }}, {{ nb_attendus }} matériel{{ nb_attendus|pluralize:"s" }} attendu{{ nb_attendus|pluralize }}</h2>
+    <h2 class="titre-section">{% if genre == "type" %}Armement type : {% endif %}{{ tous|length }} emplacement{{ tous|length|pluralize }}, {{ nb_attendus }} ligne{{ nb_attendus|pluralize }}</h2>
+    <p class="texte-doux">{% for libelle, n_empl, n_lignes in par_partie %}{{ libelle }} : {{ n_empl }} emplacement{{ n_empl|pluralize }}, {{ n_lignes }} ligne{{ n_lignes|pluralize }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
     <p class="texte-doux">
       {% if genre == "engin" %}Arborescence propre à cet engin. Sans elle, l'engin suit celle de son type : <a class="lien-fort" href="{% url 'materiel:arborescence' 'type' type_engin.pk %}">{{ type_engin.code }}</a>.
       {% else %}Commune à tous les engins {{ proprietaire.code }} qui n'ont pas d'arborescence propre.{% endif %}
     </p>
   </div>
-  {% if modifiable and nb_attendus %}
+  {% if modifiable %}
+  <div class="actions-page">
+  {% if nb_attendus %}
   <form method="post" action="{% url 'materiel:arborescence_action' genre proprietaire.pk %}">{% csrf_token %}
     <input type="hidden" name="action" value="generer">
     <span class="champ-entete">
-      <button class="bouton bouton--principal" type="submit">{% icone "verification" %}<span>Générer la fiche de vérification</span></button>
-      {% infobulle "Crée ou remplace le brouillon de la fiche « Matériel » : une étape par emplacement, un point par matériel, plus la pression, le carburant et la péremption quand ils sont demandés. Rien ne change sur le terrain tant que le brouillon n'est pas publié." "Aide : générer la fiche" %}
+      <button class="bouton bouton--principal" type="submit">{% icone "verification" %}<span>Générer les fiches de vérification</span></button>
+      {% infobulle "Crée ou remplace les brouillons des fiches « Conducteur » et « Matériel » (équipier) : une étape par emplacement, un point par matériel ou par contrôle, plus la pression, le carburant et la péremption quand ils sont demandés. Les lignes à quantité 0 (non doté) n'y figurent pas. Rien ne change sur le terrain tant que les brouillons ne sont pas publiés." "Aide : générer les fiches" %}
     </span>
   </form>
+  {% endif %}
+  {% if genre == "type" %}
+  <a class="bouton bouton--discret" href="{% url 'materiel:armement_appliquer' proprietaire.pk %}">{% icone "engin" %}<span>Appliquer aux engins du type</span></a>
+  {% elif herite %}
+  <form method="post" action="{% url 'materiel:arborescence_action' genre proprietaire.pk %}">{% csrf_token %}
+    <input type="hidden" name="action" value="personnaliser">
+    <span class="champ-entete">
+      <button class="bouton bouton--discret" type="submit">{% icone "crayon" %}<span>Adapter pour cet engin</span></button>
+      {% infobulle "Copie l'armement type sur cet engin pour l'adapter à lui seul. Les évolutions du type pourront ensuite lui être appliquées, après revue du différentiel." "Aide : adapter pour cet engin" %}
+    </span>
+  </form>
+  {% endif %}
+  </div>
   {% endif %}
 </section>
 
@@ -40,6 +56,8 @@
     <input type="hidden" name="action" value="ajouter">
     <label for="nouvel-emplacement">Nouvel emplacement principal</label>
     <input id="nouvel-emplacement" name="libelle" required maxlength="100" placeholder="Ex. Coffre arrière gauche">
+    <label for="nouvelle-partie">Partie</label>
+    <select id="nouvelle-partie" name="partie">{% for valeur, libelle in parties %}<option value="{{ valeur }}"{% if valeur == "equipier" %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select>
     <button class="bouton bouton--discret" type="submit">{% icone "plus" %}<span>Ajouter</span></button>
   </form>
   {% endif %}

@@ -542,6 +542,9 @@
   .jour-numero { font-family: var(--font-titre); font-size: 1.25rem; font-weight: 700; color: inherit; text-decoration: none; min-width: 1.75rem; }
   a.jour-numero:hover { color: var(--color-brand-600); }
   .jour-entete .puce { font-size: 0.68rem; padding: 0 0.35rem; }
+  .puce--partie-conducteur { @apply bg-blue-500/15 border-blue-500/35 text-blue-700 dark:text-blue-300; }
+  .puce--partie-equipier { @apply bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300; }
+  .liste-differentiels { display: grid; gap: 1rem; }
   .jour-creneaux { display: flex; flex-direction: column; gap: 0.25rem; }
   .pastille-creneau {
     display: flex; align-items: center; gap: 0.35rem; min-height: 2rem; padding: 0.15rem 0.45rem; border-radius: 0.55rem;

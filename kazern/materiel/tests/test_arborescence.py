@@ -128,7 +128,7 @@ def test_materiel_attendu_et_seuils(fpt):
     ("donnees", "message"),
     [
         ({}, "article ou nommez"),
-        ({"libelle": "X", "quantite": "0"}, "Quantité"),
+        ({"libelle": "X", "quantite": "-1"}, "Quantité"),
         ({"libelle": "X", "carburant_min": "120"}, "carburant"),
         ({"libelle": "X", "pression_min": "-3"}, "Pression"),
         ({"libelle": "X", "pression_min": "abc"}, "Pression"),

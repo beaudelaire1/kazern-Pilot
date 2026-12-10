@@ -85,7 +85,7 @@ MODULES = (
         11,
         (R.GESTIONNAIRE_RH, R.CHEF_CENTRE, R.REFERENT_APTITUDE, R.REFERENT_FORMATION),
     ),
-    Module("Aptitude SSSM", "stethoscope", "rh:aptitude", 11, (R.REFERENT_APTITUDE,), exact=True),
+    Module("Aptitude SSSM", "aptitude", "rh:aptitude", 11, (R.REFERENT_APTITUDE,), exact=True),
     Module("Import et export Excel", "echanges", "echanges:index", 11, (R.GESTIONNAIRE_RH, R.ADMINISTRATEUR)),
     Module("Prévisions POJ", "poj", None, 7, PILOTAGE),
     Module("Consignes", "consigne", None, 8, PILOTAGE),

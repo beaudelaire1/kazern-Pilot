@@ -716,7 +716,7 @@ def _referent_aptitude(tableau, cis):
     lien = _url("rh:aptitude")
     tableau.sous_titre = f"{cis.nom} · suivi de l'aptitude"
     tableau.actions = [
-        Action("Tableau aptitude", "stethoscope", lien, "Restrictions, inaptitudes, historique"),
+        Action("Tableau aptitude", "aptitude", lien, "Restrictions, inaptitudes, historique"),
         Action("Visites échues", "alerte", _url("rh:visites") + "?vue=echues", "Voir et faire planifier"),
         Action("Rendez-vous", "calendrier", _url("rh:visites") + "?vue=30", "Visites des 30 prochains jours"),
         Action("Saisir une décision", "identite", _url("personnel:annuaire"), "Depuis la fiche de l'agent"),

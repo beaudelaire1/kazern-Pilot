@@ -1,0 +1,41 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Appliquer l'armement {{ type_engin.code }}{% endblock %}
+{% block titre_page %}Armement type{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'materiel:arborescence' 'type' type_engin.pk %}">{% icone "fleche-gauche" %}Armement type {{ type_engin.code }}</a>
+
+<section class="verre carte entete-planning">
+  <div class="entete-planning-texte">
+    <p class="surtitre">Type d'engin {{ type_engin.code }} · {{ type_engin.libelle }}</p>
+    <h2 class="titre-section">Appliquer l'armement type aux engins</h2>
+    <p class="texte-doux">Un engin sans armement propre suit déjà l'armement type : rien à faire. Pour un engin qui a son armement propre (surcharge), voici ce que l'application changerait. Les lignes ajoutées sur l'engin seul sont conservées.</p>
+  </div>
+</section>
+
+{% if differentiels %}
+<form method="post" class="liste-differentiels">{% csrf_token %}
+  {% for d in differentiels %}
+  <section class="verre carte" aria-labelledby="eng-{{ d.engin.pk }}">
+    <div class="carte-entete">
+      <h3 class="carte-titre" id="eng-{{ d.engin.pk }}">{% icone "engin" %} {{ d.engin.indicatif }} <span class="texte-doux">{{ d.engin.cis.nom }}</span></h3>
+      {% if not d.surcharge %}{% etat "ok" "Suit l'armement type" %}
+      {% elif not d.changements %}{% etat "ok" "Déjà à jour" %}
+      {% else %}<label class="case"><input type="checkbox" name="engin" value="{{ d.engin.pk }}" checked> Appliquer à cet engin</label>{% endif %}
+    </div>
+    {% if d.changements %}
+    <p class="texte-doux">{{ d.resume }}</p>
+    <div class="table-defilante"><table class="table">
+      <caption class="sr-only">Changements pour {{ d.engin.indicatif }}</caption>
+      <thead><tr><th scope="col">Changement</th><th scope="col">Emplacement</th><th scope="col">Ligne</th><th scope="col">Détail</th></tr></thead>
+      <tbody>{% for c in d.changements %}<tr><td>{% if c.genre == "ajout" %}{% etat "ok" "Ajout" %}{% elif c.genre == "retrait" %}{% etat "alerte" "Retrait" %}{% else %}{% etat "attente" "Modification" %}{% endif %}</td><td>{{ c.chemin }}</td><td>{{ c.libelle }}</td><td class="texte-doux">{{ c.detail|default:"—" }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+  </section>
+  {% endfor %}
+  <div class="actions-page"><button class="bouton bouton--principal" type="submit" data-confirmer="Appliquer l'armement type aux engins cochés ?">{% icone "coche" %}<span>Appliquer aux engins cochés</span></button></div>
+</form>
+{% else %}
+<p class="vide verre carte">Aucun engin de ce type dans vos centres.</p>
+{% endif %}
+{% endblock %}
