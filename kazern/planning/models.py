@@ -71,10 +71,17 @@ class Equipe(models.Model):
 
 
 class ObjectifPOJ(models.Model):
-    """Potentiel opérationnel journalier : effectif minimal attendu sur un engin pour un créneau type (P5.2)."""
+    """Potentiel opérationnel journalier, par type d'engin (décision H3, 2026-12-10).
+
+    Un seul objectif par type d'engin et par créneau type : tous les engins du type sont armés de la même
+    façon (tous les VSAV identiques). `effectif_min` est l'effectif attendu sur chaque engin armé ;
+    `engins_a_armer` borne le nombre d'engins du type à armer (vide : tous les engins du type au centre).
+    """
 
     cis = models.ForeignKey("organisation.CIS", on_delete=models.CASCADE, related_name="objectifs_poj")
-    engin = models.ForeignKey("materiel.Engin", on_delete=models.CASCADE, related_name="objectifs_poj")
+    type_engin = models.ForeignKey(
+        "materiel.TypeEngin", on_delete=models.CASCADE, related_name="objectifs_poj", verbose_name="type d'engin"
+    )
     modele = models.ForeignKey(
         ModeleCreneau,
         on_delete=models.CASCADE,
@@ -85,7 +92,13 @@ class ObjectifPOJ(models.Model):
         help_text="Vide : tous les créneaux du centre",
     )
     effectif_min = models.PositiveSmallIntegerField(
-        "effectif minimal", help_text="Nombre d'agents à affecter au minimum sur l'engin"
+        "effectif minimal par engin", help_text="Nombre d'agents à affecter au minimum sur chaque engin armé du type"
+    )
+    engins_a_armer = models.PositiveSmallIntegerField(
+        "engins à armer",
+        null=True,
+        blank=True,
+        help_text="Nombre d'engins du type à armer. Vide : tous les engins du type présents au centre",
     )
     jours = models.CharField(
         max_length=7, default="1111111", help_text="Jours concernés du lundi au dimanche (1 = concerné)"
@@ -93,18 +106,33 @@ class ObjectifPOJ(models.Model):
     actif = models.BooleanField(default=True)
 
     class Meta:
-        ordering = ["cis", "engin__ordre", "modele__ordre"]
+        ordering = ["cis", "type_engin__code", "modele__ordre"]
         verbose_name = "objectif POJ"
         constraints = [
-            models.UniqueConstraint(fields=["engin", "modele"], name="objectif_poj_unique"),
             models.UniqueConstraint(
-                fields=["engin"], condition=models.Q(modele__isnull=True), name="objectif_poj_unique_tous"
+                fields=["cis", "type_engin", "modele"],
+                name="objectif_poj_type_unique",
+                violation_error_message="Ce type d'engin a déjà un objectif pour ce créneau type.",
+            ),
+            models.UniqueConstraint(
+                fields=["cis", "type_engin"],
+                condition=models.Q(modele__isnull=True),
+                name="objectif_poj_type_unique_tous",
+                violation_error_message="Ce type d'engin a déjà un objectif « tous les créneaux ».",
             ),
             models.CheckConstraint(name="objectif_poj_effectif_positif", condition=models.Q(effectif_min__gte=1)),
+            models.CheckConstraint(
+                name="objectif_poj_engins_positif",
+                condition=models.Q(engins_a_armer__isnull=True) | models.Q(engins_a_armer__gte=1),
+            ),
         ]
 
     def __str__(self):
-        return f"{self.engin} — {self.modele.code if self.modele_id else 'tous créneaux'} : {self.effectif_min}"
+        engins = (
+            f" × {self.engins_a_armer} engin{'s' if self.engins_a_armer > 1 else ''}" if self.engins_a_armer else ""
+        )
+        creneau = self.modele.code if self.modele_id else "tous créneaux"
+        return f"{self.type_engin.code} — {creneau} : {self.effectif_min} par engin{engins}"
 
     def concerne(self, jour) -> bool:
         return self.jours[jour.weekday()] == "1"

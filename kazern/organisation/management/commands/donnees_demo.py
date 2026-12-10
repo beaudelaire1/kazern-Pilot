@@ -180,6 +180,7 @@ class Command(BaseCommand):
                     utilisateur=utilisateur
                 )
         self._planning(sdis, principal, aleatoire)
+        self._poj(sdis, principal)
         self._comptes_de_garde(principal, mot_de_passe)
         self._materiel(sdis, principal)
         self._registre(principal)
@@ -251,6 +252,22 @@ class Command(BaseCommand):
         services.creer_planning(principal, mois + relativedelta(months=1))
         self.stdout.write(f"Plannings créés : {Planning.objects.count()}")
         self._confirmations(principal)
+
+    def _poj(self, sdis, principal):
+        """Objectifs POJ par type d'engin (décision H3) : ajoutés seulement s'ils manquent, rien n'est écrasé."""
+        from kazern.materiel.models import TypeEngin
+        from kazern.planning.models import ObjectifPOJ
+
+        types = {t.code: t for t in TypeEngin.objects.filter(sdis=sdis, code__in=["VSAV", "FPT", "CCF"])}
+        # Code du type, effectif minimal par engin, jours (lundi → dimanche) : le CCF n'est armé que le week-end.
+        for code, effectif, jours in (("VSAV", 3, "1111111"), ("FPT", 4, "1111111"), ("CCF", 3, "0000011")):
+            if code in types:
+                ObjectifPOJ.objects.get_or_create(
+                    cis=principal,
+                    type_engin=types[code],
+                    modele=None,
+                    defaults={"effectif_min": effectif, "jours": jours},
+                )
 
     def _comptes_de_garde(self, principal, mot_de_passe):
         """Comptes « conducteur » et « equipier » : les agents qui tiennent ces postes du VSAV sur la garde en cours."""

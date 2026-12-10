@@ -4,7 +4,7 @@
 > Rien n'y est effacé : une tâche passe à **terminée**, **validée**, **rejetée** ou **à reprendre**.
 > Chaque chiffre est mesuré, et la commande qui le produit est indiquée. Aucun résultat inventé.
 
-Dernière mise à jour : 2026-12-10, fin de P6 (poste de pilotage du chef de centre).
+Dernière mise à jour : 2026-12-10, POJ par type d'engin (H3 validée).
 
 ---
 
@@ -288,7 +288,7 @@ Preuves P4 :
 
 ### P5 — Paramétrage
 - [x] P5.1 **terminée** — Gestion complète (CRUD) des types d'engins.
-- [x] P5.2 **terminée** — Gestion complète du POJ : effectifs minimaux par engin et par créneau.
+- [x] P5.2 **terminée** — Gestion complète du POJ : effectifs minimaux par engin et par créneau. **Refait par type d'engin le 2026-12-10 (H3)**, voir « POJ par type d'engin » ci-dessous.
 - [x] P5.3 **terminée** — Groupes de garde, équipes, et désignation des chefs de garde et des chefs d'agrès.
 - [x] P5.4 **terminée** — « Qui est qui » : organigramme et contacts du centre.
 - [x] P5.5 **terminée** — Audit des référentiels encore sans écran, listés au § 9, puis chacun reçoit un écran ou une décision écrite.
@@ -340,7 +340,24 @@ Preuves P6 :
 - Budget de `core/tests/test_budget_requetes.py` pour l'accueil du chef abaissé de 54 à 52 (mesure + 3).
 - Tests : `core/tests/test_cockpit.py` (POJ avec et sans objectif, engins, alertes, absence de gestes de terrain, tendance, requêtes stables quand l'effectif grossit) ; suite complète : **405 tests verts** (`pytest -o addopts="" -q`, 5 min 17 s).
 - Contrôle visuel : rendu de l'accueil du chef (démo) dans Chrome sans interface, thèmes clair et sombre, 0 erreur JavaScript. Le compte chef exige la double authentification : le rendu vient du client de test, pas d'une session ouverte sur runserver.
-- Limite : la démo n'a pas encore d'objectif POJ, le bloc POJ affiche donc l'invitation à saisir le premier objectif. Les objectifs de démo arrivent avec H3 (POJ par type d'engin).
+- Limite : la démo n'a pas encore d'objectif POJ, le bloc POJ affiche donc l'invitation à saisir le premier objectif. Les objectifs de démo arrivent avec H3 (POJ par type d'engin). **Levée** : voir ci-dessous.
+
+### POJ par type d'engin (décision H3, 2026-12-10)
+- [x] **terminée** — Le POJ se paramètre par type d'engin et par créneau type (ou tous les créneaux), plus par engin.
+
+Preuves :
+- Modèle `ObjectifPOJ` : `type_engin`, `effectif_min` (par engin armé), `engins_a_armer` (vide : tous les engins du type au centre), `jours`, `actif`. Unicité en base par centre, type et créneau, et un seul « tous les créneaux » par type, avec un message en français.
+- Migrations `planning/0005` à `0007` : schéma, puis conversion des données, puis finalisation. Les objectifs d'un même type, centre et créneau sont fusionnés sans perdre d'exigence : effectif le plus élevé, union des jours, actif si l'un l'était, et `engins_a_armer` = nombre d'engins concernés (vide s'ils étaient tous concernés). Le retour arrière recrée un objectif par engin. Testé dans les deux sens (`planning/tests/test_migration_poj_type.py`). Base de dev migrée (0 objectif à convertir).
+- Calcul (`planning.selectors.couverture_poj`, 3 requêtes) : sur chaque créneau, les engins retenus sont les mieux armés du type, à hauteur des engins à armer. Le manque se compte engin par engin, si bien qu'un engin trop armé ne compense pas un engin vide. Un engin à armer que le centre n'a pas compte pour tout son effectif.
+- Écrans :
+  - Paramétrage › POJ : seuls les types dont le centre a un engin non réformé sont proposés ; colonnes type, créneau, effectif par engin, engins à armer, jours ; aides en infobulle.
+  - Accueil du chef (cockpit) : manques par type (« FPT : 3/4 »).
+  - Armement du créneau (planning) : nouveau bloc « POJ du créneau », par type, avec le détail par engin.
+- Démo : VSAV 3, FPT 4 tous les jours, CCF 3 le week-end, ajoutés seulement s'ils manquent (`donnees_demo._poj`). Ils ont été ajoutés à la base de dev sans relancer toute la démo, pour ne réinitialiser aucun mot de passe.
+- Requêtes de l'accueil du chef avec ces objectifs : 51 (budget 52). Les objectifs sont lus une seule fois et passés au calcul.
+- Tests : `parametrage/tests/test_planning_centre.py` (saisie, doublons, types hors centre ou réformés, couverture, engin absent, bloc du créneau), `core/tests/test_cockpit.py`, migration ; suite complète : 408 tests verts avant le dernier regroupement, puis core, paramétrage et planning : 176 verts.
+- Contrôle visuel (rendu du client de test dans Chrome, clair et sombre, 0 erreur) : accueil du chef, armement d'un créneau (FPT 3/4, 1 manquant ; VSAV 3/3 tenu), liste et formulaire du POJ.
+- Limite : l'état « indisponible » d'un engin est l'état du jour, sans date. Un engin en maintenance reste donc compté pour les jours suivants, et c'est le nombre d'engins à armer qui permet d'ajuster le POJ.
 
 ### P7 — Documents
 - [ ] P7.0 Envoyer d'abord au coordinateur une synthèse en 10 lignes, après une étude en lecture seule de eebc_project et iteag (apps/documents).
@@ -374,6 +391,7 @@ Preuves P6 :
 | D6 | « Vérifications » quitte le volet ; la vérification se lance depuis « Engins et matériel », par le bouton « Faire une vérification », limité aux engins de la qualification de l'agent et à sa garde | Une entrée de moins pour les chefs, qui gardent « Vérifications du jour » dans Engins | 2026-12-09 |
 | D7 | Fenêtre de confirmation bornée de J-5 à J-1 (5 par défaut), relance à J-1 ; le chef de garde peut demander plus tôt | Paramètre `confirmation.delai_jours` hors bornes ramené aux bornes | 2026-12-09 |
 | D8 | Textes d'aide en infobulle (survol, focus, toucher) via `{% infobulle %}` et `champ.html` | Aide moins visible : l'icône « ? » doit rester repérable | 2026-12-09 |
+| D9 | POJ par type d'engin : un objectif par type et par créneau ; effectif minimal par engin armé ; nombre d'engins à armer (vide : tous) | Deux engins d'un même type ne peuvent plus avoir des minimums différents | 2026-12-10 |
 | D5 | Le déploiement Coolify passe en dernier, après l'incrément 10 | Les réglages de prod sont vérifiés par `check --deploy` simulé en attendant | 2026-12-09 |
 
 ## 7. RISKS
@@ -393,7 +411,7 @@ Preuves P6 :
 |---|---|---|
 | H1 | « Adjoint » et « formateur » correspondent aux rôles existants chef de centre (adjoint désigné) et référent formation | À confirmer quand P4 et P5 arriveront ; sinon, ajout d'un rôle adjoint |
 | H2 | La fenêtre J-5 à J-1 vaut pour toutes les gardes (jour, nuit, 24 h) | Paramètre daté, modifiable par CIS |
-| H3 | Le POJ se paramètre par engin (plus précis que par type, puisqu'un centre peut avoir deux FPT armés différemment) et par créneau type, ou « tous les créneaux » | Valider l'écran Paramétrage › POJ avec l'utilisateur |
+| H3 | ~~Le POJ se paramètre par engin~~ **Validée autrement le 2026-12-10 : par type d'engin** (tous les VSAV identiques), par créneau type ou « tous les créneaux », avec un nombre d'engins à armer | Décision de l'utilisateur (carte du 2026-12-10, 01:30 UTC) ; voir D9 |
 
 ## 9. BACKLOG technique (hors P1 à P9)
 

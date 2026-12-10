@@ -69,7 +69,7 @@ def test_poj_sans_objectif(client, centre):
 
 
 def test_poj_du_jour_et_des_7_jours(client, centre):
-    ObjectifPOJ.objects.create(cis=centre["cis"], engin=centre["fpt"], effectif_min=2)
+    ObjectifPOJ.objects.create(cis=centre["cis"], type_engin=centre["fpt"].type, effectif_min=2, engins_a_armer=1)
     premier = centre["creneaux"][0]
     for agent in centre["agents"][:2]:
         AffectationGarde.objects.create(
@@ -91,10 +91,11 @@ def test_poj_du_jour_et_des_7_jours(client, centre):
     tableau, html = _tableau(client, centre["chef"])
     assert len(tableau.poj) == 8
     assert [j.manque for j in tableau.poj] == [0, 1, 2, 2, 2, 2, 2, 2]
-    assert tableau.poj[1].cases[0].details == ["FPX 1 : 1/2"]
+    # Par type d'engin (H3) : un FPX à armer, le mieux armé des deux est retenu.
+    assert tableau.poj[1].cases[0].details == ["FPX : 1/2"]
     tuile = next(t for t in tableau.tuiles if t.libelle == "POJ du jour")
     assert tuile.valeur == 0 and "13 postes manquants sur 8 jours" in tuile.etat_libelle
-    assert "FPX 1 : 1/2" in html
+    assert "FPX : 1/2" in html
 
 
 def test_engins_alertes_demandes_et_actions(client, centre):
@@ -148,7 +149,7 @@ def test_tendance():
 
 
 def test_requetes_bornees_quel_que_soit_l_effectif(client, centre, fabrique, django_assert_max_num_queries):
-    ObjectifPOJ.objects.create(cis=centre["cis"], engin=centre["fpt"], effectif_min=2)
+    ObjectifPOJ.objects.create(cis=centre["cis"], type_engin=centre["fpt"].type, effectif_min=2, engins_a_armer=1)
     connecter(client, centre["chef"])
     client.get(reverse("core:accueil"))
     from django.db import connection

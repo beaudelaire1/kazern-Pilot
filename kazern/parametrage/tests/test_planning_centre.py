@@ -89,36 +89,58 @@ def test_type_avec_engins_ne_se_supprime_pas(client, centre, fabrique):
 def test_poj_saisie_et_controles(client, centre):
     connecter(client, centre["chef"])
     url = _url("nouveau", "poj", cis=centre["cis"])
+    t = centre["type"].pk
     assert (
         client.post(
-            url, {"engin": centre["fpt"].pk, "modele": centre["jour"].pk, "effectif_min": 6, "jours": "1111111"}
+            url, {"type_engin": t, "modele": centre["jour"].pk, "effectif_min": 6, "jours": "1111111"}
         ).status_code
         == 302
     )
-    assert client.post(url, {"engin": centre["fpt"].pk, "effectif_min": 4, "jours": "1111100"}).status_code == 302
+    assert (
+        client.post(url, {"type_engin": t, "effectif_min": 4, "engins_a_armer": 1, "jours": "1111100"}).status_code
+        == 302
+    )
     assert ObjectifPOJ.objects.filter(cis=centre["cis"]).count() == 2
-    # Doublon pour le même engin et le même créneau : refusé.
-    doublon = client.post(
-        url, {"engin": centre["fpt"].pk, "modele": centre["jour"].pk, "effectif_min": 3, "jours": "1111111"}
-    )
-    assert doublon.status_code == 200 and ObjectifPOJ.objects.count() == 2
-    # Jours mal saisis, effectif nul : refusés avec un message sur le champ.
-    mauvais = client.post(url, {"engin": centre["vsav"].pk, "effectif_min": 3, "jours": "12"})
+    tous = ObjectifPOJ.objects.get(modele=None)
+    assert (tous.type_engin, tous.engins_a_armer) == (centre["type"], 1)
+    # Un seul objectif par type et par créneau, et un seul « tous les créneaux » : doublons refusés.
+    doublon = client.post(url, {"type_engin": t, "modele": centre["jour"].pk, "effectif_min": 3, "jours": "1111111"})
+    assert doublon.status_code == 200 and "déjà un objectif pour ce créneau" in doublon.content.decode()
+    doublon_tous = client.post(url, {"type_engin": t, "effectif_min": 3, "jours": "1111111"})
+    assert doublon_tous.status_code == 200 and ObjectifPOJ.objects.count() == 2
+    # Jours mal saisis, effectif nul, zéro engin à armer : refusés avec un message sur le champ.
+    mauvais = client.post(url, {"type_engin": t, "modele": centre["nuit"].pk, "effectif_min": 3, "jours": "12"})
     assert mauvais.status_code == 200 and "7 chiffres" in mauvais.content.decode()
-    nul = client.post(url, {"engin": centre["vsav"].pk, "effectif_min": 0, "jours": "1111111"})
+    nul = client.post(url, {"type_engin": t, "modele": centre["nuit"].pk, "effectif_min": 0, "jours": "1111111"})
     assert nul.status_code == 200 and ObjectifPOJ.objects.count() == 2
-
-
-def test_poj_engin_d_un_autre_centre_refuse(client, centre):
-    autre = Engin.objects.create(cis=centre["b"], type=centre["type"], indicatif="FPX B")
-    connecter(client, centre["chef"])
-    reponse = client.post(
-        _url("nouveau", "poj", cis=centre["cis"]), {"engin": autre.pk, "effectif_min": 4, "jours": "1111111"}
+    zero = client.post(
+        url,
+        {"type_engin": t, "modele": centre["nuit"].pk, "effectif_min": 2, "engins_a_armer": 0, "jours": "1111111"},
     )
-    assert reponse.status_code == 200 and not ObjectifPOJ.objects.exists()
+    assert zero.status_code == 200 and ObjectifPOJ.objects.count() == 2
+    # La liste montre le type, l'effectif par engin et le nombre d'engins à armer.
+    liste = client.get(_url("liste", "poj", cis=centre["cis"])).content.decode()
+    assert "FPX — Fourgon test" in liste and "Tous" in liste
 
 
-def test_couverture_poj(centre, django_assert_max_num_queries):
+def test_poj_type_absent_du_centre_refuse(client, centre):
+    """Seuls les types dont le centre possède un engin (non réformé) sont proposés."""
+    ailleurs = TypeEngin.objects.create(sdis=centre["sdis"], code="BEA", libelle="Bateau")
+    Engin.objects.create(cis=centre["b"], type=ailleurs, indicatif="BEA B")
+    reforme = TypeEngin.objects.create(sdis=centre["sdis"], code="OLD", libelle="Ancien")
+    Engin.objects.create(cis=centre["cis"], type=reforme, indicatif="OLD 1", statut="reforme")
+    connecter(client, centre["chef"])
+    url = _url("nouveau", "poj", cis=centre["cis"])
+    for type_engin in (ailleurs, reforme):
+        reponse = client.post(url, {"type_engin": type_engin.pk, "effectif_min": 4, "jours": "1111111"})
+        assert reponse.status_code == 200
+    assert not ObjectifPOJ.objects.exists()
+
+
+def test_couverture_poj_par_type(centre, django_assert_max_num_queries):
+    """Deux engins du même type : chacun doit atteindre l'effectif, un engin trop armé ne compense pas."""
+    from datetime import time
+
     mois = timezone.localdate().replace(day=1)
     planning = Planning.objects.create(cis=centre["cis"], mois=mois)
     lundi = mois + timedelta(days=(7 - mois.weekday()) % 7)
@@ -128,25 +150,59 @@ def test_couverture_poj(centre, django_assert_max_num_queries):
         debut = datetime.combine(jour, heure, tzinfo=tz)
         return Creneau.objects.create(planning=planning, modele=modele, debut=debut, fin=debut + timedelta(hours=12))
 
-    from datetime import time
+    def affecter(c, engin, agents):
+        for agent in agents:
+            AffectationGarde.objects.create(
+                creneau=c, agent=agent, engin=engin, debut=c.debut, fin=c.fin, regime="garde_postee"
+            )
 
     c_jour = creneau(centre["jour"], lundi, time(7, 30))
     c_nuit = creneau(centre["nuit"], lundi, time(19, 30))
     c_dimanche = creneau(centre["jour"], lundi + timedelta(days=6), time(7, 30))
-    ObjectifPOJ.objects.create(cis=centre["cis"], engin=centre["fpt"], modele=centre["jour"], effectif_min=3)
-    ObjectifPOJ.objects.create(cis=centre["cis"], engin=centre["fpt"], effectif_min=2, jours="1111100")
-    for agent in centre["agents"][:2]:
-        AffectationGarde.objects.create(
-            creneau=c_jour, agent=agent, engin=centre["fpt"], debut=c_jour.debut, fin=c_jour.fin, regime="garde_postee"
-        )
+    c_samedi_nuit = creneau(centre["nuit"], lundi + timedelta(days=5), time(19, 30))
+    # Jour : 3 par engin sur les 2 engins du type ; tous créneaux : 2 sur 1 engin, du lundi au vendredi.
+    ObjectifPOJ.objects.create(cis=centre["cis"], type_engin=centre["type"], modele=centre["jour"], effectif_min=3)
+    ObjectifPOJ.objects.create(
+        cis=centre["cis"], type_engin=centre["type"], effectif_min=2, engins_a_armer=1, jours="1111100"
+    )
+    affecter(c_jour, centre["fpt"], centre["agents"])  # 4 sur le premier engin, 0 sur le second
+    affecter(c_nuit, centre["vsav"], centre["agents"][:1])  # 1 sur le second engin
     with django_assert_max_num_queries(3):
-        lignes = selectors.couverture_poj(centre["cis"].pk, [c_jour, c_nuit, c_dimanche])
-    resume = [(x.creneau.pk, x.engin.indicatif, x.attendu, x.affectes, x.manque) for x in lignes]
+        lignes = selectors.couverture_poj(centre["cis"].pk, [c_jour, c_nuit, c_dimanche, c_samedi_nuit])
+    resume = [(x.creneau.pk, x.type_engin.code, x.attendu, x.affectes, x.manque) for x in lignes]
     assert resume == [
-        (c_jour.pk, "FPX 1", 3, 2, 1),  # l'objectif du créneau jour l'emporte
-        (c_nuit.pk, "FPX 1", 2, 0, 2),  # sinon l'objectif « tous créneaux »
-        (c_dimanche.pk, "FPX 1", 3, 0, 3),  # l'objectif jour vaut 7 jours sur 7
-    ]
+        (c_jour.pk, "FPX", 6, 3, 3),  # 4 agents plafonnés à 3 ; le second engin vide manque de 3
+        (c_nuit.pk, "FPX", 2, 1, 1),  # un engin à armer : le mieux armé est retenu
+        (c_dimanche.pk, "FPX", 6, 0, 6),  # l'objectif du créneau jour vaut 7 jours sur 7
+    ]  # samedi nuit : l'objectif « tous créneaux » ne concerne pas le week-end
+    assert [(e.indicatif, n) for e, n in lignes[1].engins] == [("VSX 1", 1)]
+    assert lignes[0].libelle_manque == "3 manquants" and not lignes[0].tenu
+
+
+def test_couverture_poj_engins_absents_du_centre(centre):
+    """Trois engins à armer pour deux engins du type au centre : l'engin absent compte pour tout son effectif."""
+    from datetime import time
+
+    mois = timezone.localdate().replace(day=1)
+    planning = Planning.objects.create(cis=centre["cis"], mois=mois)
+    debut = datetime.combine(mois, time(7, 30), tzinfo=fuseau())
+    c = Creneau.objects.create(planning=planning, modele=centre["jour"], debut=debut, fin=debut + timedelta(hours=12))
+    ObjectifPOJ.objects.create(cis=centre["cis"], type_engin=centre["type"], effectif_min=2, engins_a_armer=3)
+    (ligne,) = selectors.couverture_poj(centre["cis"].pk, [c])
+    assert (ligne.attendu, ligne.manque, ligne.engins_manquants, len(ligne.engins)) == (6, 6, 1, 2)
+
+
+def test_poj_affiche_sur_le_creneau(client, centre):
+    from datetime import time
+
+    mois = timezone.localdate().replace(day=1)
+    planning = Planning.objects.create(cis=centre["cis"], mois=mois)
+    debut = datetime.combine(mois, time(7, 30), tzinfo=fuseau())
+    c = Creneau.objects.create(planning=planning, modele=centre["jour"], debut=debut, fin=debut + timedelta(hours=12))
+    ObjectifPOJ.objects.create(cis=centre["cis"], type_engin=centre["type"], effectif_min=2)
+    connecter(client, centre["chef"])
+    html = client.get(reverse("planning:creneau", args=[c.pk])).content.decode()
+    assert "POJ du créneau" in html and "FPX — 0/4" in html and "4 manquants" in html
 
 
 # --- P5.3 Groupes de garde et désignations --------------------------------------------------------

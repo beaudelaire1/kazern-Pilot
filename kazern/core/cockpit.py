@@ -62,7 +62,7 @@ def tendance(actuel, precedent, unite: str = "", points: bool = False) -> tuple[
 
 
 def poj(cis) -> tuple[list[JourPOJ], bool]:
-    """Couverture POJ jour par jour : chaque créneau, tenu ou non, avec les engins en manque (4 requêtes)."""
+    """Couverture POJ jour par jour : chaque créneau, tenu ou non, avec les types d'engins en manque (4 requêtes)."""
     from kazern.planning.models import Creneau, ObjectifPOJ
     from kazern.planning.selectors import couverture_poj
 
@@ -74,9 +74,10 @@ def poj(cis) -> tuple[list[JourPOJ], bool]:
         .select_related("modele")
         .order_by("debut", "modele__ordre")
     )
-    a_des_objectifs = ObjectifPOJ.objects.filter(cis=cis, actif=True).exists()
+    objectifs = list(ObjectifPOJ.objects.filter(cis=cis, actif=True).select_related("type_engin"))
+    a_des_objectifs = bool(objectifs)
     par_creneau = {}
-    for ligne in couverture_poj(cis.pk, creneaux) if a_des_objectifs else []:
+    for ligne in couverture_poj(cis.pk, creneaux, objectifs) if a_des_objectifs else []:
         par_creneau.setdefault(ligne.creneau.pk, []).append(ligne)
     jours = {aujourd_hui + timedelta(days=i): JourPOJ(aujourd_hui + timedelta(days=i)) for i in range(JOURS_POJ)}
     for creneau in creneaux:
@@ -91,7 +92,7 @@ def poj(cis) -> tuple[list[JourPOJ], bool]:
                 creneau.modele.libelle,
                 ("alerte" if manque else "ok") if lignes else "inactif",
                 manque,
-                [f"{x.engin.indicatif} : {x.affectes}/{x.attendu}" for x in lignes if x.manque],
+                [f"{x.type_engin.code} : {x.affectes}/{x.attendu}" for x in lignes if x.manque],
             )
         )
     return list(jours.values()), a_des_objectifs
@@ -101,7 +102,7 @@ def actions(cis) -> list[Action]:
     return [
         Action("Statistiques", "statistiques", _url("statistiques:index", cis=cis), "Effectifs, activité, taux"),
         Action("Planning du mois", "calendrier", _url("planning:calendrier", cis=cis), "Relire et publier"),
-        Action("POJ", "poj", _url("parametrage:liste", "poj", cis=cis), "Effectifs minimaux par engin"),
+        Action("POJ", "poj", _url("parametrage:liste", "poj", cis=cis), "Effectifs minimaux par type d'engin"),
         Action(
             "Désigner un chef", "identite", _url("parametrage:liste", "chefs", cis=cis), "Chefs de garde et d'agrès"
         ),

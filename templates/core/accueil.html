@@ -39,7 +39,7 @@
 {% if tableau.pilotage %}
 <section class="verre carte" id="poj" aria-labelledby="titre-poj">
   <div class="carte-entete">
-    <h3 class="carte-titre" id="titre-poj">{% icone "poj" %} POJ : aujourd'hui et 7 jours {% infobulle "Potentiel opérationnel journalier : pour chaque garde, les engins dont l'effectif affecté est sous le minimum fixé dans Paramétrage › POJ." "Aide : POJ" %}</h3>
+    <h3 class="carte-titre" id="titre-poj">{% icone "poj" %} POJ : aujourd'hui et 7 jours {% infobulle "Potentiel opérationnel journalier : pour chaque garde, les types d'engins dont l'effectif affecté est sous le minimum fixé dans Paramétrage › POJ (par type d'engin)." "Aide : POJ" %}</h3>
     <a class="bouton bouton--discret bouton--petit" href="{% url 'parametrage:liste' 'poj' %}">Effectifs minimaux{% icone "fleche-droite" %}</a>
   </div>
   {% if not tableau.poj_configure %}

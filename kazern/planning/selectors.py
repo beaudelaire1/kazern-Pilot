@@ -317,48 +317,83 @@ def gardes_de_l_agent(agent, debut: datetime, fin: datetime, publies_seulement=T
     return qs.order_by("debut")
 
 
-# --- POJ : effectifs minimaux par engin et par créneau (P5.2) ------------------------------------
+# --- POJ : effectifs minimaux par type d'engin (P5.2, décision H3) --------------------------------
 
 
 @dataclass
 class LignePOJ:
-    creneau: Creneau
-    engin: object
-    attendu: int
-    affectes: int
+    """Couverture d'un objectif POJ (un type d'engin) sur un créneau."""
 
-    @property
-    def manque(self) -> int:
-        return max(self.attendu - self.affectes, 0)
+    creneau: Creneau
+    type_engin: object
+    attendu: int  # effectif minimal × engins à armer
+    affectes: int  # agents affectés sur les engins retenus, plafonnés à l'effectif minimal de chacun
+    manque: int
+    engins: list = field(default_factory=list)  # [(engin, affectés)] des engins retenus pour l'armement
+    engins_manquants: int = 0  # engins à armer que le centre n'a pas
 
     @property
     def tenu(self) -> bool:
         return self.manque == 0
 
+    @property
+    def libelle_manque(self) -> str:
+        return f"{self.manque} manquant{'s' if self.manque > 1 else ''}"
 
-def couverture_poj(cis_id: int, creneaux) -> list[LignePOJ]:
-    """Pour chaque créneau, chaque engin qui a un objectif : effectif attendu et effectif affecté (3 requêtes).
 
-    L'objectif propre au créneau type l'emporte sur l'objectif « tous créneaux » du même engin.
+def couverture_poj(cis_id: int, creneaux, objectifs_actifs=None) -> list[LignePOJ]:
+    """Pour chaque créneau et chaque type d'engin qui a un objectif : attendu, affecté, manquant (3 requêtes).
+
+    L'objectif propre au créneau type l'emporte sur l'objectif « tous créneaux » du même type. Sur un
+    créneau, les engins retenus sont les mieux armés du type (hors réformés), à hauteur des engins à armer
+    (tous si le champ est vide). Le manque est la somme, engin par engin, des agents qui manquent pour
+    atteindre l'effectif minimal : un engin trop armé ne compense pas un engin vide. Un engin à armer que le
+    centre n'a pas compte pour tout son effectif. `objectifs_actifs` évite de relire les objectifs.
     """
+    from kazern.materiel.models import Engin, StatutEngin
+
     creneaux = list(creneaux)
     if not creneaux:
         return []
-    objectifs = {}
-    for o in ObjectifPOJ.objects.filter(cis_id=cis_id, actif=True).select_related("engin"):
-        objectifs[(o.engin_id, o.modele_id)] = o
+    if objectifs_actifs is None:  # sinon, déjà lus par l'appelant (avec select_related("type_engin"))
+        objectifs_actifs = ObjectifPOJ.objects.filter(cis_id=cis_id, actif=True).select_related("type_engin")
+    objectifs = {(o.type_engin_id, o.modele_id): o for o in objectifs_actifs}
+    if not objectifs:
+        return []
+    types = {o.type_engin_id: o.type_engin for o in objectifs.values()}
+    par_type = defaultdict(list)
+    for engin in (
+        Engin.objects.filter(cis_id=cis_id, type_id__in=types)
+        .exclude(statut=StatutEngin.REFORME)
+        .order_by("ordre", "indicatif")
+    ):
+        par_type[engin.type_id].append(engin)
     comptes = defaultdict(int)
     for creneau_id, engin_id in AffectationGarde.objects.filter(creneau__in=creneaux, engin__isnull=False).values_list(
         "creneau_id", "engin_id"
     ):
         comptes[(creneau_id, engin_id)] += 1
     lignes = []
-    engins = {o.engin_id: o.engin for o in objectifs.values()}
     for creneau in creneaux:
         jour = creneau.debut.astimezone(fuseau()).date()
-        for engin_id, engin in sorted(engins.items(), key=lambda e: (e[1].ordre, e[1].indicatif)):
-            o = objectifs.get((engin_id, creneau.modele_id)) or objectifs.get((engin_id, None))
+        for type_id, type_engin in sorted(types.items(), key=lambda t: t[1].code):
+            o = objectifs.get((type_id, creneau.modele_id)) or objectifs.get((type_id, None))
             if o is None or not o.concerne(jour):
                 continue
-            lignes.append(LignePOJ(creneau, engin, o.effectif_min, comptes[(creneau.pk, engin_id)]))
+            engins = par_type.get(type_id, [])
+            a_armer = o.engins_a_armer or len(engins)
+            retenus = sorted(engins, key=lambda e: -comptes[(creneau.pk, e.pk)])[:a_armer]
+            manquants = max(a_armer - len(retenus), 0)
+            details = [(e, comptes[(creneau.pk, e.pk)]) for e in retenus]
+            lignes.append(
+                LignePOJ(
+                    creneau=creneau,
+                    type_engin=type_engin,
+                    attendu=o.effectif_min * a_armer,
+                    affectes=sum(min(n, o.effectif_min) for _, n in details),
+                    manque=sum(max(o.effectif_min - n, 0) for _, n in details) + o.effectif_min * manquants,
+                    engins=details,
+                    engins_manquants=manquants,
+                )
+            )
     return lignes

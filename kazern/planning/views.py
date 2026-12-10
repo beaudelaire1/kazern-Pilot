@@ -247,6 +247,8 @@ def creneau(request, pk):
             "creneau": creneau,
             "engins": engins,
             "renforts": renforts,
+            # POJ par type d'engin (H3) : effectif attendu, affecté et manquant sur ce créneau.
+            "poj": selectors.couverture_poj(creneau.planning.cis_id, [creneau]),
             "planifier": _peut_planifier(request, creneau.planning.cis_id) and not services.est_verrouille(creneau),
             "verrouille": services.est_verrouille(creneau),
         },

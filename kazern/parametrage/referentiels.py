@@ -122,7 +122,14 @@ def _preparer_poj(f, ctx):
     _dans_sdis(
         f,
         ctx,
-        engin=Engin.objects.filter(cis=ctx.cis).exclude(statut=StatutEngin.REFORME).order_by("ordre", "indicatif"),
+        # Types d'engins actifs que le centre possède (hors engins réformés), plus le type déjà choisi.
+        type_engin=TypeEngin.objects.filter(
+            Q(
+                actif=True,
+                pk__in=Engin.objects.filter(cis=ctx.cis).exclude(statut=StatutEngin.REFORME).values("type_id"),
+            )
+            | Q(pk=f.instance.type_engin_id or 0)
+        ).order_by("code"),
         modele=ModeleCreneau.objects.filter(cis=ctx.cis, actif=True),
     )
     f.fields["modele"].required = False
@@ -577,22 +584,29 @@ REFERENTIELS = (
         singulier="objectif POJ",
         icone="poj",
         modele=ObjectifPOJ,
-        champs=("engin", "modele", "effectif_min", "jours"),
+        champs=("type_engin", "modele", "effectif_min", "engins_a_armer", "jours"),
         roles=CENTRE,
         portee="cis",
         colonnes=(
-            ("Engin", lambda o: o.engin.indicatif),
+            ("Type d'engin", lambda o: f"{o.type_engin.code} — {o.type_engin.libelle}"),
             ("Créneau", lambda o: o.modele.libelle if o.modele_id else "Tous les créneaux"),
-            ("Effectif minimal", lambda o: o.effectif_min),
+            ("Effectif par engin", lambda o: o.effectif_min),
+            ("Engins à armer", lambda o: o.engins_a_armer or "Tous"),
             ("Jours", lambda o: "".join(j if c == "1" else "·" for j, c in zip("LMMJVSD", o.jours, strict=False))),
         ),
-        perimetre=lambda ctx: ObjectifPOJ.objects.filter(cis=ctx.cis).select_related("engin", "modele"),
+        perimetre=lambda ctx: ObjectifPOJ.objects.filter(cis=ctx.cis).select_related("type_engin", "modele"),
         archivage=Archivage("actif", libelle="Suspendre", libelle_restaurer="Réactiver"),
         preparer=_preparer_poj,
         rattacher=_rattacher_poj,
-        labels={"modele": "Créneau type", "effectif_min": "Effectif minimal"},
-        aide="Le potentiel opérationnel journalier : combien d'agents chaque engin doit compter au minimum. "
-        "Un objectif propre à un créneau l'emporte sur l'objectif « tous les créneaux » du même engin.",
+        labels={
+            "type_engin": "Type d'engin",
+            "modele": "Créneau type",
+            "effectif_min": "Effectif minimal par engin",
+            "engins_a_armer": "Engins à armer",
+        },
+        aide="Le potentiel opérationnel journalier, par type d'engin : tous les engins d'un type sont armés de la "
+        "même façon (tous les VSAV identiques). Un objectif propre à un créneau l'emporte sur l'objectif "
+        "« tous les créneaux » du même type.",
     ),
     Referentiel(
         cle="groupes-garde",
