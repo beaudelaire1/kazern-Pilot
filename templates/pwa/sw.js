@@ -8,14 +8,11 @@ const PAGES_GARDE = ["/planning/jour/", "/planning/mes-gardes/"];
 /* Vérifications (spec 10.3) : la liste, les fiches et l'accès par engin restent ouvrables hors ligne. */
 const CACHE_VERIFS = "kazern-verifs";
 const PREFIXES_VERIFS = ["/verifications/saisie/", "/verifications/engin/"];
+/* Le nom du cache porte l'empreinte du contenu de la coquille : une CSS ou un script modifié
+ * installe un nouveau service worker, qui jette l'ancienne coquille à l'activation. */
 const COQUILLE = [
-  "{% static 'css/kazern.css' %}",
-  "{% static 'js/kazern.js' %}",
-  "{% static 'js/verification.js' %}",
-  "{% static 'vendor/htmx.min.js' %}",
-  "{% static 'fonts/inter-latin-wght-normal.woff2' %}",
-  "{% static 'img/icone.svg' %}",
-  "/hors-ligne/",
+{% for f in coquille %}  "{% static f %}",
+{% endfor %}  "/hors-ligne/",
 ];
 
 self.addEventListener("install", (evenement) => {
@@ -77,7 +74,7 @@ self.addEventListener("fetch", (evenement) => {
     return;
   }
   if (requete.url.includes("/static/")) {
-    evenement.respondWith(caches.match(requete).then((reponse) => reponse || fetch(requete)));
+    evenement.respondWith(caches.open(CACHE).then((cache) => cache.match(requete)).then((reponse) => reponse || fetch(requete)));
   }
 });
 

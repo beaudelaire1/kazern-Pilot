@@ -36,10 +36,41 @@ def changer_theme(request):
     return reponse
 
 
+COQUILLE_STATIQUE = (
+    "css/kazern.css",
+    "js/kazern.js",
+    "js/verification.js",
+    "vendor/htmx.min.js",
+    "fonts/inter-latin-wght-normal.woff2",
+    "img/icone.svg",
+)
+
+
+def empreinte_coquille() -> str:
+    """Empreinte du contenu des fichiers mis en cache par le service worker.
+
+    Elle entre dans le nom du cache : dès qu'une feuille de style ou un script change, le navigateur
+    installe un nouveau service worker et jette l'ancienne coquille. Sans elle, en développement
+    (version « dev » fixe, URL sans empreinte), le navigateur gardait indéfiniment la première CSS.
+    """
+    import hashlib
+
+    from django.contrib.staticfiles import finders
+
+    somme = hashlib.sha256()
+    for chemin in COQUILLE_STATIQUE:
+        fichier = finders.find(chemin)
+        if fichier:
+            with open(fichier, "rb") as flux:
+                somme.update(flux.read())
+    return somme.hexdigest()[:12]
+
+
 @cache_control(no_cache=True)
 def service_worker(request):
     """Servi à la racine pour couvrir tout le site (portée du service worker)."""
-    contenu = render_to_string("pwa/sw.js", {"version": settings.KAZERN_VERSION})
+    version = f"{settings.KAZERN_VERSION}-{empreinte_coquille()}"
+    contenu = render_to_string("pwa/sw.js", {"version": version, "coquille": COQUILLE_STATIQUE})
     return HttpResponse(contenu, content_type="application/javascript")
 
 

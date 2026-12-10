@@ -94,3 +94,14 @@ def test_feuille_de_style_alignee_sur_la_charte():
     source = (Path(settings.BASE_DIR) / "assets" / "kazern.css").read_text(encoding="utf-8")
     for jeton, valeur in charte.COULEURS.items():
         assert f"--color-{jeton}: {valeur};" in source, jeton
+
+
+def test_le_cache_du_service_worker_change_avec_la_css(client, monkeypatch):
+    """La coquille en cache porte l'empreinte du contenu : une CSS modifiée n'est jamais servie périmée."""
+    import re
+
+    from kazern.core import views
+
+    nom = re.search(rb'const CACHE = "([^"]+)"', client.get("/sw.js").content).group(1)
+    monkeypatch.setattr(views, "empreinte_coquille", lambda: "autre")
+    assert re.search(rb'const CACHE = "([^"]+)"', client.get("/sw.js").content).group(1) != nom
