@@ -1,0 +1,9 @@
+{% load kazern %}{# Carte KPI : k = {libelle, valeur, unite, icone, ton (ok|attente|alerte), detail, tendance, sens_tendance (bien|mal|neutre), serie, url, aide} #}
+{% if k.url %}<a class="kpi verre kpi--{{ k.ton|default:'neutre' }}" href="{{ k.url }}">{% else %}<div class="kpi verre kpi--{{ k.ton|default:'neutre' }}">{% endif %}
+  <div class="kpi-entete"><span class="kpi-libelle">{{ k.libelle }}</span><span class="kpi-icone" aria-hidden="true">{% icone k.icone %}</span></div>
+  <p class="kpi-valeur">{{ k.valeur }}{% if k.unite %}<small>{{ k.unite }}</small>{% endif %}</p>
+  <div class="kpi-pied">
+    <span class="kpi-detail">{% if k.tendance %}<span class="tendance-badge tendance-badge--{{ k.sens_tendance|default:'neutre' }}">{{ k.tendance }}</span> {% endif %}{{ k.detail }}</span>
+    {% if k.serie %}{% sparkline k.serie k.libelle_serie %}{% endif %}
+  </div>
+{% if k.url %}</a>{% else %}</div>{% endif %}

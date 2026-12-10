@@ -93,9 +93,13 @@ def test_poj_du_jour_et_des_7_jours(client, centre):
     assert [j.manque for j in tableau.poj] == [0, 1, 2, 2, 2, 2, 2, 2]
     # Par type d'engin (H3) : un FPX à armer, le mieux armé des deux est retenu.
     assert tableau.poj[1].cases[0].details == ["FPX : 1/2"]
-    tuile = next(t for t in tableau.tuiles if t.libelle == "POJ du jour")
-    assert tuile.valeur == 0 and "13 postes manquants sur 8 jours" in tuile.etat_libelle
-    assert "FPX : 1/2" in html
+    kpi = next(k for k in tableau.cockpit["kpis"] if k["libelle"] == "POJ aujourd'hui")
+    assert (kpi["valeur"], kpi["unite"]) == (1, "/1 types tenus") and "13 postes manquants sur 8 jours" in kpi["detail"]
+    # Frise par type d'engin (P10.2) : une colonne FPX, le détail par garde au survol.
+    assert [code for code, _ in tableau.cockpit["frise_types"]] == ["FPX"]
+    demain = tableau.cockpit["frise"][1].cases[0]
+    assert (demain.etat, demain.texte) == ("alerte", "−1") and ": 1/2" in demain.detail
+    assert 'class="case-poj case-poj--alerte' in html and ": 1/2" in html
 
 
 def test_alertes_decisions_rh_et_actions(client, centre):
@@ -104,20 +108,22 @@ def test_alertes_decisions_rh_et_actions(client, centre):
         cis=centre["cis"], engin=centre["fpt"], titre="Fuite hydraulique", priorite=Anomalie.Priorite.CRITIQUE
     )
     tableau, html = _tableau(client, centre["chef"])
-    titres = [b.titre for b in tableau.blocs]
-    assert titres == ["Alertes", "Décisions à prendre", "Ressources humaines"]
-    assert not any("Vérifications" in t.libelle or "Engins" in t.libelle for t in tableau.tuiles)
-    assert "Vérifications faites" not in html and "Engins indisponibles" not in html
-    alertes = tableau.blocs[0]
-    assert "VSX 1 indisponible" in [ligne.texte for ligne in alertes.lignes]
-    assert any(ligne.texte == "Fuite hydraulique" for ligne in alertes.lignes)
+    assert [b.titre for b in tableau.blocs] == ["Ressources humaines"]
+    assert "Vérifications faites" not in html  # pas de taux de vérification sur le poste de pilotage
+    alertes = tableau.cockpit["alertes"]
+    # Triées par gravité : l'anomalie critique d'abord, l'engin ensuite.
+    assert alertes[0]["titre"] == "Fuite hydraulique" and alertes[0]["gravite"] == "critique"
+    assert any(a["titre"].startswith("VSX 1 ") and a["gravite"] == "haute" for a in alertes)
+    kpis = {k["libelle"]: k for k in tableau.cockpit["kpis"]}
+    assert kpis["Alertes critiques"]["valeur"] == 1
+    assert kpis["Engins disponibles"]["ton"] == "alerte"
     assert reverse("statistiques:index") in html  # P6.3 : accès direct
     assert {a.libelle for a in tableau.actions} >= {"Statistiques", "POJ", "Désigner un chef", "Qui est qui"}
 
 
 def test_actions_rapides_en_grille_de_cartes(client, centre):
     _, html = _tableau(client, centre["chef"])
-    assert 'class="actions-rapides-liste"' in html
+    assert 'class="actions-rapides-liste' in html
     assert '<strong class="action-rapide-titre">Qui est qui</strong>' in html
     assert '<span class="action-rapide-aide">Organigramme et contacts</span>' in html
 
@@ -137,10 +143,9 @@ def test_decisions_a_prendre_documents_a_signer(client, centre):
     document = documents.enregistrer_brouillon(document, redacteur)
     documents.soumettre(document, redacteur)
     tableau, html = _tableau(client, centre["chef"])
-    decisions = next(b for b in tableau.blocs if b.titre == "Décisions à prendre")
-    ligne = decisions.lignes[0]
-    assert ligne.texte == "Documents à valider et signer" and "Tenue des remises" in ligne.detail
-    assert reverse("documents:index") + "#titre-a-valider" in html
+    decision = next(d for d in tableau.cockpit["decisions"] if d.categorie == "Document")
+    assert decision.titre == "Tenue des remises" and tableau.cockpit["decisions_total"] >= 1
+    assert "Tenue des remises" in html and reverse("documents:index") in html
 
 
 def test_bloc_rh_visites_echues(client, centre):
@@ -274,3 +279,43 @@ def test_requetes_bornees_quel_que_soit_l_effectif(client, centre, fabrique, dja
     with CaptureQueriesContext(connection) as apres:
         client.get(reverse("core:accueil"))
     assert len(apres) <= len(avant) + 2, (len(avant), len(apres))  # pas de requête par agent ni par garde
+
+
+def test_decision_directe_depuis_le_cockpit(client, centre):
+    """Un échange accepté se valide depuis le cockpit et l'on y revient ; la modale maison le demande."""
+    from kazern.planning.models import Echange
+
+    creneau = centre["creneaux"][2]
+    demandeur, remplacant = centre["agents"][:2]
+    affectation = AffectationGarde.objects.create(
+        creneau=creneau, agent=demandeur, debut=creneau.debut, fin=creneau.fin, regime=creneau.regime
+    )
+    echange = Echange.objects.create(
+        affectation=affectation, demandeur=demandeur, remplacant=remplacant, etat=Echange.Etat.ACCEPTE
+    )
+    tableau, html = _tableau(client, centre["chef"])
+    decision = next(d for d in tableau.cockpit["decisions"] if d.categorie == "Garde")
+    assert [a.libelle for a in decision.actions] == ["Valider", "Refuser"]
+    assert reverse("planning:valider_echange", args=[echange.pk]) in html and "data-confirmer=" in html
+    reponse = client.post(
+        reverse("planning:valider_echange", args=[echange.pk]), {"decision": "refuser", "suivant": "/"}
+    )
+    assert reponse["Location"] == "/"
+    echange.refresh_from_db()
+    assert echange.etat == Echange.Etat.REFUSE
+    # Un « suivant » hors du site est ignoré.
+    reponse = client.post(
+        reverse("planning:valider_echange", args=[echange.pk]), {"suivant": "https://exemple.invalid/"}
+    )
+    assert reponse["Location"] == reverse("planning:echanges")
+
+
+def test_composants_du_systeme_de_design(client, centre):
+    from kazern.core.templatetags.kazern import sparkline
+
+    svg = sparkline([1, 3, 2])
+    assert svg.startswith('<svg class="sparkline"') and "style=" not in svg  # CSP : pas de style en ligne
+    assert sparkline([4]) == ""
+    _, html = _tableau(client, centre["chef"])
+    assert 'id="modale-confirmation"' in html and 'class="grille-kpi"' in html
+    assert 'data-confirmer-titre="Se déconnecter ?"' in html  # déconnexion confirmée par la modale maison

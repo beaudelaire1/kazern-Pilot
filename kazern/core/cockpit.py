@@ -32,6 +32,8 @@ class CasePOJ:
 class JourPOJ:
     jour: object
     cases: list[CasePOJ] = field(default_factory=list)
+    # (créneau, code du type, libellé du type, attendu, affectés) : matière de la frise par type d'engin.
+    lignes: list[tuple] = field(default_factory=list)
 
     @property
     def manque(self) -> int:
@@ -86,6 +88,9 @@ def poj(cis) -> tuple[list[JourPOJ], bool]:
         jour = jours.get(creneau.debut.astimezone(tz).date())
         if jour is None:
             continue
+        jour.lignes.extend(
+            (creneau.modele.code, x.type_engin.code, x.type_engin.libelle, x.attendu, x.affectes) for x in lignes
+        )
         jour.cases.append(
             CasePOJ(
                 creneau.modele.code,
@@ -159,3 +164,146 @@ def demandes(cis) -> list[tuple[str, int, str]]:
         ("Demandes d'habillement", tenues, _url("rh:demandes")),
         ("Demandes de rectification de données", rectifications, _url("personnel:demandes")),
     ]
+
+
+# --- Frise POJ par type d'engin (P10.2) ------------------------------------------------------------
+
+
+@dataclass
+class CaseFrise:
+    etat: str  # ok, alerte, vide
+    texte: str  # affichage dans la case : « ✓ », « −2 » ou « — »
+    detail: str  # infobulle : créneau par créneau, affectés sur attendus
+
+
+@dataclass
+class LigneFrise:
+    jour: object
+    aujourdhui: bool
+    cases: list[CaseFrise]
+    manque: int
+
+
+def frise(jours: list[JourPOJ]) -> tuple[list[tuple[str, str]], list[LigneFrise]]:
+    """Types d'engins en colonnes, jours en lignes ; chaque case dit le pire manque du jour pour ce type."""
+    types = sorted({(code, libelle) for j in jours for _, code, libelle, _, _ in j.lignes})
+    resultat = []
+    for i, j in enumerate(jours):
+        cases = []
+        for code, libelle in types:
+            lignes = [(creneau, attendu, affectes) for creneau, c, _, attendu, affectes in j.lignes if c == code]
+            if not lignes:
+                cases.append(CaseFrise("vide", "—", f"{libelle} : pas de garde planifiée ce jour"))
+                continue
+            manque = max(max(0, attendu - affectes) for _, attendu, affectes in lignes)
+            detail = f"{libelle} — " + " ; ".join(f"{cr} : {aff}/{att}" for cr, att, aff in lignes)
+            cases.append(CaseFrise("alerte" if manque else "ok", f"−{manque}" if manque else "✓", detail))
+        resultat.append(LigneFrise(j.jour, i == 0, cases, j.manque))
+    return types, resultat
+
+
+# --- Décisions à prendre avec actions directes (P10.2) -----------------------------------------------
+
+
+@dataclass
+class ActionDecision:
+    libelle: str
+    url: str  # cible du POST
+    champs: dict  # champs cachés du formulaire
+    ton: str = "principal"  # principal, discret, danger
+    confirmer: str = ""
+
+
+@dataclass
+class Decision:
+    titre: str
+    detail: str
+    categorie: str
+    ouvrir: str
+    actions: list[ActionDecision] = field(default_factory=list)
+
+
+def decisions(cis, utilisateur, limite: int = 4) -> tuple[list[Decision], int]:
+    """Ce qui attend le chef, objet par objet, avec les gestes possibles sans quitter le cockpit."""
+    from kazern.documents.services import a_valider as documents_a_valider
+    from kazern.personnel.models import DemandeRectification
+    from kazern.planning.models import Echange
+    from kazern.registre.models import Rapport
+    from kazern.rh.models import DemandeTenue
+
+    retour = reverse("core:accueil")
+    resultat: list[Decision] = []
+    total = 0
+    echanges = list(
+        Echange.objects.filter(affectation__creneau__planning__cis=cis, etat=Echange.Etat.ACCEPTE)
+        .select_related("demandeur", "affectation__creneau__modele", "remplacant")
+        .order_by("affectation__creneau__debut")
+    )
+    total += len(echanges)
+    for e in echanges[:limite]:
+        creneau = e.affectation.creneau
+        url = reverse("planning:valider_echange", args=[e.pk])
+        resultat.append(
+            Decision(
+                f"Échange de garde du {timezone.localtime(creneau.debut):%d/%m}",
+                f"{e.demandeur} cède sa garde {creneau.modele.code} à {e.remplacant}",
+                "Garde",
+                _url("planning:echanges", cis=cis),
+                [
+                    ActionDecision("Valider", url, {"decision": "valider", "suivant": retour}),
+                    ActionDecision(
+                        "Refuser",
+                        url,
+                        {"decision": "refuser", "suivant": retour},
+                        "danger",
+                        "Refuser cet échange ? Les deux agents seront prévenus.",
+                    ),
+                ],
+            )
+        )
+    rapports = list(
+        Rapport.objects.filter(intervention__cis=cis, statut=Rapport.Statut.A_VALIDER)
+        .select_related("intervention", "redacteur")
+        .order_by("intervention__alerte")
+    )
+    total += len(rapports)
+    for r in rapports[:limite]:
+        intervention = r.intervention
+        resultat.append(
+            Decision(
+                f"Rapport {intervention.get_nature_display().lower()} du {timezone.localtime(intervention.alerte):%d/%m}",
+                f"Rédigé par {r.redacteur or '—'}",
+                "Rapport",
+                reverse("registre:rapport", args=[r.pk]),
+                [
+                    ActionDecision(
+                        "Valider",
+                        reverse("registre:decision", args=[r.pk, "valider"]),
+                        {"suivant": retour},
+                        "principal",
+                        "Valider et verrouiller ce rapport ? Le matériel consommé sera décompté du stock.",
+                    )
+                ],
+            )
+        )
+    documents = documents_a_valider(utilisateur, cis)
+    total += len(documents)
+    for d in documents[:limite]:
+        resultat.append(Decision(d.objet, "Document à valider et signer", "Document", _url("documents:index")))
+    tenues = DemandeTenue.objects.filter(cis=cis, etat=DemandeTenue.Etat.DEMANDEE).select_related("agent")
+    for t in tenues[:limite]:
+        resultat.append(
+            Decision(f"Habillement : {t.agent}", "Demande de tenue", "Habillement", reverse("rh:demande", args=[t.uid]))
+        )
+    total += tenues.count()
+    rectifications = (
+        DemandeRectification.objects.filter(agent__affectations__cis=cis, etat=DemandeRectification.Etat.OUVERTE)
+        .select_related("agent")
+        .distinct()
+    )
+    for d in rectifications[:limite]:
+        resultat.append(
+            Decision(f"Rectification : {d.agent}", "Données personnelles", "RH", _url("personnel:demandes"))
+        )
+    total += rectifications.count()
+    return resultat, total

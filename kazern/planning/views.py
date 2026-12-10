@@ -787,7 +787,9 @@ def repondre_echange(request, pk):
         messages.success(request, "Réponse enregistrée.")
     except services.ErreurPlanning as erreur:
         _erreurs(request, erreur)
-    return redirect("planning:echanges")
+    from kazern.core.vues import rediriger_suivant
+
+    return rediriger_suivant(request, "planning:echanges")
 
 
 @login_required
@@ -808,7 +810,9 @@ def valider_echange(request, pk):
         messages.warning(request, "Justification obligatoire : " + " ; ".join(erreur.motifs))
     except services.ErreurPlanning as erreur:
         _erreurs(request, erreur)
-    return redirect("planning:echanges")
+    from kazern.core.vues import rediriger_suivant
+
+    return rediriger_suivant(request, "planning:echanges")
 
 
 # --- Compteurs (spec 4.7) ----------------------------------------------------------------------

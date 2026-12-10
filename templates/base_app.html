@@ -43,7 +43,7 @@
           <a class="lien-utilisateur" href="{% url 'comptes:securite' %}" title="Mon compte et sa sécurité">{% icone "utilisateur" %}<span class="utilisateur">{{ user }}</span></a>
           <form method="post" action="{% url 'comptes:deconnexion' %}">
             {% csrf_token %}
-            <button class="bouton-icone" type="submit">{% icone "sortie" libelle="Se déconnecter" %}</button>
+            <button class="bouton-icone" type="submit" title="Se déconnecter" data-confirmer="Vous quitterez Kazern Pilot sur cet appareil. Les saisies non enregistrées seront perdues." data-confirmer-titre="Se déconnecter ?" data-confirmer-action="Se déconnecter">{% icone "sortie" libelle="Se déconnecter" %}</button>
           </form>
         {% endif %}
       </div>

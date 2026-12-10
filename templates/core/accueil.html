@@ -3,6 +3,7 @@
 {% block titre %}{% if pilote_centre %}Pilotage{% else %}Tableau de bord{% endif %}{% endblock %}
 {% block titre_page %}{% if pilote_centre %}Pilotage du centre{% else %}Tableau de bord{% endif %}{% endblock %}
 {% block contenu %}
+{% if tableau.pilotage %}{% include "core/_cockpit.html" %}{% else %}
 <section class="entete-section entete-accueil">
   {% if tableau.agent %}<a href="{% url 'personnel:mes_donnees' %}" aria-label="Mes données et ma photo">{% avatar tableau.agent %}</a>{% endif %}
   <div>
@@ -95,4 +96,5 @@
   </section>
   {% endfor %}
 </div>
+{% endif %}
 {% endblock %}

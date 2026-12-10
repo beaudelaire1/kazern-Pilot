@@ -138,15 +138,17 @@ def test_chef_de_garde(client, centre):
 def test_chef_de_centre(client, centre):
     tableau, _, tuiles = _tableau(client, centre["chef"])
     assert tableau.profil == "Chef de centre / adjoint"
-    for libelle in (
-        "POJ du jour",
-        "Planning du mois",
-        "Échéances à 30 jours",
+    kpis = [k["libelle"] for k in tableau.cockpit["kpis"]]
+    assert kpis == [
+        "POJ aujourd'hui",
+        "Engins disponibles",
+        "Alertes critiques",
+        "Décisions en attente",
         "Interventions du mois",
-    ):
-        assert libelle in tuiles
-    # P6.1 : pas de geste de terrain ; engins et vérifications ne figurent qu'en alerte.
-    assert not {"Garde du jour", "Engins disponibles", "Vérifications faites (7 j)"} & set(tuiles)
+        "Planning du mois",
+    ]
+    # P6.1 : pas de geste de terrain (ni garde du jour, ni taux de vérification).
+    assert not {"Garde du jour", "Vérifications faites (7 j)"} & set(tuiles)
 
 
 def test_referent_materiel(client, centre):

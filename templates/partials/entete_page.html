@@ -1,0 +1,9 @@
+{# En-tête de page : surtitre, titre, aide, actions (bloc « actions » passé en variable HTML sûre). #}
+<header class="entete-page">
+  <div class="entete-page-texte">
+    {% if surtitre %}<p class="surtitre">{{ surtitre }}</p>{% endif %}
+    <h2 class="entete-page-titre">{{ titre }}</h2>
+    {% if aide %}<p class="entete-page-aide">{{ aide }}</p>{% endif %}
+  </div>
+  {% if actions %}<div class="entete-page-actions">{{ actions }}</div>{% endif %}
+</header>

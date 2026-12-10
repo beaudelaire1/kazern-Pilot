@@ -1,0 +1,153 @@
+{% load kazern %}{# Poste de pilotage du chef de centre (P10.2). #}
+{% with c=tableau.cockpit %}
+<header class="entete-compacte">
+  <div>
+    <p class="surtitre">Poste de pilotage</p>
+    <h2 class="entete-compacte-titre">Bonjour {{ user.first_name|default:user.username }} <span class="texte-doux">· {{ tableau.sous_titre }}</span></h2>
+  </div>
+  <div class="entete-page-actions">
+    <a class="bouton bouton--discret" href="{% url 'core:kiosque' %}">{% icone "tableau" %}<span>Écran de remise</span></a>
+    <a class="bouton bouton--principal" href="{% url 'documents:nouveau' %}">{% icone "plus" %}<span>Note de service</span></a>
+  </div>
+</header>
+
+<section aria-labelledby="titre-kpi">
+  <h2 id="titre-kpi" class="sr-only">Indicateurs clés</h2>
+  <div class="grille-kpi">
+    {% for k in c.kpis %}{% include "partials/kpi.html" %}{% endfor %}
+  </div>
+</section>
+
+<div class="cockpit">
+  <div class="cockpit-colonne">
+    <section class="verre carte" id="poj" aria-labelledby="titre-poj">
+      <div class="carte-entete">
+        <h3 class="carte-titre" id="titre-poj">{% icone "poj" %} POJ sur 8 jours {% infobulle "Potentiel opérationnel journalier : pour chaque type d'engin, le pire écart du jour entre l'effectif affecté et le minimum fixé. Survolez une case pour le détail par garde." "Aide : POJ" %}</h3>
+        <div class="entete-page-actions">
+          <a class="bouton bouton--discret bouton--petit" href="{% url 'planning:previsions' %}">Prévisions 30 jours{% icone "fleche-droite" %}</a>
+          <a class="bouton bouton--discret bouton--petit" href="{% url 'parametrage:liste' 'poj' %}">Minimums{% icone "reglages" %}</a>
+        </div>
+      </div>
+      {% if not tableau.poj_configure %}
+        <div class="etat-vide"><span class="etat-vide-icone">{% icone "poj" %}</span><p>Aucun effectif minimal n'est saisi : le POJ ne peut pas être calculé.</p><a class="bouton bouton--principal" href="{% url 'parametrage:nouveau' 'poj' %}">{% icone "plus" %}Saisir le premier minimum</a></div>
+      {% elif not c.frise_types %}
+        <div class="etat-vide"><span class="etat-vide-icone">{% icone "calendrier" %}</span><p>Aucune garde n'est planifiée sur les 8 prochains jours.</p><a class="bouton bouton--principal" href="{% url 'planning:calendrier' %}">Ouvrir le planning</a></div>
+      {% else %}
+      <div class="frise-poj">
+        <table class="frise-poj-table">
+          <caption class="sr-only">POJ par jour et par type d'engin : ✓ tenu, −n postes manquants</caption>
+          <thead><tr><th scope="col"><span class="sr-only">Jour</span></th>{% for code, libelle in c.frise_types %}<th scope="col" title="{{ libelle }}">{{ code }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for ligne in c.frise %}
+            <tr>
+              <th scope="row">{{ ligne.jour|date:"D j" }}{% if ligne.aujourdhui %} <span class="texte-doux">aujourd'hui</span>{% endif %}</th>
+              {% for case in ligne.cases %}
+              <td class="case-poj case-poj--{{ case.etat }}{% if ligne.aujourdhui %} case-poj--aujourdhui{% endif %}">
+                <span class="infobulle" data-infobulle><button class="case-poj-bouton" type="button" aria-describedby="poj-{{ forloop.parentloop.counter }}-{{ forloop.counter }}" data-infobulle-bouton>{{ case.texte }}</button><span class="infobulle-texte" role="tooltip" id="poj-{{ forloop.parentloop.counter }}-{{ forloop.counter }}">{{ case.detail }}</span></span>
+              </td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <ul class="legende" aria-label="Légende"><li><span class="pastille case-poj--ok" aria-hidden="true"></span>Tenu</li><li><span class="pastille case-poj--alerte" aria-hidden="true"></span>Postes manquants</li><li><span class="pastille case-poj--vide" aria-hidden="true"></span>Pas de garde</li></ul>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="verre carte" id="alertes" aria-labelledby="titre-alertes">
+      <div class="carte-entete"><h3 class="carte-titre" id="titre-alertes">{% icone "alerte" %} Alertes <span class="compteur-pastille">{{ c.alertes|length }}</span></h3></div>
+      {% if c.alertes %}
+      <ul class="liste-lignes">
+        {% for a in c.alertes %}
+        <li>
+          {% if a.url %}<a class="alerte-ligne alerte-ligne--{{ a.gravite }}" href="{{ a.url }}">{% else %}<div class="alerte-ligne alerte-ligne--{{ a.gravite }}">{% endif %}
+            <span class="alerte-ligne-icone" aria-hidden="true">{% icone a.icone %}</span>
+            <span class="alerte-ligne-texte"><strong>{{ a.titre }}</strong><span>{{ a.detail }}</span></span>
+            {% if a.gravite == "critique" %}{% etat "alerte" "Critique" %}{% elif a.gravite == "haute" %}{% etat "alerte" "Haute" %}{% else %}{% etat "attente" "À suivre" %}{% endif %}
+          {% if a.url %}</a>{% else %}</div>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span><p>Aucune alerte : engins en service, POJ tenu, compétences à jour.</p></div>
+      {% endif %}
+    </section>
+
+    <section class="verre carte" aria-labelledby="titre-engins">
+      <div class="carte-entete">
+        <h3 class="carte-titre" id="titre-engins">{% icone "engin" %} Engins du centre</h3>
+        <a class="bouton bouton--discret bouton--petit" href="{% url 'materiel:parc' %}">Parc et armement{% icone "fleche-droite" %}</a>
+      </div>
+      {% if c.engins %}
+      <ul class="grille-engins-cockpit">
+        {% for e in c.engins %}
+        <li><a class="engin-carte engin-carte--{{ e.statut }}" href="{% url 'materiel:engin' e.pk %}">
+          <span class="engin-carte-entete"><span class="engin-carte-picto" aria-hidden="true">{% icone "engin" %}</span><span><span class="engin-carte-nom">{{ e.indicatif }}</span><br><span class="engin-carte-detail">{{ e.type.code|default:"" }}</span></span></span>
+          {% etat e.statut e.get_statut_display %}
+          {% if e.statut != "en_service" %}<span class="engin-carte-detail">{{ e.motif_indisponibilite|default:"Motif non précisé" }}{% if e.retour_prevu %} · retour {{ e.retour_prevu|date:"d/m" }}{% endif %}</span>{% endif %}
+        </a></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="etat-vide"><span class="etat-vide-icone">{% icone "engin" %}</span><p>Aucun engin n'est rattaché au centre.</p></div>
+      {% endif %}
+    </section>
+
+    {% for b in tableau.blocs %}
+    <section class="verre carte" aria-labelledby="bloc-{{ forloop.counter }}">
+      <div class="carte-entete">
+        <h3 class="carte-titre" id="bloc-{{ forloop.counter }}">{% icone b.icone %} {{ b.titre }}</h3>
+        {% if b.lien %}<a class="bouton bouton--discret bouton--petit" href="{{ b.lien }}">{{ b.lien_libelle }}{% icone "fleche-droite" %}</a>{% endif %}
+      </div>
+      <ul class="liste-lignes">
+        {% for l in b.lignes %}
+          <li class="ligne">
+            {% if l.url %}<a class="ligne-texte" href="{{ l.url }}">{% else %}<span class="ligne-texte">{% endif %}<strong>{{ l.texte }}</strong>{% if l.detail %}<span class="texte-doux">{{ l.detail }}</span>{% endif %}{% if l.url %}</a>{% else %}</span>{% endif %}
+            {% if l.etat %}{% etat l.etat l.etat_libelle %}{% endif %}
+          </li>
+        {% empty %}
+          <li class="etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span><p>{{ b.vide }}</p></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+  </div>
+
+  <aside class="cockpit-colonne">
+    <section class="verre carte" id="decisions" aria-labelledby="titre-decisions">
+      <div class="carte-entete"><h3 class="carte-titre" id="titre-decisions">{% icone "coche" %} Décisions à prendre <span class="compteur-pastille">{{ c.decisions_total }}</span></h3></div>
+      {% if c.decisions %}
+      <ul class="liste-lignes">
+        {% for d in c.decisions %}
+        <li class="decision">
+          <div class="decision-entete"><strong>{{ d.titre }}</strong><span class="puce puce--discrete">{{ d.categorie }}</span></div>
+          <span class="texte-doux">{{ d.detail }}</span>
+          <div class="decision-actions">
+            {% for a in d.actions %}
+            <form method="post" action="{{ a.url }}">{% csrf_token %}{% for nom, valeur in a.champs.items %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
+              <button class="bouton bouton--petit bouton--{{ a.ton }}" type="submit"{% if a.confirmer %} data-confirmer="{{ a.confirmer }}" data-confirmer-titre="{{ a.libelle }} ?" data-confirmer-action="{{ a.libelle }}"{% endif %}>{{ a.libelle }}</button>
+            </form>
+            {% endfor %}
+            <a class="bouton bouton--discret bouton--petit" href="{{ d.ouvrir }}">Ouvrir</a>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if c.decisions_total > c.decisions|length %}<p class="texte-doux">Et {{ c.decisions_total|add:0 }} au total : ouvrez chaque catégorie pour tout traiter.</p>{% endif %}
+      {% else %}
+      <div class="etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span><p>Rien n'attend votre décision.</p></div>
+      {% endif %}
+    </section>
+
+    <nav class="verre carte" aria-labelledby="titre-actions">
+      <h3 class="carte-titre" id="titre-actions">{% icone "flamme" %} Actions rapides</h3>
+      <ul class="actions-rapides-liste actions-rapides-liste--colonne">
+        {% for a in tableau.actions %}
+        <li><a class="action-rapide" href="{{ a.url }}"><span class="action-rapide-icone" aria-hidden="true">{% icone a.icone %}</span><span><strong class="action-rapide-titre">{{ a.libelle }}</strong>{% if a.aide %}<span class="action-rapide-aide">{{ a.aide }}</span>{% endif %}</span></a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+  </aside>
+</div>
+{% endwith %}

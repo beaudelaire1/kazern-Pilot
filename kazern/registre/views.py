@@ -395,7 +395,9 @@ def decision(request, pk, action):
         if action == "valider":
             services.valider(rapport, request.user, commentaire)
             messages.success(request, "Rapport validé et verrouillé. Le matériel consommé a été décompté du stock.")
-            return redirect("registre:rapport", rapport.pk)
+            from kazern.core.vues import rediriger_suivant
+
+            return rediriger_suivant(request, reverse("registre:rapport", args=[rapport.pk]))
         if action == "renvoyer":
             services.renvoyer(rapport, request.user, commentaire)
             messages.success(request, "Rapport renvoyé au rédacteur.")

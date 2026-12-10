@@ -1,0 +1,14 @@
+{% load kazern %}{# Modale de confirmation partagée (kazern.js) : remplace confirm() du navigateur. #}
+<dialog class="modale" id="modale-confirmation" aria-labelledby="modale-confirmation-titre" aria-describedby="modale-confirmation-texte" data-modale-confirmation>
+  <form method="dialog">
+    <div class="modale-corps">
+      <span class="modale-icone" aria-hidden="true" data-modale-icone>{% icone "alerte" %}</span>
+      <h2 class="modale-titre" id="modale-confirmation-titre" data-modale-titre>Confirmer</h2>
+      <p class="modale-texte" id="modale-confirmation-texte" data-modale-texte></p>
+    </div>
+    <div class="modale-actions">
+      <button class="bouton bouton--discret" value="annuler" data-modale-annuler>Annuler</button>
+      <button class="bouton bouton--principal" value="confirmer" data-modale-confirmer>Confirmer</button>
+    </div>
+  </form>
+</dialog>

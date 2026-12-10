@@ -407,6 +407,40 @@ Preuves P8 : `rh/tests/test_aptitude_sssm.py` (synthèse, écran et journal, non
 - [ ] P9.3 Incrément 8, consignes : notes de service et consignes de garde, avec accusés de lecture.
 - [ ] P9.4 Incrément 9 : compteurs d'activité SPV, état mensuel et export paie, rapport d'activité mensuel et annuel.
 
+### P10 — Refonte de l'interface et outils du chef de centre (demande du 2026-12-10)
+
+P9.3 et P9.4 sont en pause jusqu'à la fin de P10. Contrôle visuel obligatoire à chaque lot : captures
+Playwright réelles (`KAZERN_CAPTURES=… pytest kazern/core/tests/test_captures.py`), 1440 px et 390 px,
+clair et sombre, comptes de démonstration, relues une à une ; captures finales dans `docs/captures/<date>/`.
+Cause du rendu « cassé » vu par l'utilisateur : le service worker gardait la première CSS (cache « dev » fixe) ;
+corrigé, le cache porte l'empreinte du contenu (`core/tests/test_socle.py::test_le_cache_du_service_worker_change_avec_la_css`).
+
+- [x] P10.1 Système de design : en-tête de page, carte KPI (valeur, tendance colorée, sparkline), carte d'action, tableau de données (tri, filtre, pagination, état vide), badge d'état, infobulle d'aide (survol, focus, toucher ; jamais en titre), modale de confirmation, onglets. Une échelle d'espacements ; police display en majuscules pour les titres de page seulement. Documenté ci-dessous (§ « Composants »).
+- [x] P10.2 Poste de pilotage du chef : ligne de KPI cliquables (garde/POJ, engins disponibles/total, alertes critiques, décisions en attente), POJ 8 jours en frise colorée par type d'engin (manques en rouge, détail au survol), engins en cartes à statut coloré, colonne « Décisions à prendre » avec actions directes, alertes triées par gravité, actions rapides en grille ; en-tête compact.
+  - Preuves P10.1/P10.2 : `core/tests/test_cockpit.py` (frise par type, alertes triées, décision directe avec retour au cockpit et `suivant` hors site ignoré, composants), `core/tests/test_tableau_de_bord.py::test_chef_de_centre` ; captures relues `docs/captures/2026-12-10/chef_accueil_*`.
+  - **Composants** (CSS `assets/kazern.css`, section « Système de design (P10.1) ») :
+    - en-tête de page : `partials/entete_page.html` (surtitre, titre en majuscules, aide, actions) ; en-tête compact `.entete-compacte` pour les accueils ;
+    - carte KPI : `partials/kpi.html` (libellé, valeur, unité, ton ok/attente/alerte en liseré, tendance `.tendance-badge--bien|mal|neutre`, sparkline `{% sparkline serie %}` en SVG sans style en ligne) dans `.grille-kpi` (2 colonnes mobile, 3 puis 6) ;
+    - carte d'action : `.action-rapide` (pastille d'icône, titre, sous-titre), en grille ou en colonne (`.actions-rapides-liste--colonne`) ;
+    - tableau de données : `<table data-tableau data-par-page>` + `th[data-tri]` (`data-tri="nombre"`, `data-valeur`), filtre `[data-tableau-filtre=id]`, état vide `[data-tableau-vide=id]`, pagination générée (kazern.js) ;
+    - badge d'état : `{% etat code libelle %}` (couleur + pictogramme + libellé) ;
+    - infobulle d'aide : `{% infobulle texte libelle %}` (survol, focus, toucher, Échap) — jamais dans un titre de texte ;
+    - modale de confirmation : `partials/modale_confirmation.html` (élément `<dialog>`), déclenchée par `data-confirmer` (+ `-titre`, `-action`, `-ton`), l'envoi d'origine (POST) reprend après confirmation ;
+    - onglets : `.onglets` / `.onglet[aria-current]` ;
+    - échelle d'espacements `--esp-1` à `--esp-7`, rayons `--rayon-s|m|l`, séries de couleurs `--serie-1` à `--serie-6`.
+- [ ] P10.2bis Outils du chef de CS (périmètre : son centre, jamais le SDIS ni plusieurs centres). Chaque outil : CRUD complet, états vides, accès depuis le cockpit. Priorité A, B, C, puis D, E, F. Réutiliser registre, RH, formation, matériel, documents.
+  - A. Effectifs et gardes : tableau des effectifs SPP/SPV (grades, équipes, statuts) ; taux de couverture des gardes du mois ; validation et publication du planning mensuel ; remplacements et échanges de gardes à arbitrer ; relevé des heures et vacations SPV à valider avant transmission, export.
+  - B. Opérationnel : activité du centre (interventions par nature, délais de départ, engins engagés, comparaison au mois précédent) ; rapports à valider ; indisponibilités d'engins DATÉES (début, fin prévue, motif, garage), prises en compte par le POJ.
+  - C. Logistique : consommables et pharmacie avec péremptions (alerte J-30) et seuils de réassort ; demandes de matériel au groupement et leur suivi ; contrôles réglementaires périodiques (ARI, extincteurs, échelles, lots de sauvetage, révision des engins) avec échéances ; EPI par agent ; entretien du bâtiment (demandes de travaux, suivi).
+  - D. Compétences et RH : heures de FMPA par agent contre l'obligation annuelle ; recyclages échus ou à venir ; échéances d'aptitude en noms seulement ; agents remplissant les conditions d'avancement ; entretiens annuels ; parcours d'intégration des recrues.
+  - E. Vie du centre : agenda (manœuvres, exercices, réunions, sport, visites, cérémonies) ; réunions (ordre du jour, compte rendu, décisions) ; plan d'actions en kanban (action, responsable, échéance, état) ; notes de service et consignes avec accusés de lecture (P9.3).
+  - F. Rapport mensuel d'activité du centre en PDF et Excel pour le groupement.
+- [ ] P10.3 Armement modifiable par le chef : arbre repliable, quantité éditable en ligne (clic, saisie, Entrée, htmx, retour visuel), ajouter, renommer, déplacer, supprimer, réordonner par glisser, recherche dans l'arbre, journal (qui, quand, avant/après), « appliquer aux engins du type » avec différentiel ; même principe pour la surcharge par engin ; accès évident depuis le cockpit et Engins. Exemple d'acceptation : compresses du tiroir 1 du VSAV de 25 à 30.
+- [ ] P10.4 Session : déconnexion automatique après 20 min d'inactivité côté serveur (paramétrable), avertissement modal 60 s avant (« Rester connecté » / « Se déconnecter ») ; l'activité (clavier, souris, htmx) prolonge ; modale maison de confirmation de déconnexion (POST conservé) ; tests.
+- [ ] P10.5 `/personnel/` : grille de cartes (photo, grade, fonctions, badges d'aptitude) et vue tableau en bascule, filtres (grade, équipe, statut, compétence), recherche instantanée, états vides ; fiche sapeur soignée.
+- [ ] P10.6 Statistiques : Apache ECharts servi localement (`static/vendor`, version épinglée, licence notée, CSP stricte, init en fichier JS séparé lisant `json_script`), infobulles, légende cliquable, zoom des séries temporelles, périodes 7 j / 30 j / 12 mois / personnalisée, courbes, aires, barres empilées, donut, heatmap, KPI avec tendance ; palette de la charte en clair et sombre ; tableaux conservés pour l'accessibilité.
+- [ ] P10.7 Passage sur tous les espaces (sapeur, RH, aptitude, matériel, formation) avec les mêmes composants.
+
 ### Questions de l'utilisateur à traiter
 - [x] Q1 **répondu dans le compte rendu P1** — « Quelle est l'utilité du compte matériel, aptitude ? » Réponse à donner dans le compte rendu de P1 :
   - le compte matériel est le référent matériel, qui paramètre le parc et les fiches (P4) et traite les anomalies ;

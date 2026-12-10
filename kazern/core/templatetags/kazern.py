@@ -174,3 +174,33 @@ def avatar(context, agent, taille: str = ""):
                 agent.nom,
             )
     return format_html('<span class="{}" aria-hidden="true">{}</span>', classes, initiales)
+
+
+@register.simple_tag
+def sparkline(valeurs, libelle: str = ""):
+    """Petite courbe SVG (sans style en ligne, compatible CSP) : tendance d'un indicateur."""
+    points = [float(v) for v in (valeurs or []) if v is not None]
+    if len(points) < 2:
+        return ""
+    largeur, hauteur = 100, 30
+    bas, haut = min(points), max(points)
+    ecart = (haut - bas) or 1
+    coords = [
+        (round(i * largeur / (len(points) - 1), 2), round(hauteur - 2 - (v - bas) / ecart * (hauteur - 4), 2))
+        for i, v in enumerate(points)
+    ]
+    trace = " ".join(f"{x},{y}" for x, y in coords)
+    aire = f"0,{hauteur} {trace} {largeur},{hauteur}"
+    dernier = coords[-1]
+    return format_html(
+        '<svg class="sparkline" viewBox="0 0 {} {}" preserveAspectRatio="none" role="img" aria-label="{}">'
+        '<polygon class="sparkline-aire" points="{}"/><polyline class="sparkline-ligne" points="{}"/>'
+        '<circle class="sparkline-point" cx="{}" cy="{}" r="2.2"/></svg>',
+        largeur,
+        hauteur,
+        libelle or "Tendance : " + ", ".join(f"{v:g}" for v in points),
+        aire,
+        trace,
+        dernier[0],
+        dernier[1],
+    )

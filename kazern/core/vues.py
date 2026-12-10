@@ -82,3 +82,14 @@ def choisir_cis(request, roles=None):
 def exiger(request, roles, cis_id, objet=None):
     if not a_role(request.user, roles, cis_id):
         refuser(request, "rôle insuffisant pour ce centre", objet)
+
+
+def rediriger_suivant(request, defaut):
+    """Redirige vers `suivant` (POST ou GET) s'il reste sur le site, sinon vers `defaut` (nom d'URL ou chemin)."""
+    from django.shortcuts import redirect
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    suivant = request.POST.get("suivant") or request.GET.get("suivant")
+    if suivant and url_has_allowed_host_and_scheme(suivant, {request.get_host()}, request.is_secure()):
+        return redirect(suivant)
+    return redirect(defaut)
