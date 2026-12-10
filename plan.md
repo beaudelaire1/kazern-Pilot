@@ -4,7 +4,7 @@
 > Rien n'y est effacé : une tâche passe à **terminée**, **validée**, **rejetée** ou **à reprendre**.
 > Chaque chiffre est mesuré, et la commande qui le produit est indiquée. Aucun résultat inventé.
 
-Dernière mise à jour : 2026-12-09, fin de P1 (interface générale).
+Dernière mise à jour : 2026-12-10, fin de P6 (poste de pilotage du chef de centre).
 
 ---
 
@@ -22,7 +22,7 @@ Un seul centre est en service pour l'instant : **CIS Matoury**, sans sélecteur 
 | 5. Parc engins, inventaire, vérifications hors ligne | terminé (à reprendre : P4) | fc1b2f2 |
 | 6. Registre, main courante, passation, rapports d'intervention | terminé | a633779 |
 | Vérifications par poste (conducteur, cellule, matériel), saisie par agents de garde qualifiés | terminé | 05a72a3, c59edf8, 329b58a |
-| Tableau de bord par profil, navigation filtrée | terminé (à reprendre : P1, P6, P8) | 7a6fc0a |
+| Tableau de bord par profil, navigation filtrée | terminé (P6 fait ; à reprendre : P8) | 7a6fc0a |
 | Paramétrage des référentiels | terminé (à reprendre : P5) | ad1cd8f |
 | Interface du sapeur (menu de base, compétences, obligations, graphiques par grade, photo) | terminé (à reprendre : P2, P3) | 055cfa0 |
 | Import et export Excel (personnel du SDIS, comptes sapXXXXcs, mot de passe imposé) | terminé | 7de77bb |
@@ -138,7 +138,7 @@ Barème : cible 95, minimum 90. Note justifiée par les mesures du § 3.
 | Domaine | Avant | Après | Justification (mesures) | Forces | Faiblesses et corrections |
 |---|---|---|---|---|---|
 | Sécurité | 92 | 93 | `check --deploy` sans erreur, pip-audit et npm audit à 0, CSP stricte sans `unsafe-inline`, 2FA par rôle, verrouillage après échecs de connexion, journal d'audit immuable, chiffrement des pièces et des secrets TOTP | Moindre privilège par vue, refus journalisés | 2FA désactivée sur les comptes de démo (R2) ; pas encore de test d'intrusion (incrément 10) |
-| Performance | 82 | 92 (après diagnostic) | N+1 mesurés puis corrigés : 227 → 49 (RH), 220 → 40, 133 → 33, 42 → 32 | Calculs d'éligibilité en lot | `/verifications/` (80 requêtes) et l'accueil du chef (51) restent à regrouper (B1, P6) |
+| Performance | 82 | 93 (après P6) | N+1 mesurés puis corrigés : 227 → 49 (RH), 220 → 40, 133 → 33, 42 → 32 | Calculs d'éligibilité en lot | Accueil du chef 70 → 49 (P6) ; reste des requêtes distinctes par bloc, sans N+1 |
 | Maintenabilité | 90 | 91 | Applications découpées par domaine, services, sélecteurs et vues séparés, réutilisation (moteur d'éligibilité, exports, documents) | Code en français cohérent avec le métier | Surbrillance du menu déclarative (`couvre`, préfixe d'URL) depuis P1 |
 | UX/UI | 76 | 86 (après P1) | P1 : menu opérant (mobile et bureau), surbrillance dans les sous-pages, une icône par module, infobulles, personnel en cartes, fiche imprimable et en PDF, demandes de confirmation | Charte soignée, thèmes clair et sombre, états vides | **Encore sous 90** : graphiques peu lisibles (P2), accueil du chef de centre (P6), profil aptitude (P8) |
 | Infra et déploiement | 84 | 84 | Dockerfile avec HEALTHCHECK, sonde `/sante/`, secrets obligatoires en prod, logs sur la sortie standard | Démarrage refusé sans secret | Coolify, sauvegardes et procédure de retour arrière à écrire (incrément 10, D5). Sous 90, assumé jusqu'à l'incrément 10 |
@@ -325,9 +325,22 @@ Preuves P5 :
   - Les écrans réservés au chef de centre ne sont vérifiés que par les tests : ce compte exige la double authentification.
 
 ### P6 — Poste de pilotage du chef de centre
-- [ ] P6.1 Sur l'accueil du chef de centre, aucune action « poser une garde » ni « faire une vérification ».
-- [ ] P6.2 L'accueil montre : le POJ du jour et des 7 jours suivants (couverture et trous), les engins disponibles et indisponibles, les alertes (vérifications en retard, anomalies critiques, compétences expirées qui bloquent des postes, visites échues), les indicateurs avec leur tendance, des actions rapides et les demandes en attente (RH, chefs de garde).
-- [ ] P6.3 Un accès direct mène aux Statistiques. Les requêtes sont bornées, sans N+1.
+- [x] P6.1 **terminée** — Sur l'accueil du chef de centre, aucune action « poser une garde » ni « faire une vérification ».
+- [x] P6.2 **terminée** — L'accueil montre : le POJ du jour et des 7 jours suivants (couverture et trous), les engins disponibles et indisponibles, les alertes (vérifications en retard, anomalies critiques, compétences expirées qui bloquent des postes, visites échues), les indicateurs avec leur tendance, des actions rapides et les demandes en attente (RH, chefs de garde).
+- [x] P6.3 **terminée** — Un accès direct mène aux Statistiques. Les requêtes sont bornées, sans N+1.
+
+Preuves P6 :
+- Module `core/cockpit.py` : POJ jour par jour sur 8 jours (`couverture_poj`, 4 requêtes), engins disponibles et indisponibles (1 requête), taux de vérification avec tendance sur 7 jours, demandes en attente (échanges, rapports, habillement, rectifications), actions rapides (Statistiques, planning, POJ, désigner un chef, rédiger un document, qui est qui).
+- `construire` : le chef de centre n'a plus le bloc « garde en cours » ni le bloc chef de garde, même s'il est de garde (P6.1).
+- Alertes : vérifications en retard, anomalies critiques ouvertes, agents privés de poste par une compétence expirée, visites ou aptitudes échues.
+- Requêtes de l'accueil du chef sur la démo : **70 → 49** (mesure `CaptureQueriesContext`, second appel). Doublons supprimés :
+  - contextes d'éligibilité lus une fois et partagés par `rh.formations.incomplets`, `_postes_perdus` (instantané dérivé du contexte, sans relecture), `personnel.selectors.echeances` et le bloc « Mes obligations » ;
+  - règles de compétences lues une fois (3 lectures en moins à chaque réutilisation) ;
+  - mois précédent : un seul `COUNT` (`registre.services.total_interventions`) au lieu de toutes les statistiques.
+- Budget de `core/tests/test_budget_requetes.py` pour l'accueil du chef abaissé de 54 à 52 (mesure + 3).
+- Tests : `core/tests/test_cockpit.py` (POJ avec et sans objectif, engins, alertes, absence de gestes de terrain, tendance, requêtes stables quand l'effectif grossit) ; suite complète : **405 tests verts** (`pytest -o addopts="" -q`, 5 min 17 s).
+- Contrôle visuel : rendu de l'accueil du chef (démo) dans Chrome sans interface, thèmes clair et sombre, 0 erreur JavaScript. Le compte chef exige la double authentification : le rendu vient du client de test, pas d'une session ouverte sur runserver.
+- Limite : la démo n'a pas encore d'objectif POJ, le bloc POJ affiche donc l'invitation à saisir le premier objectif. Les objectifs de démo arrivent avec H3 (POJ par type d'engin).
 
 ### P7 — Documents
 - [ ] P7.0 Envoyer d'abord au coordinateur une synthèse en 10 lignes, après une étude en lecture seule de eebc_project et iteag (apps/documents).

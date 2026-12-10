@@ -69,8 +69,11 @@ def aptitude_courante(agent: Agent, a_la_date: date | None = None) -> Aptitude |
 # --- Échéances (spec 2.4) ---------------------------------------------------------------------
 
 
-def echeances(agents, horizon_jours: int = 120, a_la_date: date | None = None) -> list[dict]:
-    """Toutes les échéances à venir (ou dépassées) : aptitudes, visites, permis, engagements, recyclages."""
+def echeances(agents, horizon_jours: int = 120, a_la_date: date | None = None, *, regles=None) -> list[dict]:
+    """Toutes les échéances à venir (ou dépassées) : aptitudes, visites, permis, engagements, recyclages.
+
+    `regles` (règles de compétences du SDIS) évite de les relire quand l'appelant les a déjà.
+    """
     from kazern.competences.eligibilite import date_expiration
     from kazern.competences.models import CompetenceAgent
     from kazern.competences.selectors import charger_regles
@@ -109,7 +112,8 @@ def echeances(agents, horizon_jours: int = 120, a_la_date: date | None = None) -
         if engagement:
             ajouter(agent, "engagement", "Fin d'engagement", engagement.fin)
     if agents:
-        regles = charger_regles(agents[0].sdis_id)
+        if regles is None:
+            regles = charger_regles(agents[0].sdis_id)
         for ca in CompetenceAgent.objects.filter(agent_id__in=ids, suspendue=False).select_related("competence"):
             regle = regles.get(ca.competence_id)
             if regle:

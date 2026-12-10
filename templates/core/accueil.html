@@ -12,6 +12,12 @@
   </div>
 </section>
 
+{% if tableau.actions %}
+<nav class="actions-rapides" aria-label="Actions rapides">
+  {% for a in tableau.actions %}<a class="action-rapide verre" href="{{ a.url }}">{% icone a.icone %}<span><strong>{{ a.libelle }}</strong><span class="texte-doux">{{ a.aide }}</span></span></a>{% endfor %}
+</nav>
+{% endif %}
+
 {% if tableau.tuiles %}
 <section aria-labelledby="titre-indicateurs">
   <h2 id="titre-indicateurs" class="sr-only">Indicateurs</h2>
@@ -22,10 +28,37 @@
           <div class="tuile-entete"><span class="tuile-icone">{% icone t.icone %}</span><h3 class="tuile-titre">{{ t.libelle }}</h3></div>
           <p class="tuile-valeur">{{ t.valeur }}</p>
           {% etat t.etat t.etat_libelle %}
+          {% if t.tendance %}<span class="tendance tendance--{{ t.sens }} texte-doux">{{ t.tendance }}</span>{% endif %}
         {% if t.url %}</a>{% else %}</div>{% endif %}
       </li>
     {% endfor %}
   </ul>
+</section>
+{% endif %}
+
+{% if tableau.pilotage %}
+<section class="verre carte" id="poj" aria-labelledby="titre-poj">
+  <div class="carte-entete">
+    <h3 class="carte-titre" id="titre-poj">{% icone "poj" %} POJ : aujourd'hui et 7 jours {% infobulle "Potentiel opérationnel journalier : pour chaque garde, les engins dont l'effectif affecté est sous le minimum fixé dans Paramétrage › POJ." "Aide : POJ" %}</h3>
+    <a class="bouton bouton--discret bouton--petit" href="{% url 'parametrage:liste' 'poj' %}">Effectifs minimaux{% icone "fleche-droite" %}</a>
+  </div>
+  {% if not tableau.poj_configure %}
+  <p class="vide">Aucun effectif minimal n'est saisi : le POJ ne peut pas être calculé. <a class="lien-fort" href="{% url 'parametrage:nouveau' 'poj' %}">Saisir le premier objectif</a></p>
+  {% else %}
+  <ol class="poj-jours">
+    {% for j in tableau.poj %}
+    <li class="poj-jour{% if j.manque %} poj-jour--trou{% endif %}">
+      <span class="poj-date"><strong>{{ j.jour|date:"D j" }}</strong>{% if forloop.first %} <span class="texte-doux">aujourd'hui</span>{% endif %}</span>
+      {% for c in j.cases %}
+        <span class="poj-case poj-case--{{ c.etat }}">{{ c.code }}<span class="sr-only"> ({{ c.libelle }})</span> {% if c.etat == "alerte" %}<span aria-hidden="true">−{{ c.manque }}</span><span class="sr-only">: {{ c.manque }} manquant{{ c.manque|pluralize }}</span>{% elif c.etat == "ok" %}<span aria-hidden="true">✓</span><span class="sr-only">: tenu</span>{% endif %}</span>
+        {% if c.details %}<span class="texte-doux poj-detail">{{ c.details|join:", " }}</span>{% endif %}
+      {% empty %}
+        <span class="texte-doux">Pas de garde au planning</span>
+      {% endfor %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
 </section>
 {% endif %}
 

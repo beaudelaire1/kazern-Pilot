@@ -128,7 +128,7 @@ def test_chef_de_garde(client, centre):
         "Confirmations en attente",
         "Vérifications à faire",
         "Rapports à valider",
-        "Effectifs par grade",
+        "Statistiques",
     ]
     assert "Dernière passation" in blocs
     garde = tableau.tuiles[0]
@@ -138,8 +138,16 @@ def test_chef_de_garde(client, centre):
 def test_chef_de_centre(client, centre):
     tableau, _, tuiles = _tableau(client, centre["chef"])
     assert tableau.profil == "Chef de centre / adjoint"
-    for libelle in ("Planning du mois", "Vérifications faites (7 j)", "Échéances à 30 jours", "Interventions du mois"):
+    for libelle in (
+        "POJ du jour",
+        "Engins disponibles",
+        "Planning du mois",
+        "Vérifications faites (7 j)",
+        "Échéances à 30 jours",
+        "Interventions du mois",
+    ):
         assert libelle in tuiles
+    assert "Garde du jour" not in tuiles  # P6.1 : pas de geste de terrain
 
 
 def test_referent_materiel(client, centre):
@@ -152,7 +160,7 @@ def test_referent_materiel(client, centre):
 def test_gestionnaire_rh(client, centre):
     tableau, blocs, tuiles = _tableau(client, centre["rh"])
     assert tableau.profil == "Gestionnaire RH"
-    assert tuiles == ["Échéances à 60 jours", "Effectifs par grade"] and blocs == ["Échéances à venir"]
+    assert tuiles == ["Échéances à 60 jours", "Statistiques"] and blocs == ["Échéances à venir"]
 
 
 def test_agent_sans_garde(client, centre):

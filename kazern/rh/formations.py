@@ -4,7 +4,7 @@ S'appuie sur kazern.competences (règles, moteur d'éligibilité) et sur les obl
 pour l'espace du sapeur (kazern.personnel.espace) : rien n'est recalculé à part.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 
 from django.core.exceptions import ValidationError
@@ -31,14 +31,20 @@ class Incomplet:
     postes_perdus: list = field(default_factory=list)  # (poste, motif)
 
 
-def incomplets(agents, cis, jour=None) -> list[Incomplet]:
-    """Sapeurs dont un recyclage ou une FMPA est en retard, ou qui ont manqué une session dans l'année."""
+def incomplets(agents, cis, jour=None, *, contextes=None, regles=None) -> list[Incomplet]:
+    """Sapeurs dont un recyclage ou une FMPA est en retard, ou qui ont manqué une session dans l'année.
+
+    `contextes` et `regles` peuvent être fournis par l'appelant qui les a déjà chargés (accueil du chef
+    de centre) : ils ne sont alors pas relus.
+    """
     jour = jour or timezone.localdate()
     agents = [a for a in agents if a.actif]
     if not agents:
         return []
-    contextes = charger_contextes([a.id for a in agents])
-    regles = charger_regles(agents[0].sdis_id)
+    if contextes is None:
+        contextes = charger_contextes([a.id for a in agents])
+    if regles is None:
+        regles = charger_regles(agents[0].sdis_id)
     absences = {}
     for inscription in Inscription.objects.filter(
         agent__in=agents,
@@ -73,8 +79,15 @@ def _postes_perdus(lignes: list[Incomplet], cis, contextes, regles) -> None:
     )
     agents = [ligne.agent for ligne in lignes]
     par_agent = {ligne.agent.id: ligne for ligne in lignes}
-    # Contextes chargés une seule fois pour tous les postes ; règles reçues de l'appelant.
-    instantanes = charger_contextes([a.id for a in agents], maintenant, maintenant)
+    # Contextes réduits à l'instant présent (absences en cours), sans relecture : même filtre que
+    # `charger_contextes(ids, maintenant, maintenant)`. Règles reçues de l'appelant.
+    instantanes = {
+        a.id: replace(
+            contextes[a.id],
+            indisponibilites=[i for i in contextes[a.id].indisponibilites if i.debut < maintenant < i.fin],
+        )
+        for a in agents
+    }
     for poste in postes:
         exigence = exigence_du_poste(poste)
         if not exigence.competences:

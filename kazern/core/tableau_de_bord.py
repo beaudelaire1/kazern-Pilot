@@ -46,6 +46,8 @@ class Tuile:
     etat: str = "ok"
     etat_libelle: str = ""
     url: str = ""
+    tendance: str = ""  # « +4 pts par rapport à la période précédente »
+    sens: str = ""  # hausse, baisse, stable
 
 
 @dataclass
@@ -55,6 +57,14 @@ class TableauDeBord:
     agent: object = None
     tuiles: list[Tuile] = field(default_factory=list)
     blocs: list[Bloc] = field(default_factory=list)
+    pilotage: bool = False  # poste de pilotage du chef de centre (P6)
+    poj: list = field(default_factory=list)
+    poj_configure: bool = False
+    actions: list = field(default_factory=list)
+    # Contextes d'éligibilité et règles déjà chargés par un bloc, réutilisés par les suivants
+    # (une seule lecture par page). Non affichés.
+    contextes: dict = field(default_factory=dict, repr=False)
+    regles: dict | None = field(default=None, repr=False)
 
 
 def _quand(instant) -> str:
@@ -321,43 +331,183 @@ def _chef_de_garde(tableau, cis):
 
 
 def _chef_de_centre(tableau, cis):
+    """Poste de pilotage (P6) : POJ, engins, alertes, indicateurs avec tendance, demandes, actions."""
+    from kazern.competences.selectors import charger_contextes, charger_regles
+    from kazern.core import cockpit
+    from kazern.materiel.models import Anomalie
     from kazern.personnel import selectors as personnel
     from kazern.planning.models import Planning
-    from kazern.registre.services import statistiques
+    from kazern.registre.services import statistiques, total_interventions
+    from kazern.rh.formations import incomplets
     from kazern.verifications.models import Fiche
 
     aujourd_hui = timezone.localdate()
+    maintenant = timezone.now()
     mois = aujourd_hui.replace(day=1)
-    planning = Planning.objects.filter(cis=cis, mois=mois).first()
+    tableau.pilotage = True
+    tableau.sous_titre = f"{cis.nom} · poste de pilotage"
+    tableau.actions = cockpit.actions(cis)
+
+    # POJ du jour et des 7 jours suivants.
+    tableau.poj, tableau.poj_configure = cockpit.poj(cis)
+    trous_jour = tableau.poj[0].manque if tableau.poj else 0
+    trous_semaine = sum(j.manque for j in tableau.poj)
     tableau.tuiles.append(
         Tuile(
-            "Planning du mois",
-            "calendrier",
-            planning.get_etat_display() if planning else "—",
-            "ok" if planning and planning.etat != Planning.Etat.BROUILLON else "attente",
-            "Publié" if planning and planning.etat != Planning.Etat.BROUILLON else "À publier",
-            _url("planning:calendrier", cis=cis),
+            "POJ du jour",
+            "poj",
+            trous_jour if tableau.poj_configure else "—",
+            ("alerte" if trous_jour else "ok") if tableau.poj_configure else "inactif",
+            (
+                f"{trous_semaine} poste{'s' if trous_semaine > 1 else ''} manquant{'s' if trous_semaine > 1 else ''} sur 8 jours"
+                if trous_semaine
+                else "Tenu sur 8 jours"
+            )
+            if tableau.poj_configure
+            else "Effectifs minimaux à saisir",
+            "#poj" if tableau.poj_configure else _url("parametrage:liste", "poj", cis=cis),
         )
     )
-    semaine = Fiche.objects.filter(cis=cis, prevue_le__range=(aujourd_hui - timedelta(days=7), aujourd_hui)).exclude(
-        statut=Fiche.Statut.ANNULEE
+
+    # Engins.
+    disponibles, indisponibles = cockpit.engins(cis)
+    tableau.tuiles.append(
+        Tuile(
+            "Engins disponibles",
+            "engin",
+            f"{len(disponibles)}/{len(disponibles) + len(indisponibles)}",
+            "alerte" if indisponibles else "ok",
+            f"{len(indisponibles)} indisponible{'s' if len(indisponibles) > 1 else ''}"
+            if indisponibles
+            else "Tous en service",
+            _url("materiel:parc", cis=cis),
+        )
     )
-    total = semaine.count()
-    signees = semaine.filter(statut=Fiche.Statut.SIGNEE)
-    taux = round(100 * signees.count() / total) if total else None
-    nok = signees.filter(nb_non_conformes__gt=0).count()
+    tableau.blocs.append(
+        Bloc(
+            "Engins indisponibles",
+            "engin",
+            [
+                Ligne(
+                    e.indicatif,
+                    " · ".join(
+                        x
+                        for x in (
+                            e.get_statut_display(),
+                            e.motif_indisponibilite,
+                            f"retour prévu le {e.retour_prevu:%d/%m}" if e.retour_prevu else "",
+                        )
+                        if x
+                    ),
+                    _url("materiel:engin", e.pk),
+                    "alerte",
+                    "Indisponible",
+                )
+                for e in indisponibles
+            ],
+            vide="Tous les engins du centre sont en service.",
+            lien=_url("materiel:parc", cis=cis),
+            lien_libelle="Parc engins",
+        )
+    )
+
+    # Indicateurs et tendance.
+    taux = cockpit.taux_verification(cis, aujourd_hui - timedelta(days=6), aujourd_hui)
+    avant = cockpit.taux_verification(cis, aujourd_hui - timedelta(days=13), aujourd_hui - timedelta(days=7))
+    texte, sens = cockpit.tendance(taux, avant, points=True)
     tableau.tuiles.append(
         Tuile(
             "Vérifications faites (7 j)",
             "liste",
             f"{taux} %" if taux is not None else "—",
             "ok" if taux is not None and taux >= 90 else "attente",
-            f"{nok} fiche{'s' if nok > 1 else ''} avec NOK" if nok else "Conformes",
+            "Objectif 90 %",
             _url("verifications:suivi", cis=cis),
+            tendance=texte,
+            sens=sens,
         )
     )
-    agents = personnel.agents_du_cis({cis.pk}).prefetch_related("titres__type", "engagements")
-    echeances = [e for e in personnel.echeances(agents, 30)]
+    stats = statistiques(cis, mois, aujourd_hui)
+    mois_precedent = (mois - timedelta(days=1)).replace(day=1)
+    jour_equivalent = min(aujourd_hui.day, (mois - timedelta(days=1)).day)
+    precedent = total_interventions(cis, mois_precedent, mois_precedent.replace(day=jour_equivalent))
+    texte, sens = cockpit.tendance(stats["total"], precedent)
+    tableau.tuiles.append(
+        Tuile(
+            "Interventions du mois",
+            "registre",
+            stats["total"],
+            "ok",
+            f"{stats['validees']} validée{'s' if stats['validees'] > 1 else ''}"
+            + (f" · {stats['delai_moyen']} min d'arrivée" if stats["delai_moyen"] is not None else ""),
+            _url("registre:statistiques", cis=cis),
+            tendance=texte.replace("la période précédente", "la même date du mois dernier"),
+            sens=sens,
+        )
+    )
+    planning = Planning.objects.filter(cis=cis, mois=mois).first()
+    publie = planning is not None and planning.etat != Planning.Etat.BROUILLON
+    tableau.tuiles.append(
+        Tuile(
+            "Planning du mois",
+            "calendrier",
+            planning.get_etat_display() if planning else "—",
+            "ok" if publie else "attente",
+            "Publié" if publie else "À publier",
+            _url("planning:calendrier", cis=cis),
+        )
+    )
+
+    # Alertes.
+    alertes = []
+    retard = Fiche.objects.filter(cis=cis, statut=Fiche.Statut.A_FAIRE, echeance__lt=maintenant).count()
+    if retard:
+        alertes.append(
+            Ligne(
+                f"{retard} vérification{'s' if retard > 1 else ''} en retard",
+                "Échéance dépassée",
+                _url("verifications:suivi", cis=cis),
+                "alerte",
+                "En retard",
+            )
+        )
+    for a in (
+        Anomalie.objects.filter(cis=cis, priorite=Anomalie.Priorite.CRITIQUE)
+        .exclude(statut=Anomalie.Statut.CLOTUREE)
+        .select_related("engin")[:4]
+    ):
+        alertes.append(
+            Ligne(
+                a.titre,
+                f"Anomalie critique · {a.engin or 'centre'}",
+                _url("materiel:anomalie", a.pk),
+                "alerte",
+                "Critique",
+            )
+        )
+    agents = list(personnel.agents_du_cis({cis.pk}).prefetch_related("titres__type", "engagements"))
+    # Contextes et règles lus une seule fois pour les compétences, les échéances et le bloc personnel.
+    if agents:
+        tableau.contextes = charger_contextes([a.id for a in agents])
+        tableau.regles = charger_regles(agents[0].sdis_id)
+    bloques = [
+        i
+        for i in incomplets(agents, cis, aujourd_hui, contextes=tableau.contextes, regles=tableau.regles)
+        if i.postes_perdus
+    ]
+    if bloques:
+        alertes.append(
+            Ligne(
+                f"{len(bloques)} agent{'s' if len(bloques) > 1 else ''} privé{'s' if len(bloques) > 1 else ''} de poste",
+                "Compétence expirée : "
+                + ", ".join(f"{i.agent.nom.upper()} ({i.postes_perdus[0][0]})" for i in bloques[:3])
+                + ("…" if len(bloques) > 3 else ""),
+                _url("rh:formations"),
+                "alerte",
+                "Postes bloqués",
+            )
+        )
+    echeances = personnel.echeances(agents, 30, regles=tableau.regles)
     depassees = sum(e["jours"] < 0 for e in echeances)
     tableau.tuiles.append(
         Tuile(
@@ -369,16 +519,38 @@ def _chef_de_centre(tableau, cis):
             _url("personnel:echeances"),
         )
     )
-    stats = statistiques(cis, mois, aujourd_hui)
-    tableau.tuiles.append(
-        Tuile(
-            "Interventions du mois",
-            "registre",
-            stats["total"],
-            "ok",
-            f"{stats['validees']} validée{'s' if stats['validees'] > 1 else ''}"
-            + (f" · {stats['delai_moyen']} min d'arrivée" if stats["delai_moyen"] is not None else ""),
-            _url("registre:statistiques", cis=cis),
+    visites = [e for e in echeances if e["nature"] in ("visite", "aptitude") and e["jours"] < 0]
+    if visites:
+        alertes.append(
+            Ligne(
+                f"{len(visites)} visite{'s' if len(visites) > 1 else ''} ou aptitude{'s' if len(visites) > 1 else ''} échue{'s' if len(visites) > 1 else ''}",
+                ", ".join(e["agent"].nom.upper() for e in visites[:4]) + ("…" if len(visites) > 4 else ""),
+                _url("personnel:echeances"),
+                "alerte",
+                "Échue",
+            )
+        )
+    tableau.blocs.insert(
+        0,
+        Bloc(
+            "Alertes",
+            "alerte",
+            alertes,
+            vide="Aucune alerte : vérifications, anomalies, compétences et visites à jour.",
+        ),
+    )
+
+    # Demandes en attente.
+    tableau.blocs.append(
+        Bloc(
+            "Demandes en attente",
+            "message",
+            [
+                Ligne(libelle, f"{n} en attente", url, "a_faire", str(n))
+                for libelle, n, url in cockpit.demandes(cis)
+                if n
+            ],
+            vide="Aucune demande en attente.",
         )
     )
 
@@ -558,7 +730,9 @@ def _agent(tableau, agent, garde):
     # Obligations à traiter : visite médicale, FMPA, recyclages, permis (les plus urgentes).
     from kazern.personnel import espace
 
-    urgentes = [o for o in espace.obligations(agent) if o.etat != espace.EN_COURS][:5]
+    ctx = tableau.contextes.get(agent.id)
+    obligations = espace.obligations(agent, ctx=ctx, regles=tableau.regles if ctx else None)
+    urgentes = [o for o in obligations if o.etat != espace.EN_COURS][:5]
     tableau.blocs.append(
         Bloc(
             "Mes obligations",
@@ -583,7 +757,9 @@ def construire(request) -> TableauDeBord:
     utilisateur = request.user
     directs = roles_directs(utilisateur)
     agent = Agent.objects.filter(utilisateur=utilisateur).first()
-    garde = garde_en_cours(agent)
+    # Le chef de centre pilote : pas de geste de terrain sur son accueil, même s'il est de garde (P6.1).
+    chef_de_centre = Role.CHEF_CENTRE in directs
+    garde = None if chef_de_centre else garde_en_cours(agent)
 
     if garde is not None:
         poste = garde.poste.libelle if garde.poste else "De garde"
@@ -600,12 +776,14 @@ def construire(request) -> TableauDeBord:
         if agent is not None and not (directs - {Role.AGENT}):
             tableau.sous_titre = "Pas de garde en ce moment"
 
-    if directs & {Role.CHEF_GARDE, Role.CHEF_CENTRE}:
+    if chef_de_centre:
+        cis = _cis_de_travail(request, [Role.CHEF_CENTRE])
+        if cis is not None:
+            _chef_de_centre(tableau, cis)
+    elif Role.CHEF_GARDE in directs:
         cis = _cis_de_travail(request, [Role.CHEF_GARDE])
         if cis is not None:
             _chef_de_garde(tableau, cis)
-            if Role.CHEF_CENTRE in directs:
-                _chef_de_centre(tableau, _cis_de_travail(request, [Role.CHEF_CENTRE]) or cis)
     if Role.REFERENT_MATERIEL in directs:
         cis = _cis_de_travail(request, [Role.REFERENT_MATERIEL])
         if cis is not None:
@@ -614,9 +792,9 @@ def construire(request) -> TableauDeBord:
         _echeances(tableau, utilisateur, [Role.GESTIONNAIRE_RH])
     elif Role.REFERENT_APTITUDE in directs:
         _echeances(tableau, utilisateur, [Role.REFERENT_APTITUDE], {"aptitude", "visite"}, "Aptitudes et visites")
-    if directs & {Role.CHEF_GARDE, Role.CHEF_CENTRE, Role.GESTIONNAIRE_RH}:
+    if directs & {Role.CHEF_GARDE, Role.GESTIONNAIRE_RH} and not chef_de_centre:
         tableau.tuiles.append(
-            Tuile("Effectifs par grade", "graphique", "Voir", "ok", "Graphiques", _url("personnel:par_grade"))
+            Tuile("Statistiques", "statistiques", "Voir", "ok", "Effectifs, activité, taux", _url("statistiques:index"))
         )
     if agent is not None:
         tableau.agent = agent
