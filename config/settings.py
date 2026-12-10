@@ -68,6 +68,7 @@ MIDDLEWARE = [
     "kazern.comptes.middleware.DoubleAuthentificationMiddleware",
     "kazern.comptes.middleware.SuiviSessionMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "kazern.comptes.inactivite.InactiviteMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "kazern.core.middleware.PolitiqueSecuriteContenuMiddleware",
 ]
@@ -139,6 +140,8 @@ KAZERN_SECRET_LIENS = env.chaine("KAZERN_SECRET_LIENS", "")
 # Verrouillage progressif après tentatives répétées (spec 1.2).
 KAZERN_CONNEXION_ESSAIS_MAX = env.entier("KAZERN_CONNEXION_ESSAIS_MAX", 5)
 KAZERN_CONNEXION_VERROU_SECONDES = env.entier("KAZERN_CONNEXION_VERROU_SECONDES", 300)
+# Déconnexion automatique après inactivité (P10.4), avertissement 60 s avant.
+KAZERN_INACTIVITE_MINUTES = env.entier("KAZERN_INACTIVITE_MINUTES", 20)
 
 # --- Sessions (spec 1.2 : expiration paramétrable) --------------------------------
 SESSION_COOKIE_AGE = env.entier("DJANGO_SESSION_DUREE_SECONDES", 60 * 60 * 12)

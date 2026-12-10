@@ -1,0 +1,12 @@
+{% load kazern %}{# Avertissement avant déconnexion pour inactivité (static/js/session.js). #}
+<dialog class="modale" aria-labelledby="modale-inactivite-titre" aria-describedby="modale-inactivite-texte" data-modale-inactivite>
+  <div class="modale-corps">
+    <span class="modale-icone modale-icone--info" aria-hidden="true">{% icone "horloge" %}</span>
+    <h2 class="modale-titre" id="modale-inactivite-titre">Toujours là ?</h2>
+    <p class="modale-texte" id="modale-inactivite-texte">Sans activité, vous serez déconnecté dans <strong class="modale-compte" data-inactivite-compte aria-live="polite">60</strong> secondes.</p>
+  </div>
+  <div class="modale-actions">
+    <button class="bouton bouton--discret" type="button" data-inactivite-quitter>Se déconnecter</button>
+    <button class="bouton bouton--principal" type="button" autofocus data-inactivite-rester>Rester connecté</button>
+  </div>
+</dialog>

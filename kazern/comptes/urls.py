@@ -1,12 +1,13 @@
 from django.urls import path
 
-from . import views
+from . import inactivite, views
 
 app_name = "comptes"
 
 urlpatterns = [
     path("connexion/", views.Connexion.as_view(), name="connexion"),
     path("deconnexion/", views.Deconnexion.as_view(), name="deconnexion"),
+    path("session/prolonger/", inactivite.prolonger, name="prolonger"),
     path("double-authentification/", views.double_authentification, name="double_authentification"),
     path("double-authentification/activer/", views.activer_totp, name="activer_totp"),
     path("securite/", views.securite, name="securite"),

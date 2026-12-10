@@ -71,6 +71,7 @@ def interface(request):
         "module_actif": module_actif(modules, request),
         "nom_instance": settings.KAZERN_NOM_INSTANCE,
         "version_kazern": settings.KAZERN_VERSION,
+        "inactivite_secondes": settings.KAZERN_INACTIVITE_MINUTES * 60,
         "theme": theme_de(request),
         "themes_disponibles": THEMES_DISPONIBLES,
         "modules_navigation": modules,

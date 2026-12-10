@@ -15,9 +15,10 @@
   <link rel="stylesheet" href="{% static 'css/kazern.css' %}">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   <script src="{% static 'js/kazern.js' %}" defer></script>
+  {% if user.is_authenticated %}<script src="{% static 'js/session.js' %}" defer></script>{% endif %}
   {% block scripts %}{% endblock %}
 </head>
-<body class="{% block classe_corps %}{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+<body class="{% block classe_corps %}{% endblock %}"{% if user.is_authenticated %} data-inactivite-secondes="{{ inactivite_secondes }}" data-inactivite-prolonger="{% url 'comptes:prolonger' %}"{% endif %} hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   {% include "partials/icones.html" %}
   <div class="decor" aria-hidden="true"></div>
   <a class="lien-evitement" href="#contenu">Aller au contenu</a>

@@ -1418,3 +1418,8 @@
     .alerte-ligne > .etat { grid-column: 2; justify-self: start; }
   }
 }
+@layer components {
+  /* Le reset de Tailwind met la marge des <dialog> à 0 : on recentre la modale. */
+  .modale { margin: auto; max-height: calc(100dvh - 2rem); }
+  .modale-compte { font-size: 1.6rem; line-height: 1; vertical-align: -0.1em; }
+}
