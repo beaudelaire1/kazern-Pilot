@@ -73,9 +73,30 @@ class SessionFormation(models.Model):
         CLOTUREE = "cloturee", "Clôturée"
         ANNULEE = "annulee", "Annulée"
 
+    class Modalite(models.TextChoices):
+        UNIQUE = "unique", "Séance unique"
+        BLOC = "bloc", "Bloc sur plusieurs jours de suite"
+        WEEK_ENDS = "week_ends", "Chaque week-end"
+        SOIREES = "soirees", "En soirée"
+
     uid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     cis = models.ForeignKey("organisation.CIS", on_delete=models.PROTECT, related_name="+")
     nature = models.CharField(max_length=20, choices=Nature.choices)
+    modalite = models.CharField(
+        "modalité",
+        max_length=12,
+        choices=Modalite.choices,
+        default=Modalite.UNIQUE,
+        help_text="Séance unique : du début à la fin. Sinon, une séance par jour retenu entre les deux dates, "
+        "de l'heure de début à l'heure de fin.",
+    )
+    jours = models.CharField(
+        "jours de séance",
+        max_length=7,
+        default="1111100",
+        help_text="En soirée : 7 chiffres du lundi au dimanche (1 = séance ce soir-là). Ex. 0101000 mardi et jeudi.",
+    )
+    formateurs = models.CharField(max_length=200, blank=True)
     competence = models.ForeignKey(
         "competences.Competence",
         on_delete=models.PROTECT,
@@ -106,9 +127,27 @@ class SessionFormation(models.Model):
         return f"{self.intitule} ({self.debut:%d/%m/%Y})"
 
 
+class SeanceFormation(models.Model):
+    """Une séance de la session, déduite de sa modalité : rend l'agent inscrit indisponible au planning."""
+
+    session = models.ForeignKey(SessionFormation, on_delete=models.CASCADE, related_name="seances")
+    debut = models.DateTimeField()
+    fin = models.DateTimeField()
+
+    class Meta:
+        ordering = ["debut"]
+        constraints = [
+            models.CheckConstraint(name="seance_fin_apres_debut", condition=models.Q(fin__gt=models.F("debut")))
+        ]
+
+    def __str__(self):
+        return f"{self.session.intitule} — {self.debut:%d/%m/%Y %H:%M}"
+
+
 class Inscription(models.Model):
     class Presence(models.TextChoices):
         INSCRIT = "inscrit", "Inscrit"
+        ATTENTE = "attente", "Liste d'attente"
         PRESENT = "present", "Présent"
         ABSENT = "absent", "Absent"
 
@@ -120,6 +159,19 @@ class Inscription(models.Model):
     class Meta:
         ordering = ["agent__nom", "agent__prenom"]
         constraints = [models.UniqueConstraint(fields=["session", "agent"], name="inscription_unique")]
+
+
+class Emargement(models.Model):
+    """Présence d'un inscrit à une séance, pointée par le formateur ou le référent."""
+
+    seance = models.ForeignKey(SeanceFormation, on_delete=models.CASCADE, related_name="emargements")
+    inscription = models.ForeignKey(Inscription, on_delete=models.CASCADE, related_name="emargements")
+    present = models.BooleanField()
+    pointe_par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    pointe_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["seance", "inscription"], name="emargement_unique")]
 
 
 # --- Habillement ----------------------------------------------------------------------------------

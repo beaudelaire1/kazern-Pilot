@@ -76,7 +76,27 @@ def charger_contextes(
         contextes[absence.agent_id].indisponibilites.append(
             Indisponibilite(absence.debut, absence.fin, f"absence ({absence.motif.libelle.lower()})")
         )
+    _seances_de_formation(contextes, agent_ids, debut, fin)
     return contextes
+
+
+def _seances_de_formation(contextes, agent_ids, debut, fin) -> None:
+    """Une séance de formation où l'agent est inscrit le rend indisponible au planning (spec 3.3).
+
+    Une seule requête : une ligne par (séance, inscrit), la jointure du filtre servant aussi à la projection.
+    """
+    from kazern.rh.models import Inscription, SeanceFormation, SessionFormation
+
+    seances = SeanceFormation.objects.filter(
+        session__inscriptions__agent_id__in=agent_ids,
+        session__inscriptions__presence__in=[Inscription.Presence.INSCRIT, Inscription.Presence.PRESENT],
+    ).exclude(session__etat=SessionFormation.Etat.ANNULEE)
+    if debut and fin:
+        seances = seances.filter(debut__lt=fin, fin__gt=debut)
+    for agent_id, d, f, intitule in seances.values_list(
+        "session__inscriptions__agent_id", "debut", "fin", "session__intitule"
+    ):
+        contextes[agent_id].indisponibilites.append(Indisponibilite(d, f, f"formation ({intitule})"))
 
 
 def evaluer_agent(agent: Agent, exigence: Exigence, debut: datetime, fin: datetime) -> Verdict:

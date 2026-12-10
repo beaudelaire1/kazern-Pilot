@@ -200,9 +200,8 @@ def test_cloture_reporte_recyclage_fmpa_et_formation_initiale(centre, competence
         derniere_validation=date(2024, 1, 1),
     )
     recyclage = _session(centre, competence, "recyclage", places=1)
-    with pytest.raises(ValidationError):
-        formations.inscrire(recyclage, [centre["sapeur"], centre["collegue"]], centre["chef"])  # 1 place
-    formations.inscrire(recyclage, [centre["sapeur"]], centre["chef"])
+    bilan_inscription = formations.inscrire(recyclage, [centre["sapeur"], centre["collegue"]], centre["chef"])
+    assert bilan_inscription == {"inscrits": 1, "attente": 1}  # une place : le second en liste d'attente
     bilan = formations.cloturer(recyclage, {centre["sapeur"].id}, centre["chef"])
     detenue.refresh_from_db()
     assert bilan == {"presents": 1, "absents": 0, "reportes": 1}

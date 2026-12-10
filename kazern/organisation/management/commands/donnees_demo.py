@@ -188,6 +188,7 @@ class Command(BaseCommand):
         self._registre(principal)
         self._documents(principal)
         self._rh(sdis, principal)
+        self._calendrier_formations(sdis, principal)
         self._aptitudes_sssm(principal)
         self.stdout.write(
             self.style.SUCCESS(
@@ -988,6 +989,84 @@ class Command(BaseCommand):
             champs={"a_l_attention": "Monsieur le chef de centre", "evenement": "Vérification du matin"},
         )
         self.stdout.write(f"Documents du centre : {DocumentCIS.objects.filter(cis=principal).count()}")
+
+    def _calendrier_formations(self, sdis, principal):
+        """Calendrier annuel (P9.2) : une formation par week-ends, une en soirée, un bloc. Ajout seul."""
+        from datetime import datetime, time
+
+        from kazern.competences.models import Competence
+        from kazern.personnel.selectors import agents_du_cis
+        from kazern.rh import formations
+        from kazern.rh.models import SessionFormation
+
+        if SessionFormation.objects.filter(cis=principal).exclude(modalite="unique").exists():
+            return
+        chef = get_user_model().objects.get(username="chef")
+        competences = list(Competence.objects.filter(sdis=sdis, active=True).order_by("code")[:3])
+        if not competences:
+            return
+        tz = timezone.get_current_timezone()
+        aujourd_hui = timezone.localdate()
+        samedi = aujourd_hui + timedelta(days=(5 - aujourd_hui.weekday()) % 7 or 7)
+        lundi = aujourd_hui + timedelta(days=7 - aujourd_hui.weekday())
+        agents = list(agents_du_cis([principal.pk]).order_by("nom", "prenom"))
+        plan = [
+            (
+                "initiale",
+                "week_ends",
+                "Formation initiale équipier — modules week-end",
+                samedi,
+                samedi + timedelta(days=22),
+                time(8),
+                time(17),
+                "1111100",
+                10,
+                agents[:6],
+            ),
+            (
+                "fmpa",
+                "soirees",
+                "FMPA en soirée — mardi et jeudi",
+                lundi,
+                lundi + timedelta(days=25),
+                time(18, 30),
+                time(21, 30),
+                "0101000",
+                None,
+                agents[6:12],
+            ),
+            (
+                "recyclage",
+                "bloc",
+                "Stage de recyclage sur trois jours",
+                lundi + timedelta(days=35),
+                lundi + timedelta(days=37),
+                time(8),
+                time(17),
+                "1111100",
+                8,
+                agents[:10],
+            ),
+        ]
+        for i, (nature, modalite, intitule, d0, d1, h0, h1, jours, places, inscrits) in enumerate(plan):
+            session = formations.enregistrer_session(
+                SessionFormation(
+                    cis=principal,
+                    nature=nature,
+                    competence=competences[i % len(competences)],
+                    intitule=intitule,
+                    modalite=modalite,
+                    jours=jours,
+                    debut=datetime.combine(d0, h0, tzinfo=tz),
+                    fin=datetime.combine(d1, h1, tzinfo=tz),
+                    lieu="Plateau technique de Matoury",
+                    formateurs="Cne Formateur, Sgt Moniteur",
+                    places=places,
+                    heures=12 if nature == "fmpa" else 0,
+                ),
+                chef,
+            )
+            formations.inscrire(session, inscrits, chef)
 
     def _rh(self, sdis, principal):
         """Habillement (articles, dotations, tailles, stock, demandes), visites, formations, dossiers."""

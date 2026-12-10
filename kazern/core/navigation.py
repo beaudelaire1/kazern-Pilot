@@ -38,6 +38,7 @@ MODULES = (
     Module("Visite médicale et obligations", "stethoscope", "personnel:mes_obligations", 11, (R.AGENT,), exact=True),
     Module("Mes tenues", "tenue", "rh:mes_tenues", 11, (R.AGENT,), exact=True, couvre=("rh:tailles",)),
     Module("Mon dossier", "dossier", "rh:mon_dossier", 11, (R.AGENT,), exact=True),
+    Module("Calendrier des formations", "agenda", "rh:calendrier_formations", 8, (R.AGENT,), exact=True),
     Module("Documents", "document", "documents:index", 11),
     Module("Qui est qui", "message", "personnel:qui_est_qui", 11, exact=True),
     # Encadrement, RH et administration.
@@ -87,7 +88,9 @@ MODULES = (
     ),
     Module("Aptitude SSSM", "aptitude", "rh:aptitude", 11, (R.REFERENT_APTITUDE,), exact=True),
     Module("Import et export Excel", "echanges", "echanges:index", 11, (R.GESTIONNAIRE_RH, R.ADMINISTRATEUR)),
-    Module("Prévisions POJ", "poj", None, 7, PILOTAGE),
+    Module(
+        "Prévisions POJ", "poj", "planning:previsions", 7, (R.CHEF_GARDE, R.CHEF_CENTRE, R.ADMINISTRATEUR), exact=True
+    ),
     Module("Consignes", "consigne", None, 8, PILOTAGE),
     Module("Activité SPV", "activite", None, 9, PILOTAGE),
 )
@@ -116,6 +119,8 @@ DEJA_AU_MENU_PILOTAGE = {m.url for m in MENU_PILOTAGE} | {
     "confirmations:suivi",
     "rh:tableau",
     "competences:referentiel",
+    "planning:previsions",
+    "rh:calendrier_formations",
 }
 
 

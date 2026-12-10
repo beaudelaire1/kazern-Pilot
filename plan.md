@@ -30,7 +30,7 @@ Un seul centre est en service pour l'instant : **CIS Matoury**, sans sélecteur 
 | Ressources humaines (visites, formations, habillement, dossier numérique, rapports, tableau de bord) | terminé | 299bc67 |
 | 2FA : lien direct vers l'application sur téléphone | terminé | dd547fb |
 | 7. Prévisions POJ et écran de remise (kiosque) | fait (P9.1) | `planning/tests/test_previsions.py` |
-| 8. Formation (catalogue, calendrier annuel) et consignes | à faire (P9) | — |
+| 8. Formation (catalogue, calendrier annuel) et consignes | formation faite (P9.2), consignes à faire | `rh/tests/test_calendrier_formations.py` |
 | 9. Activité SPV et rapports d'activité | à faire (P9) | — |
 | 10. Industrialisation multi-centres, puis déploiement Coolify | à faire, en dernier | — |
 
@@ -398,7 +398,12 @@ Preuves P8 : `rh/tests/test_aptitude_sssm.py` (synthèse, écran et journal, non
   - Carte de chaleur jour × tranche de 2 h (couleur + icône + valeur + libellé accessible). Preuve : `test_carte_de_chaleur`, rendu clair et sombre.
   - Alerte au chef de centre dans le délai `poj.anticipation_jours` (7 par défaut), une fois par niveau de manque, tâche Celery toutes les 6 h. Preuve : `test_alerte_au_chef_une_fois_par_manque`, `test_alerte_hors_delai_d_anticipation`.
   - Écran de remise `/kiosque/` : garde en cours par engin, engins indisponibles, vérifications du jour, consignes (main courante, 72 h), confirmations des 3 prochains jours ; lecture seule, rafraîchi chaque minute, plannings publiés seulement (D13). Preuve : `test_kiosque`, `test_kiosque_masque_les_brouillons`, rendu sombre.
-- [ ] P9.2 Incrément 8, formation : le calendrier annuel des formations, avec le type, les dates et la modalité (chaque week-end, bloc sur une durée déterminée, en soirée), l'inscription, l'émargement et le suivi, en complétant le module RH.
+- [x] P9.2 Incrément 8, formation : le calendrier annuel des formations, avec le type, les dates et la modalité (chaque week-end, bloc sur une durée déterminée, en soirée), l'inscription, l'émargement et le suivi, en complétant le module RH.
+  - Modalités séance unique, bloc, week-ends, soirées (jours choisis) : séances calculées entre les deux dates, recalées tant que rien n'est émargé ; garde-fou 120 séances ; sessions existantes reprises en séance unique (migration). Preuve : `rh/tests/test_calendrier_formations.py::test_seances_selon_la_modalite`, `test_seance_unique_et_erreurs`, `test_enregistrement_cree_puis_recale_les_seances`.
+  - Inscription dans la limite des places, liste d'attente au-delà, promotion du premier à chaque place libérée, convocation notifiée. Preuve : `test_liste_d_attente_promotion_et_convocations`.
+  - Émargement par séance (corrigeable jusqu'à la clôture, pas avant le début), clôture pré-cochée sur les présents à toutes les séances. Preuve : `test_emargement_et_cloture`, `test_ecran_emargement`.
+  - Une séance rend l'inscrit indisponible au planning et aux prévisions (spec 3.3). Preuve : `test_seance_rend_indisponible_au_planning`.
+  - Calendrier annuel consultable par tout le personnel du centre (ses formations entourées), géré par le référent formation, le chef et la RH. Preuve : `test_calendrier_annuel`, rendu clair et sombre.
 - [ ] P9.3 Incrément 8, consignes : notes de service et consignes de garde, avec accusés de lecture.
 - [ ] P9.4 Incrément 9 : compteurs d'activité SPV, état mensuel et export paie, rapport d'activité mensuel et annuel.
 
@@ -468,3 +473,4 @@ Preuves P8 : `rh/tests/test_aptitude_sssm.py` (synthèse, écran et journal, non
 - [ ] B6 Couvrir les tâches Celery (`*/tasks.py`) et `planning/forms.py` par des tests.
 - [x] B7 `noindex` sur toutes les réponses (en-tête et meta) — **terminée**, test dans `core/tests/test_socle.py`.
 - [x] B8 N+1 du module RH et de « Mes compétences » — **terminée** (voir § 3.2).
+- [ ] B9 Compte télé dédié pour l'écran de remise (rôle « Écran de remise » limité à `/kiosque/`, session longue paramétrable, pas de TOTP avec mesures compensatoires, révocation en un clic, compte `ecran` de démo) — **reporté à la demande de l'utilisateur** (2026-12-10). D'ici là, l'écran de remise exige un compte habituel connecté.

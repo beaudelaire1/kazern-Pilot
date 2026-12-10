@@ -17,12 +17,37 @@ class FormulaireVisite(FormulaireKazern):
 class FormulaireSession(FormulaireKazern):
     class Meta:
         model = SessionFormation
-        fields = ["nature", "competence", "intitule", "debut", "fin", "lieu", "places", "heures"]
+        fields = [
+            "nature",
+            "competence",
+            "intitule",
+            "modalite",
+            "debut",
+            "fin",
+            "jours",
+            "lieu",
+            "formateurs",
+            "places",
+            "heures",
+        ]
 
     def __init__(self, *args, sdis, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["competence"].queryset = self.fields["competence"].queryset.filter(sdis=sdis, active=True)
         self.fields["heures"].help_text = "Pour une FMPA : heures créditées à chaque présent."
+        self.fields["debut"].help_text = "Premier jour et heure de début de chaque séance."
+        self.fields[
+            "fin"
+        ].help_text = "Dernier jour et heure de fin de chaque séance (séance unique : fin de la séance)."
+        self.fields["places"].help_text = "Vide : sans limite. Au-delà, les inscrits passent en liste d'attente."
+        self.fields["modalite"].required = False
+        self.fields["jours"].required = False
+
+    def clean_modalite(self):
+        return self.cleaned_data.get("modalite") or SessionFormation.Modalite.UNIQUE
+
+    def clean_jours(self):
+        return self.cleaned_data.get("jours") or "1111100"
 
 
 class FormulaireInscription(forms.Form):

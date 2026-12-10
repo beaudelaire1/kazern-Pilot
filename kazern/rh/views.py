@@ -288,18 +288,44 @@ def session(request, uid):
     if request.method == "POST" and formulaire.is_valid():
         choisis = [a for a in disponibles if str(a.pk) in formulaire.cleaned_data["agents"]]
         try:
-            nombre = formations.inscrire(session, choisis, request.user)
+            bilan = formations.inscrire(session, choisis, request.user)
         except ValidationError as erreur:
             formulaire.add_error(None, erreur)
         else:
-            messages.success(request, f"{nombre} agent(s) inscrit(s).")
+            attente = f", {bilan['attente']} en liste d'attente" if bilan["attente"] else ""
+            messages.success(request, f"{bilan['inscrits']} agent(s) inscrit(s) et convoqué(s){attente}.")
             return redirect("rh:session", uid=session.uid)
+    inscriptions = list(session.inscriptions.select_related("agent__grade"))
+    seances = list(session.seances.all())
+    pointages = {
+        (e.seance_id, e.inscription_id): e.present
+        for e in formations.Emargement.objects.filter(seance__session=session)
+    }
+    maintenant = timezone.now()
     return _page(
         request,
         "rh/session.html",
         cis,
         session=session,
-        inscriptions=session.inscriptions.select_related("agent__grade"),
+        inscriptions=[i for i in inscriptions if i.presence != formations.Presence.ATTENTE],
+        attente=sorted(
+            (i for i in inscriptions if i.presence == formations.Presence.ATTENTE), key=lambda i: (i.inscrit_le, i.pk)
+        ),
+        seances=[
+            {
+                "seance": s,
+                "passee": s.debut <= maintenant,
+                "pointee": any(k[0] == s.pk for k in pointages),
+                "presents": sum(1 for k, v in pointages.items() if k[0] == s.pk and v),
+            }
+            for s in seances
+        ],
+        presents_proposes=formations.presents_proposes(session),
+        jours_soirs=", ".join(
+            j
+            for j, c in zip(("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."), session.jours, strict=False)
+            if c == "1"
+        ),
         formulaire=formulaire if session.etat == SessionFormation.Etat.PREVUE else None,
         concernes=formations.concernes(session, disponibles) if session.etat == SessionFormation.Etat.PREVUE else [],
     )
@@ -319,6 +345,15 @@ def action_session(request, uid, action):
                 f"Session close : {bilan['presents']} présent(s), {bilan['absents']} absent(s), "
                 f"{bilan['reportes']} compétence(s) mise(s) à jour.",
             )
+        elif action == "emarger":
+            seance = get_object_or_404(formations.SeanceFormation, pk=request.POST.get("seance"), session=session)
+            presents = {int(x) for x in request.POST.getlist("presents") if x.isdigit()}
+            nombre = formations.emarger(seance, presents, request.user)
+            messages.success(
+                request,
+                f"Émargement du {timezone.localtime(seance.debut):%d/%m à %H:%M} : {len(presents)} présent(s) sur {nombre}.",
+            )
+            return redirect(reverse("rh:emargement", args=[session.uid, seance.pk]))
         elif action == "annuler":
             formations.annuler(session, request.user)
             messages.success(request, "Session annulée.")
@@ -641,3 +676,68 @@ def rapport(request, cle, format):
     reponse = HttpResponse(HTML(string=html).write_pdf(), content_type="application/pdf")
     reponse["Content-Disposition"] = f'inline; filename="{nom}.pdf"'
     return reponse
+
+
+@login_required
+def emargement(request, uid, seance):
+    """Feuille d'émargement d'une séance : chaque inscrit présent ou absent."""
+    cis = _centre(request, ROLES_FORMATIONS)
+    session = get_object_or_404(SessionFormation, uid=uid, cis=cis)
+    seance = get_object_or_404(formations.SeanceFormation, pk=seance, session=session)
+    inscriptions = session.inscriptions.filter(presence=formations.Presence.INSCRIT).select_related("agent__grade")
+    pointes = dict(seance.emargements.values_list("inscription_id", "present"))
+    return _page(
+        request,
+        "rh/emargement.html",
+        cis,
+        session=session,
+        seance=seance,
+        lignes=[(i, pointes.get(i.pk)) for i in inscriptions],
+        pointee=bool(pointes),
+        commencee=seance.debut <= timezone.now(),
+    )
+
+
+@login_required
+def calendrier_formations(request):
+    """Calendrier annuel des formations du centre : consultable par tout le personnel, géré par le référent."""
+    from kazern.comptes.perimetre import cis_accessibles
+    from kazern.organisation.models import CIS
+
+    ids = set(cis_accessibles(request.user))
+    agent = getattr(request.user, "agent", None)
+    if agent is not None:
+        ids |= set(agent.affectations.values_list("cis_id", flat=True))
+    centres = list(CIS.objects.filter(pk__in=ids).order_by("nom"))
+    if not centres:
+        refuser(request, "aucun centre dans le périmètre")
+    cis = next((c for c in centres if str(c.pk) == request.GET.get("cis")), centres[0])
+    aujourd_hui = timezone.localdate()
+    try:
+        annee = int(request.GET.get("annee", aujourd_hui.year))
+    except ValueError:
+        annee = aujourd_hui.year
+    annee = min(max(annee, 2000), 2100)
+    gestion = a_role(request.user, ROLES_FORMATIONS, cis.pk)
+    mes_sessions = set()
+    if agent is not None:
+        mes_sessions = set(
+            agent.inscriptions_formation.exclude(presence=formations.Presence.ATTENTE).values_list(
+                "session_id", flat=True
+            )
+        )
+    return render(
+        request,
+        "rh/calendrier_formations.html",
+        {
+            "cis": cis,
+            "annee": annee,
+            "precedente": annee - 1,
+            "suivante": annee + 1,
+            "mois": formations.calendrier_annuel(cis, annee),
+            "gestion": gestion,
+            "mes_sessions": mes_sessions,
+            "aujourd_hui": aujourd_hui,
+            "onglets": _onglets(request, cis) if gestion else None,
+        },
+    )

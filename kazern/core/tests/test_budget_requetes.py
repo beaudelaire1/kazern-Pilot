@@ -19,7 +19,8 @@ pytestmark = pytest.mark.django_db
 
 # Mesuré le 2026-12-09 après correction, plus une marge de 3. À abaisser à chaque passe (P6 : accueil du chef 70 → 49).
 BUDGETS = {
-    "chef": {"/": 52, "/planning/": 27, "/materiel/": 22, "/personnel/": 17, "/rh/": 46},
+    # Accueil du chef : +1 requête fixe (P9.2), les séances de formation comptées comme indisponibilités.
+    "chef": {"/": 54, "/planning/": 27, "/materiel/": 22, "/personnel/": 17, "/rh/": 46},
     "garde": {"/": 36, "/verifications/": 39, "/verifications/faire/": 18, "/confirmations/": 24},
     "agent": {"/": 30, "/planning/": 27, "/personnel/mes-competences/": 36},
     "rh": {"/rh/": 51, "/rh/formations/": 44},
