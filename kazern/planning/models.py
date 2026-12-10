@@ -103,23 +103,20 @@ class ObjectifPOJ(models.Model):
     jours = models.CharField(
         max_length=7, default="1111111", help_text="Jours concernés du lundi au dimanche (1 = concerné)"
     )
+    mois = models.CharField(
+        max_length=12,
+        default="111111111111",
+        blank=True,
+        help_text="Saison : mois concernés de janvier à décembre (1 = concerné). Ex. saison sèche d'août à novembre",
+    )
     actif = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["cis", "type_engin__code", "modele__ordre"]
         verbose_name = "objectif POJ"
+        # Plusieurs objectifs par type et créneau type sont permis s'ils ne se chevauchent pas (jours × mois) :
+        # contrôle applicatif `chevauchements`, la base ne sait pas comparer deux masques.
         constraints = [
-            models.UniqueConstraint(
-                fields=["cis", "type_engin", "modele"],
-                name="objectif_poj_type_unique",
-                violation_error_message="Ce type d'engin a déjà un objectif pour ce créneau type.",
-            ),
-            models.UniqueConstraint(
-                fields=["cis", "type_engin"],
-                condition=models.Q(modele__isnull=True),
-                name="objectif_poj_type_unique_tous",
-                violation_error_message="Ce type d'engin a déjà un objectif « tous les créneaux ».",
-            ),
             models.CheckConstraint(name="objectif_poj_effectif_positif", condition=models.Q(effectif_min__gte=1)),
             models.CheckConstraint(
                 name="objectif_poj_engins_positif",
@@ -132,10 +129,33 @@ class ObjectifPOJ(models.Model):
             f" × {self.engins_a_armer} engin{'s' if self.engins_a_armer > 1 else ''}" if self.engins_a_armer else ""
         )
         creneau = self.modele.code if self.modele_id else "tous créneaux"
-        return f"{self.type_engin.code} — {creneau} : {self.effectif_min} par engin{engins}"
+        saison = "" if set(self.mois) == {"1"} else f" ({self.saison})"
+        return f"{self.type_engin.code} — {creneau} : {self.effectif_min} par engin{engins}{saison}"
 
     def concerne(self, jour) -> bool:
-        return self.jours[jour.weekday()] == "1"
+        return self.jours[jour.weekday()] == "1" and self.mois[jour.month - 1] == "1"
+
+    @property
+    def saison(self) -> str:
+        """« Toute l'année » ou la liste abrégée des mois concernés."""
+        if set(self.mois) == {"1"}:
+            return "Toute l'année"
+        return ", ".join(m for m, c in zip(MOIS_ABREGES, self.mois, strict=True) if c == "1")
+
+    def chevauchements(self):
+        """Objectifs actifs du même centre, type et créneau type qui partagent au moins un jour et un mois."""
+        autres = ObjectifPOJ.objects.filter(
+            cis_id=self.cis_id, type_engin_id=self.type_engin_id, modele_id=self.modele_id, actif=True
+        ).exclude(pk=self.pk)
+        return [
+            o
+            for o in autres
+            if any(a == b == "1" for a, b in zip(o.jours, self.jours, strict=True))
+            and any(a == b == "1" for a, b in zip(o.mois, self.mois, strict=True))
+        ]
+
+
+MOIS_ABREGES = ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
 
 
 class Cycle(models.Model):

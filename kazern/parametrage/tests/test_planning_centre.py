@@ -1,6 +1,6 @@
 """Paramétrage P5 : types d'engins, POJ, groupes de garde, désignation des chefs, qui est qui."""
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from django.urls import reverse
@@ -103,9 +103,9 @@ def test_poj_saisie_et_controles(client, centre):
     assert ObjectifPOJ.objects.filter(cis=centre["cis"]).count() == 2
     tous = ObjectifPOJ.objects.get(modele=None)
     assert (tous.type_engin, tous.engins_a_armer) == (centre["type"], 1)
-    # Un seul objectif par type et par créneau, et un seul « tous les créneaux » : doublons refusés.
+    # Deux objectifs du même type et créneau ne se chevauchent pas (jours × saison) : doublons refusés.
     doublon = client.post(url, {"type_engin": t, "modele": centre["jour"].pk, "effectif_min": 3, "jours": "1111111"})
-    assert doublon.status_code == 200 and "déjà un objectif pour ce créneau" in doublon.content.decode()
+    assert doublon.status_code == 200 and "chevauche" in doublon.content.decode()
     doublon_tous = client.post(url, {"type_engin": t, "effectif_min": 3, "jours": "1111111"})
     assert doublon_tous.status_code == 200 and ObjectifPOJ.objects.count() == 2
     # Jours mal saisis, effectif nul, zéro engin à armer : refusés avec un message sur le champ.
@@ -286,3 +286,39 @@ def test_qui_est_qui_hors_centre(client, centre, fabrique):
     connecter(client, fabrique.utilisateur(Role.AGENT, cis=centre["b"]))
     page = client.get(reverse("personnel:qui_est_qui") + f"?cis={centre['cis'].pk}")
     assert page.status_code == 200 and page.context["cis"] == centre["b"]  # on reste dans son propre centre
+
+
+def test_poj_saison_seche(client, centre):
+    """Un objectif de saison complète l'objectif hors saison du même type ; il s'applique selon le mois."""
+    from datetime import time
+
+    connecter(client, centre["chef"])
+    url = _url("nouveau", "poj", cis=centre["cis"])
+    t = centre["type"].pk
+    hors = {"type_engin": t, "effectif_min": 2, "jours": "1111111", "mois": "111111100001"}
+    seche = {"type_engin": t, "effectif_min": 4, "jours": "1111111", "mois": "000000011110"}
+    assert client.post(url, hors).status_code == 302
+    assert client.post(url, seche).status_code == 302
+    chevauche = client.post(url, {**seche, "mois": "000000000011"})
+    assert chevauche.status_code == 200 and "chevauche" in chevauche.content.decode()
+    mal = client.post(url, {**seche, "mois": "0101"})
+    assert mal.status_code == 200 and "12 chiffres" in mal.content.decode()
+    assert ObjectifPOJ.objects.get(effectif_min=4).saison == "août, sept., oct., nov."
+    # Réactiver un objectif qui chevaucherait est refusé.
+    o = ObjectifPOJ.objects.get(effectif_min=4)
+    client.post(_url("archiver", "poj", o.pk, cis=centre["cis"]))
+    ObjectifPOJ.objects.create(cis=centre["cis"], type_engin=centre["type"], effectif_min=5, mois="000000010000")
+    client.post(_url("archiver", "poj", o.pk, cis=centre["cis"]))
+    o.refresh_from_db()
+    assert not o.actif
+    # Le calcul prend l'objectif du mois.
+    tz = fuseau()
+    for mois, attendu in ((3, 2), (8, 5)):
+        jour = date(timezone.localdate().year, mois, 10)
+        planning = Planning.objects.get_or_create(cis=centre["cis"], mois=jour.replace(day=1))[0]
+        debut = datetime.combine(jour, time(7, 30), tzinfo=tz)
+        c = Creneau.objects.create(
+            planning=planning, modele=centre["jour"], debut=debut, fin=debut + timedelta(hours=12)
+        )
+        lignes = selectors.couverture_poj(centre["cis"].pk, [c])
+        assert lignes[0].attendu == attendu * len(lignes[0].engins)

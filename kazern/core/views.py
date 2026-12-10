@@ -83,3 +83,30 @@ def erreur_500(request):
 
 def erreur_403(request, exception):
     return render(request, "erreurs/403.html", status=403)
+
+
+@login_required
+def kiosque(request):
+    """Écran de remise affiché au centre : lecture seule, rafraîchi toutes les minutes (spec 7.5)."""
+    from kazern.comptes.perimetre import cis_accessibles
+    from kazern.core.vues import refuser
+    from kazern.organisation.models import CIS
+
+    from . import kiosque as module
+
+    ids = set(cis_accessibles(request.user))
+    agent = getattr(request.user, "agent", None)
+    if agent is not None:
+        ids |= set(agent.affectations.values_list("cis_id", flat=True))
+    centres = list(CIS.objects.filter(pk__in=ids).order_by("nom"))
+    if not centres:
+        refuser(request, "aucun centre dans le périmètre")
+    voulu = request.GET.get("cis")
+    cis = next((c for c in centres if str(c.pk) == voulu), centres[0])
+    reponse = render(
+        request,
+        "core/kiosque.html",
+        {"ecran": module.ecran(cis), "rafraichir": module.REFRESH_SECONDES},
+    )
+    reponse["Cache-Control"] = "no-store"
+    return reponse

@@ -341,7 +341,7 @@ class LignePOJ:
         return f"{self.manque} manquant{'s' if self.manque > 1 else ''}"
 
 
-def couverture_poj(cis_id: int, creneaux, objectifs_actifs=None) -> list[LignePOJ]:
+def couverture_poj(cis_id: int, creneaux, objectifs_actifs=None, exclure_affectations=()) -> list[LignePOJ]:
     """Pour chaque créneau et chaque type d'engin qui a un objectif : attendu, affecté, manquant (3 requêtes).
 
     L'objectif propre au créneau type l'emporte sur l'objectif « tous créneaux » du même type. Sur un
@@ -349,6 +349,9 @@ def couverture_poj(cis_id: int, creneaux, objectifs_actifs=None) -> list[LignePO
     (tous si le champ est vide). Le manque est la somme, engin par engin, des agents qui manquent pour
     atteindre l'effectif minimal : un engin trop armé ne compense pas un engin vide. Un engin à armer que le
     centre n'a pas compte pour tout son effectif. `objectifs_actifs` évite de relire les objectifs.
+    Plusieurs objectifs d'un même type et créneau type peuvent coexister s'ils ne se chevauchent pas (jours ×
+    saison) : celui qui concerne le jour s'applique. `exclure_affectations` retire des affectations du décompte
+    (prévisions : agent absent ou plus éligible à la date du créneau).
     """
     from kazern.materiel.models import Engin, StatutEngin
 
@@ -357,10 +360,12 @@ def couverture_poj(cis_id: int, creneaux, objectifs_actifs=None) -> list[LignePO
         return []
     if objectifs_actifs is None:  # sinon, déjà lus par l'appelant (avec select_related("type_engin"))
         objectifs_actifs = ObjectifPOJ.objects.filter(cis_id=cis_id, actif=True).select_related("type_engin")
-    objectifs = {(o.type_engin_id, o.modele_id): o for o in objectifs_actifs}
+    objectifs = defaultdict(list)
+    for o in objectifs_actifs:
+        objectifs[(o.type_engin_id, o.modele_id)].append(o)
     if not objectifs:
         return []
-    types = {o.type_engin_id: o.type_engin for o in objectifs.values()}
+    types = {o.type_engin_id: o.type_engin for liste in objectifs.values() for o in liste}
     par_type = defaultdict(list)
     for engin in (
         Engin.objects.filter(cis_id=cis_id, type_id__in=types)
@@ -369,16 +374,19 @@ def couverture_poj(cis_id: int, creneaux, objectifs_actifs=None) -> list[LignePO
     ):
         par_type[engin.type_id].append(engin)
     comptes = defaultdict(int)
-    for creneau_id, engin_id in AffectationGarde.objects.filter(creneau__in=creneaux, engin__isnull=False).values_list(
-        "creneau_id", "engin_id"
-    ):
+    affectations = AffectationGarde.objects.filter(creneau__in=creneaux, engin__isnull=False)
+    if exclure_affectations:
+        affectations = affectations.exclude(pk__in=list(exclure_affectations))
+    for creneau_id, engin_id in affectations.values_list("creneau_id", "engin_id"):
         comptes[(creneau_id, engin_id)] += 1
     lignes = []
     for creneau in creneaux:
         jour = creneau.debut.astimezone(fuseau()).date()
         for type_id, type_engin in sorted(types.items(), key=lambda t: t[1].code):
-            o = objectifs.get((type_id, creneau.modele_id)) or objectifs.get((type_id, None))
-            if o is None or not o.concerne(jour):
+            o = next((x for x in objectifs.get((type_id, creneau.modele_id), ()) if x.concerne(jour)), None) or next(
+                (x for x in objectifs.get((type_id, None), ()) if x.concerne(jour)), None
+            )
+            if o is None:
                 continue
             engins = par_type.get(type_id, [])
             a_armer = o.engins_a_armer or len(engins)

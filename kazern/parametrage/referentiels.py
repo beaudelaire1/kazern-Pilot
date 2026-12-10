@@ -136,6 +136,11 @@ def _preparer_poj(f, ctx):
     f.fields["modele"].required = False
     f.fields["modele"].empty_label = "Tous les créneaux"
     f.fields["jours"].help_text = "7 chiffres du lundi au dimanche : 1 = concerné. Ex. 0000011 pour le week-end."
+    if "mois" in f.fields:
+        f.fields["mois"].help_text = (
+            "12 chiffres de janvier à décembre : 1 = concerné. Ex. 000000011110 pour une saison sèche d'août à "
+            "novembre. Un objectif de saison complète un objectif hors saison du même type, sans le chevaucher."
+        )
 
 
 def _jours_valides(valeur: str) -> bool:
@@ -143,11 +148,22 @@ def _jours_valides(valeur: str) -> bool:
 
 
 def _rattacher_poj(objet, ctx):
+    from django.core.exceptions import ValidationError
+
     objet.cis = ctx.cis
     if not _jours_valides(objet.jours or ""):
-        from django.core.exceptions import ValidationError
-
         raise ValidationError({"jours": "7 chiffres 0 ou 1, au moins un jour concerné."})
+    objet.mois = mois = objet.mois or "1" * 12  # vide : toute l'année
+    if not (len(mois) == 12 and set(mois) <= {"0", "1"} and "1" in mois):
+        raise ValidationError({"mois": "12 chiffres 0 ou 1, au moins un mois concerné."})
+    if objet.actif and (autres := objet.chevauchements()):
+        raise ValidationError(
+            {
+                "__all__": "Cet objectif chevauche « "
+                + " », « ".join(str(o) for o in autres)
+                + " » : mêmes jours et mêmes mois. Ajustez les jours ou la saison, ou suspendez l'autre objectif."
+            }
+        )
 
 
 def _preparer_groupe(f, ctx):
@@ -585,7 +601,7 @@ REFERENTIELS = (
         singulier="objectif POJ",
         icone="poj",
         modele=ObjectifPOJ,
-        champs=("type_engin", "modele", "effectif_min", "engins_a_armer", "jours"),
+        champs=("type_engin", "modele", "effectif_min", "engins_a_armer", "jours", "mois"),
         roles=CENTRE,
         portee="cis",
         colonnes=(
@@ -594,6 +610,7 @@ REFERENTIELS = (
             ("Effectif par engin", lambda o: o.effectif_min),
             ("Engins à armer", lambda o: o.engins_a_armer or "Tous"),
             ("Jours", lambda o: "".join(j if c == "1" else "·" for j, c in zip("LMMJVSD", o.jours, strict=False))),
+            ("Saison", lambda o: o.saison),
         ),
         perimetre=lambda ctx: ObjectifPOJ.objects.filter(cis=ctx.cis).select_related("type_engin", "modele"),
         archivage=Archivage("actif", libelle="Suspendre", libelle_restaurer="Réactiver"),
@@ -604,10 +621,11 @@ REFERENTIELS = (
             "modele": "Créneau type",
             "effectif_min": "Effectif minimal par engin",
             "engins_a_armer": "Engins à armer",
+            "mois": "Saison (mois concernés)",
         },
         aide="Le potentiel opérationnel journalier, par type d'engin : tous les engins d'un type sont armés de la "
         "même façon (tous les VSAV identiques). Un objectif propre à un créneau l'emporte sur l'objectif "
-        "« tous les créneaux » du même type.",
+        "« tous les créneaux » du même type. Une saison (ex. saison sèche pour les CCF) se règle par les mois.",
     ),
     Referentiel(
         cle="classeurs-documents",

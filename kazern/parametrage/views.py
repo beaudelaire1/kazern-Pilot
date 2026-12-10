@@ -200,6 +200,12 @@ def archiver(request, cle, pk):
     else:
         valeur = archivage.archive() if callable(archivage.archive) else archivage.archive
     setattr(objet, archivage.champ, valeur)
+    if restaurer and ref.rattacher:
+        try:  # une réactivation repasse les contrôles de l'enregistrement (ex. chevauchement d'objectifs POJ)
+            ref.rattacher(objet, ctx)
+        except ValidationError as erreur:
+            messages.error(request, " ".join(erreur.messages))
+            return redirect(reverse("parametrage:liste", args=[ref.cle]) + _suffixe(ctx))
     objet.save(update_fields=[archivage.champ])
     journaliser(Action.MODIFICATION, acteur=request.user, objet=objet, avant=avant, apres=_instantane(ref, objet))
     libelle = archivage.libelle_restaurer if restaurer else archivage.libelle

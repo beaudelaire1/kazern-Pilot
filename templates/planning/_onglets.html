@@ -9,6 +9,7 @@
   {% endif %}
   <a class="onglet" href="{% url 'planning:echanges' %}"{% if nom == "echanges" %} aria-current="page"{% endif %}>{% icone "fleche-droite" %}<span>Échanges</span></a>
   {% if onglets_cadre %}
+  <a class="onglet" href="{% url 'planning:previsions' %}"{% if nom == "previsions" %} aria-current="page"{% endif %}>{% icone "poj" %}<span>Prévisions POJ</span></a>
   <a class="onglet" href="{% url 'planning:compteurs' %}"{% if nom == "compteurs" %} aria-current="page"{% endif %}>{% icone "graphique" %}<span>Compteurs</span></a>
   {% endif %}
   {% if onglets_planif %}

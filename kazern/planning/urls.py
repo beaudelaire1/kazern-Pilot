@@ -28,5 +28,6 @@ urlpatterns = [
     path("echanges/<int:pk>/repondre/", views.repondre_echange, name="repondre_echange"),
     path("echanges/<int:pk>/valider/", views.valider_echange, name="valider_echange"),
     path("compteurs/", views.compteurs, name="compteurs"),
+    path("previsions/", views.previsions, name="previsions"),
     path("parametrage/", views.parametrage, name="parametrage"),
 ]

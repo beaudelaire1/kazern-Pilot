@@ -1,0 +1,79 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Prévisions POJ — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Prévisions d'effectifs{% endblock %}
+{% block contenu %}
+{% include "planning/_onglets.html" %}
+<div class="barre-outils">
+  {% if centres|length > 1 %}<form class="filtres verre" method="get"><label>Centre <select name="cis" data-soumission-auto>{% for c in centres %}<option value="{{ c.pk }}"{% if c.pk == cis.pk %} selected{% endif %}>{{ c.nom }}</option>{% endfor %}</select></label><noscript><button class="bouton bouton--discret" type="submit">Afficher</button></noscript></form>{% endif %}
+  <p class="texte-doux">Du {{ prevision.debut|date:"d/m/Y" }} au {{ fin|date:"d/m/Y" }} ({{ prevision.jours }} jours) · alertes au chef de centre jusqu'au {{ limite_alerte|date:"d/m" }}
+    {% infobulle "Le calcul part des gardes affectées (brouillon compris) et retire les agents qui ne tiendront pas : absence posée depuis, aptitude, compétence ou permis qui expire avant la fin de la garde. Une affectation par dérogation justifiée reste comptée. L'horizon (poj.horizon_jours) et le délai d'alerte (poj.anticipation_jours) se règlent dans les paramètres du centre." "Aide : calcul des prévisions" %}</p>
+</div>
+
+{% if not prevision.a_des_objectifs %}
+<p class="note-info verre carte">{% icone "info" %} Aucun objectif POJ actif pour ce centre. {% if peut_planifier %}<a class="lien-fort" href="{% url 'parametrage:liste' 'poj' %}">Définir les effectifs minimaux par type d'engin</a>.{% endif %}</p>
+{% endif %}
+
+<section aria-labelledby="titre-indicateurs-poj">
+  <h2 id="titre-indicateurs-poj" class="sr-only">Indicateurs</h2>
+  <ul class="grille-tuiles grille-tuiles--compacte">
+    <li class="tuile verre"><div class="tuile-entete"><span class="tuile-icone">{% icone "poj" %}</span><h3 class="tuile-titre">Créneaux sous le POJ</h3></div><p class="tuile-valeur">{{ prevision.sous_poj|length }}</p>{% if prevision.sous_poj %}{% etat "alerte" "À compléter" %}{% else %}{% etat "ok" "POJ tenu" %}{% endif %}</li>
+    <li class="tuile verre"><div class="tuile-entete"><span class="tuile-icone">{% icone "engin" %}</span><h3 class="tuile-titre">Postes obligatoires vacants</h3></div><p class="tuile-valeur">{{ prevision.nb_postes_vacants }}</p>{% if prevision.nb_postes_vacants %}{% etat "attente" "Engins non armables" %}{% else %}{% etat "ok" "Aucun" %}{% endif %}</li>
+    <li class="tuile verre"><div class="tuile-entete"><span class="tuile-icone">{% icone "utilisateur" %}</span><h3 class="tuile-titre">Affectations qui ne tiendront pas</h3></div><p class="tuile-valeur">{{ prevision.nb_perdus }}</p>{% if prevision.nb_perdus %}{% etat "attente" "Absence ou expiration" %}{% else %}{% etat "ok" "Aucune" %}{% endif %}</li>
+    <li class="tuile verre"><div class="tuile-entete"><span class="tuile-icone">{% icone "calendrier" %}</span><h3 class="tuile-titre">Jours sans planning</h3></div><p class="tuile-valeur">{{ prevision.jours_non_planifies|length }}</p>{% if prevision.jours_non_planifies %}{% etat "a_faire" "À générer" %}{% else %}{% etat "ok" "Horizon couvert" %}{% endif %}</li>
+  </ul>
+</section>
+
+<section class="verre carte" aria-labelledby="titre-carte-poj">
+  <h2 class="carte-titre" id="titre-carte-poj">Carte de chaleur des écarts au POJ</h2>
+  <p class="texte-doux">Par jour de la semaine et tranche de deux heures : le plus fort manque prévu sur l'horizon.</p>
+  <div class="table-defilante">
+    <table class="table carte-chaleur">
+      <caption class="sr-only">Manque maximal prévu par jour de la semaine et tranche horaire</caption>
+      <thead><tr><th scope="col"><span class="sr-only">Jour</span></th>{% for t in carte.tranches %}<th scope="col">{{ t }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for jour, cases in carte.lignes %}
+        <tr><th scope="row">{{ jour }}</th>
+          {% for case in cases %}<td class="case-chaleur case-chaleur--{{ case.niveau }}" title="{{ jour }} {{ carte.tranches|slice:forloop.counter|last }} : {{ case.libelle }}">{% if case.niveau == "alerte" %}{% icone "alerte" %}{% elif case.niveau == "attente" %}{% icone "horloge" %}{% elif case.niveau == "ok" %}{% icone "coche" %}{% endif %}<span class="case-chaleur-valeur">{% if case.valeur %}{{ case.valeur }}{% elif case.niveau == "vide" %}·{% endif %}</span><span class="sr-only">{{ case.libelle }}</span></td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <ul class="legende" aria-label="Légende">
+    <li><span class="pastille case-chaleur--ok" aria-hidden="true"></span>POJ tenu</li>
+    <li><span class="pastille case-chaleur--attente" aria-hidden="true"></span>1 ou 2 manquants, ou poste vacant</li>
+    <li><span class="pastille case-chaleur--alerte" aria-hidden="true"></span>3 manquants ou plus</li>
+    <li><span class="pastille case-chaleur--vide" aria-hidden="true"></span>Aucune garde</li>
+  </ul>
+</section>
+
+<section class="verre carte" aria-labelledby="titre-sous-poj">
+  <h2 class="carte-titre" id="titre-sous-poj">Créneaux à compléter</h2>
+  {% for p in prevision.sous_poj %}
+  <article class="prevision-creneau">
+    <div class="carte-entete">
+      <h3 class="prevision-titre">{{ p.creneau.debut|date:"l d/m" }} · {{ p.creneau.modele.libelle }} <span class="texte-doux">{{ p.creneau.debut|time:"H:i" }}</span>{% if p.creneau.planning.etat == "brouillon" %} <span class="puce">planning en brouillon</span>{% endif %}</h3>
+      {% with e=p.etat %}{% etat e.0 e.1 %}{% endwith %}
+    </div>
+    <ul class="liste-puces">
+      {% for l in p.lignes %}{% if l.manque %}<li><strong>{{ l.type_engin.code }}</strong> : {{ l.affectes }} sur {{ l.attendu }} attendus, {{ l.libelle_manque }}{% if l.engins_manquants %} ({{ l.engins_manquants }} engin{{ l.engins_manquants|pluralize }} absent{{ l.engins_manquants|pluralize }} du centre){% endif %}</li>{% endif %}{% endfor %}
+      {% for v in p.postes_vacants %}<li>Poste vacant : <strong>{{ v.poste }}</strong> sur {{ v.engin }} <span class="texte-doux">({{ v.fonction }})</span></li>{% endfor %}
+      {% for a in p.perdus %}<li>{{ a.agent }} ({{ a.engin }}{% if a.poste != "—" %}, {{ a.poste }}{% endif %}) ne tiendra pas : {{ a.motif }}</li>{% endfor %}
+    </ul>
+    {% if p.renforts %}<p class="texte-doux">Disponibles non affectés : {{ p.renforts|join:", " }}</p>{% else %}<p class="texte-doux">Aucun disponible déclaré non affecté.</p>{% endif %}
+    {% if peut_planifier %}<a class="bouton bouton--discret bouton--petit" href="{% url 'planning:creneau' p.creneau.pk %}">{% icone "crayon" %}<span>Compléter la garde</span></a>{% endif %}
+  </article>
+  {% empty %}
+  <p class="vide">{% if prevision.a_des_objectifs %}Tous les créneaux planifiés de l'horizon tiennent le POJ.{% else %}Aucun objectif à contrôler.{% endif %}</p>
+  {% endfor %}
+</section>
+
+{% if prevision.jours_non_planifies %}
+<section class="verre carte" aria-labelledby="titre-non-planifies">
+  <h2 class="carte-titre" id="titre-non-planifies">Jours sans garde planifiée</h2>
+  <p>{% for d in prevision.jours_non_planifies %}<span class="puce">{{ d|date:"D d/m" }}</span>{% endfor %}</p>
+  {% if peut_planifier %}<a class="bouton bouton--discret bouton--petit" href="{% url 'planning:calendrier' %}">{% icone "calendrier" %}<span>Ouvrir le calendrier</span></a>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

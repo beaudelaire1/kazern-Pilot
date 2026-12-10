@@ -545,6 +545,46 @@
   .puce--partie-conducteur { @apply bg-blue-500/15 border-blue-500/35 text-blue-700 dark:text-blue-300; }
   .puce--partie-equipier { @apply bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300; }
   .liste-differentiels { display: grid; gap: 1rem; }
+  /* Prévisions POJ (P9.1) : carte de chaleur, toujours couleur + icône + valeur */
+  .carte-chaleur { table-layout: fixed; min-width: 44rem; }
+  .carte-chaleur th { font-size: 0.75rem; text-align: center; padding: 0.35rem 0.2rem; }
+  .carte-chaleur th[scope="row"] { text-align: left; width: 8rem; }
+  .case-chaleur { text-align: center; padding: 0.4rem 0.1rem; border: 2px solid transparent; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .case-chaleur .icone { width: 0.9rem; height: 0.9rem; vertical-align: -0.12rem; }
+  .case-chaleur-valeur { margin-left: 0.15rem; }
+  .case-chaleur--ok { --serie: rgb(22 163 74 / 0.16); background: rgb(22 163 74 / 0.16); color: rgb(21 128 61); }
+  .case-chaleur--attente { --serie: rgb(245 158 11 / 0.22); background: rgb(245 158 11 / 0.22); color: rgb(146 64 14); }
+  .case-chaleur--alerte { --serie: rgb(220 38 38 / 0.85); background: rgb(220 38 38 / 0.85); color: #fff; }
+  .case-chaleur--vide { --serie: rgb(127 127 127 / 0.08); background: rgb(127 127 127 / 0.08); color: rgb(127 127 127); }
+  .legende .pastille.case-chaleur--ok, .legende .pastille.case-chaleur--attente, .legende .pastille.case-chaleur--alerte, .legende .pastille.case-chaleur--vide { border: 1px solid rgb(127 127 127 / 0.3); }
+  .case-chaleur--ok { @apply dark:text-green-300; }
+  .case-chaleur--attente { @apply dark:text-amber-200; }
+  .prevision-creneau { padding: 0.9rem 0; border-top: 1px solid rgb(127 127 127 / 0.18); display: grid; gap: 0.5rem; }
+  .prevision-creneau:first-of-type { border-top: 0; }
+  .prevision-titre { font-weight: 700; font-size: 1rem; }
+  /* Écran de remise (kiosque, spec 7.5) : lecture à distance, typographie XXL */
+  .kiosque { min-height: 100vh; padding: 1.5rem 2rem; display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); align-content: start; font-size: 1.35rem; }
+  .kiosque-entete { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: end; gap: 1rem; flex-wrap: wrap; }
+  .kiosque-surtitre { font-size: 1.1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; @apply text-red-700 dark:text-red-300; }
+  .kiosque-titre, .kiosque-heure { font-family: var(--font-titre); font-weight: 800; text-transform: uppercase; line-height: 1; }
+  .kiosque-titre { font-size: clamp(2.4rem, 5vw, 4.5rem); }
+  .kiosque-heure { font-size: clamp(2rem, 4vw, 3.5rem); font-variant-numeric: tabular-nums; }
+  .kiosque-heure span { display: block; font-size: 0.9rem; font-family: inherit; font-weight: 600; letter-spacing: 0.06em; opacity: 0.75; }
+  .kiosque-bloc { border-radius: 1.25rem; padding: 1.25rem 1.5rem; display: grid; gap: 0.75rem; align-content: start; }
+  .kiosque-bloc--large { grid-column: 1 / -1; }
+  .kiosque-bloc-titre { display: flex; align-items: center; gap: 0.6rem; font-family: var(--font-titre); font-size: 2rem; font-weight: 800; text-transform: uppercase; }
+  .kiosque-bloc-titre .icone { width: 1.8rem; height: 1.8rem; }
+  .kiosque-sous-titre { font-weight: 700; opacity: 0.8; }
+  .kiosque-engins { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
+  .kiosque-engin { border: 1px solid rgb(127 127 127 / 0.25); border-radius: 1rem; padding: 0.9rem 1.1rem; }
+  .kiosque-engin h3 { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 1.7rem; font-weight: 800; margin-bottom: 0.4rem; }
+  .kiosque-engin li, .kiosque-liste li { padding: 0.25rem 0; }
+  .kiosque-poste { display: inline-block; min-width: 7rem; font-size: 1rem; font-weight: 700; text-transform: uppercase; opacity: 0.7; }
+  .kiosque-vacant { font-weight: 800; @apply text-red-700 dark:text-red-300; }
+  .kiosque-vide { opacity: 0.75; }
+  .kiosque-compteur { font-size: 1.5rem; }
+  .kiosque-compteur span { font-family: var(--font-titre); font-size: 3rem; font-weight: 800; }
+  .liste-puces { list-style: disc; padding-left: 1.25rem; display: grid; gap: 0.2rem; }
   .jour-creneaux { display: flex; flex-direction: column; gap: 0.25rem; }
   .pastille-creneau {
     display: flex; align-items: center; gap: 0.35rem; min-height: 2rem; padding: 0.15rem 0.45rem; border-radius: 0.55rem;

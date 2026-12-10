@@ -36,6 +36,7 @@ from .regles import regles as regles_planning
 
 ROLES_PLANIFICATION = (Role.CHEF_CENTRE, Role.ADMINISTRATEUR)
 ROLES_VALIDATION_ECHANGE = (Role.CHEF_CENTRE, Role.CHEF_GARDE, Role.ADMINISTRATEUR)
+ROLES_PREVISIONS = (Role.CHEF_CENTRE, Role.CHEF_GARDE, Role.ADMINISTRATEUR)
 MOIS = [
     "janvier",
     "février",
@@ -374,6 +375,32 @@ def feuille_du_jour(request):
             "blocs": blocs,
             "edite_le": timezone.now(),
             "aujourd_hui": jour == timezone.localdate(),
+        },
+    )
+
+
+@login_required
+def previsions(request):
+    """Potentiel prévisionnel sur l'horizon du centre : créneaux sous le POJ, postes vacants, carte de chaleur."""
+    from . import previsions as prev
+
+    cis, centres = _cis(request, ROLES_PREVISIONS)
+    _exiger(request, ROLES_PREVISIONS, cis.pk)
+    jours, anticipation = prev.horizon(cis)
+    aujourd_hui = timezone.localdate()
+    prevision = prev.prevoir(cis, aujourd_hui, jours)
+    return render(
+        request,
+        "planning/previsions.html",
+        {
+            "cis": cis,
+            "centres": centres,
+            "prevision": prevision,
+            "carte": prevision.carte(),
+            "fin": aujourd_hui + timedelta(days=jours - 1),
+            "anticipation": anticipation,
+            "limite_alerte": aujourd_hui + timedelta(days=anticipation),
+            "peut_planifier": _peut_planifier(request, cis.pk),
         },
     )
 

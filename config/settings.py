@@ -193,6 +193,7 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 24 * 3600,
     },
     "planning-confirmations": {"task": "kazern.planning.tasks.traiter_confirmations", "schedule": 10 * 60},
+    "planning-alerter-poj": {"task": "kazern.planning.tasks.alerter_poj", "schedule": 6 * 3600},
     "materiel-peremptions": {"task": "kazern.materiel.tasks.alerter_peremptions", "schedule": 24 * 3600},
     "materiel-echeances": {"task": "kazern.materiel.tasks.alerter_echeances", "schedule": 24 * 3600},
     "verifications-planifier": {"task": "kazern.verifications.tasks.planifier", "schedule": 3600},

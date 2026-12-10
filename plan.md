@@ -29,7 +29,7 @@ Un seul centre est en service pour l'instant : **CIS Matoury**, sans sélecteur 
 | Documents du centre (types, numérotation, diffusion, accusés, PDF, charte) | terminé (à reprendre : P7) | 6993eee |
 | Ressources humaines (visites, formations, habillement, dossier numérique, rapports, tableau de bord) | terminé | 299bc67 |
 | 2FA : lien direct vers l'application sur téléphone | terminé | dd547fb |
-| 7. Prévisions POJ et écran de remise (kiosque) | à faire (P9) | — |
+| 7. Prévisions POJ et écran de remise (kiosque) | fait (P9.1) | `planning/tests/test_previsions.py` |
 | 8. Formation (catalogue, calendrier annuel) et consignes | à faire (P9) | — |
 | 9. Activité SPV et rapports d'activité | à faire (P9) | — |
 | 10. Industrialisation multi-centres, puis déploiement Coolify | à faire, en dernier | — |
@@ -392,7 +392,12 @@ Preuves P7 : `documents/tests/test_circuit.py` (15 tests) et `test_documents.py`
 Preuves P8 : `rh/tests/test_aptitude_sssm.py` (synthèse, écran et journal, non-divulgation sur 4 profils, requêtes stables quand l'effectif grossit) ; démo : 2 inaptitudes temporaires ajoutées si le centre n'en a pas ; contrôle visuel du tableau et de l'accueil du référent, clair et sombre, 0 erreur JavaScript.
 
 ### P9 — Incréments 7, 8 et 9
-- [ ] P9.1 Incrément 7 : seuils POJ et calcul prévisionnel, carte de chaleur, alertes et écran de remise en mode kiosque.
+- [x] P9.1 Incrément 7 : seuils POJ et calcul prévisionnel, carte de chaleur, alertes et écran de remise en mode kiosque.
+  - Seuils par saison : masque de mois sur l'objectif POJ, objectifs du même type et créneau sans chevauchement (D12). Preuve : `parametrage/tests/test_planning_centre.py::test_poj_saison_seche`.
+  - Calcul J à J+horizon (`poj.horizon_jours`, 30 par défaut, borné 1–60) : gardes affectées moins les affectations qui ne tiendront pas (absence, aptitude, compétence ou titre expirant avant la fin de la garde ; dérogation justifiée gardée), postes obligatoires vacants, disponibles non affectés, jours sans planning ; nombre de requêtes fixe. Preuve : `planning/tests/test_previsions.py` (tenu, absence, dérogation, expiration, horizon).
+  - Carte de chaleur jour × tranche de 2 h (couleur + icône + valeur + libellé accessible). Preuve : `test_carte_de_chaleur`, rendu clair et sombre.
+  - Alerte au chef de centre dans le délai `poj.anticipation_jours` (7 par défaut), une fois par niveau de manque, tâche Celery toutes les 6 h. Preuve : `test_alerte_au_chef_une_fois_par_manque`, `test_alerte_hors_delai_d_anticipation`.
+  - Écran de remise `/kiosque/` : garde en cours par engin, engins indisponibles, vérifications du jour, consignes (main courante, 72 h), confirmations des 3 prochains jours ; lecture seule, rafraîchi chaque minute, plannings publiés seulement (D13). Preuve : `test_kiosque`, `test_kiosque_masque_les_brouillons`, rendu sombre.
 - [ ] P9.2 Incrément 8, formation : le calendrier annuel des formations, avec le type, les dates et la modalité (chaque week-end, bloc sur une durée déterminée, en soirée), l'inscription, l'émargement et le suivi, en complétant le module RH.
 - [ ] P9.3 Incrément 8, consignes : notes de service et consignes de garde, avec accusés de lecture.
 - [ ] P9.4 Incrément 9 : compteurs d'activité SPV, état mensuel et export paie, rapport d'activité mensuel et annuel.
@@ -416,6 +421,8 @@ Preuves P8 : `rh/tests/test_aptitude_sssm.py` (synthèse, écran et journal, non
 | D9 | POJ par type d'engin : un objectif par type et par créneau ; effectif minimal par engin armé ; nombre d'engins à armer (vide : tous) | Deux engins d'un même type ne peuvent plus avoir des minimums différents | 2026-12-10 |
 | D10 | Armement type tenu par TYPE d'engin (cohérent avec H3/D9) et appliqué par défaut à chaque engin du type ; un engin peut recevoir une copie modifiable (surcharge), alignée ensuite sur le type après revue du différentiel. Les fiches « FPT SR » et « CCFM » sont **rattachées** aux types existants FPT et CCF (même engin, libellé historique gardé) plutôt que de créer des doublons ; « VSAV HR » et « VID » sont créés | Le code du type affiché reste FPT/CCF ; renommage possible dans Paramétrage sans perte | 2026-12-10 |
 | D11 | Un point de la fiche d'armement sans quantité (feux, niveaux, pneus) devient un « point de contrôle » jugé OK ou anomalie ; une quantité 0 lue sur la fiche signifie « non doté » : la ligne reste visible mais n'entre pas dans la fiche de vérification | Saisie de la quantité 0 possible à l'écran ; à corriger si un 0 était une erreur de lecture | 2026-12-10 |
+| D12 | POJ par saison : un masque de mois (12 chiffres) sur l'objectif ; plusieurs objectifs d'un même type et créneau type coexistent s'ils ne partagent aucun couple jour × mois (contrôle applicatif à l'enregistrement et à la réactivation, la base ne compare pas deux masques) | Plus de contrainte d'unicité en base sur (centre, type, créneau) | 2026-12-10 |
+| D13 | Écran de remise : page `/kiosque/` d'un compte du centre (un agent ou un compte dédié à l'écran), lecture seule, rafraîchissement par balise meta (aucun script, CSP intacte), plannings publiés seulement ; les prévisions, elles, comptent aussi les brouillons (c'est le planning voulu) | Pas de jeton d'affichage sans session : l'écran du centre reste connecté | 2026-12-10 |
 | D5 | Le déploiement Coolify passe en dernier, après l'incrément 10 | Les réglages de prod sont vérifiés par `check --deploy` simulé en attendant | 2026-12-09 |
 
 ## 7. RISKS
