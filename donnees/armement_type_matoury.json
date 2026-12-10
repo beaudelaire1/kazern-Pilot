@@ -1,0 +1,2772 @@
+{
+ "source": "fiche_armement_type.pdf (scan CamScanner, 12 pages), fourni par Masterjay le 2026-12-10",
+ "convention": "poste 'conducteur' = partie conducteur de la vérification ; 'equipier' = cellule, coffres, tiroirs. 'articles' = matériel avec quantité attendue ; 'controles' = points de contrôle sans quantité (OK / anomalie). 'contenants' = sous-emplacements (tiroir, sac, pochette, caisse, kit).",
+ "types": [
+  {
+   "type": "VSAV",
+   "fiche": "VSAV MATOURY, MAJ 12/03/2024",
+   "pages": [
+    1,
+    2,
+    3,
+    9
+   ],
+   "parties": {
+    "conducteur": [
+     {
+      "emplacement": "Cabine conducteur",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Carnet de bilan"
+       },
+       {
+        "quantite": 1,
+        "designation": "Lecteur de carte"
+       },
+       {
+        "quantite": 1,
+        "designation": "Carnet / feuilles de décharge"
+       },
+       {
+        "quantite": 1,
+        "designation": "Petite pince chef d'agrès"
+       },
+       {
+        "quantite": 1,
+        "designation": "Carnet échange matériel"
+       },
+       {
+        "quantite": 1,
+        "designation": "Plan parcellaire (secteur)"
+       },
+       {
+        "quantite": 1,
+        "designation": "Carnet de bord"
+       },
+       {
+        "quantite": 1,
+        "designation": "Projecteur avant"
+       },
+       {
+        "quantite": 1,
+        "designation": "Poste de radio OP / Poste de radio FM"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tablette LEGO"
+       }
+      ]
+     },
+     {
+      "emplacement": "Équipements électriques / organes de contrôle",
+      "controles": [
+       "Clignotant AV D/G",
+       "Avertisseur sonore de priorité « 2 tons »",
+       "Clignotant AR D/G",
+       "Avertisseur sonore de ville",
+       "Feux de position",
+       "Essuie-glace",
+       "Feu de route",
+       "Système de climatisation",
+       "Feux de croisement",
+       "Rétroviseur L/G",
+       "Antibrouillard AV/AR",
+       "Rétroviseur L/D",
+       "Feux de stop",
+       "Rétroviseur intérieur",
+       "Feux de recul",
+       "Éclairage cabine / Éclairage cellule",
+       "Feux de détresse",
+       "Éclairage plaque d'immatriculation",
+       "Feux de pénétration bleu",
+       "Gyrophare bleu AV / AR",
+       "Feux de gabarit AVG / AVD",
+       "Feux de gabarit ARG / ARD",
+       "Feux de gabarit milieu G / D",
+       "Flash jaune AR"
+      ]
+     },
+     {
+      "emplacement": "Système indicateur",
+      "controles": [
+       "Indicateur niveau de carburant",
+       "Ind. de changement de direction",
+       "Ind. de niveau de l'AdBlue",
+       "Ind. feux de détresse",
+       "Témoin de charge batterie",
+       "Ind. kilométrique",
+       "Ind. témoin portière AV / AR",
+       "Alarme de recul"
+      ]
+     },
+     {
+      "emplacement": "Système de frein",
+      "controles": [
+       "Contrôle point fixe",
+       "Frein à main",
+       "Résistance pédale"
+      ]
+     },
+     {
+      "emplacement": "Vérification des niveaux / absence de fuite",
+      "controles": [
+       "Carburant",
+       "Eau de refroidissement",
+       "Huile moteur",
+       "Huile de direction",
+       "AdBlue",
+       "Lave-glace"
+      ]
+     },
+     {
+      "emplacement": "État des pneus",
+      "controles": [
+       "Roue de secours",
+       "Gonflage",
+       "Cric + sac à outils",
+       "État des pneus",
+       "Serrage des écrous",
+       "État batterie"
+      ]
+     },
+     {
+      "emplacement": "Carrosserie",
+      "controles": [
+       "État de la carrosserie",
+       "État pare-brise",
+       "Déformation",
+       "Fenêtres latérales et arrière",
+       "État véhicule remisé",
+       "Rayure"
+      ]
+     },
+     {
+      "emplacement": "Autres",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Extincteur ABC"
+       },
+       {
+        "quantite": 1,
+        "designation": "Valise (2) araignées volants"
+       },
+       {
+        "quantite": 1,
+        "designation": "Valise airbag passager"
+       },
+       {
+        "quantite": 1,
+        "designation": "Triangle de présignalisation + cales"
+       },
+       {
+        "quantite": 6,
+        "designation": "Cônes de Lübeck"
+       },
+       {
+        "quantite": 1,
+        "designation": "Lot de sauvetage"
+       },
+       {
+        "quantite": 1,
+        "designation": "Sabre"
+       },
+       {
+        "quantite": 1,
+        "designation": "Détecteur CO2"
+       }
+      ]
+     }
+    ],
+    "equipier": [
+     {
+      "emplacement": "Cellule sanitaire",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Plan de travail horizontal"
+       },
+       {
+        "quantite": 1,
+        "designation": "Plan de travail latéral"
+       },
+       {
+        "quantite": 1,
+        "designation": "Climatisation"
+       },
+       {
+        "quantite": 2,
+        "designation": "Sièges"
+       },
+       {
+        "quantite": 1,
+        "designation": "Chariot de transport « Brancard principal »"
+       },
+       {
+        "quantite": 1,
+        "designation": "Chaise porteuse"
+       },
+       {
+        "quantite": 1,
+        "designation": "Support brancard central"
+       },
+       {
+        "quantite": 1,
+        "designation": "Matelas à dépression"
+       },
+       {
+        "quantite": 1,
+        "designation": "Chariot de transport « Brancard secondaire »"
+       },
+       {
+        "quantite": 1,
+        "designation": "Support brancard latéral"
+       },
+       {
+        "quantite": 1,
+        "designation": "Plan dur avec têtière d'immobilisation et brides de sécurité"
+       },
+       {
+        "quantite": 1,
+        "designation": "Portoir de type cuiller"
+       },
+       {
+        "quantite": 1,
+        "designation": "Portoir souple ou matelas de transfert"
+       },
+       {
+        "quantite": 1,
+        "designation": "Dispositif de traction des membres inférieurs"
+       },
+       {
+        "quantite": 1,
+        "designation": "Jeu d'attelles pour fractures de membres"
+       },
+       {
+        "quantite": 1,
+        "designation": "Dispositif d'immobilisation en extension de la partie haute du rachis « ACT »"
+       },
+       {
+        "quantite": 1,
+        "designation": "Aspirateur de mucosités"
+       },
+       {
+        "quantite": 1,
+        "designation": "Chargeur"
+       }
+      ],
+      "contenants": [
+       {
+        "emplacement": "Kit brûlures",
+        "articles": [
+         {
+          "quantite": 2,
+          "designation": "Compresses water gel petite"
+         },
+         {
+          "quantite": 1,
+          "designation": "Compresses water gel grande"
+         },
+         {
+          "quantite": 1,
+          "designation": "Compresses water gel masque"
+         },
+         {
+          "quantite": 2,
+          "designation": "Gants stériles T8"
+         }
+        ]
+       },
+       {
+        "emplacement": "Kit membres sectionnés",
+        "articles": [
+         {
+          "quantite": 6,
+          "designation": "Poches de froid"
+         },
+         {
+          "quantite": 1,
+          "designation": "Sac membre sectionné doigt"
+         },
+         {
+          "quantite": 1,
+          "designation": "Sac membre sectionné mains / pieds"
+         },
+         {
+          "quantite": 1,
+          "designation": "Sac membre sectionné bras / ½ jambe"
+         }
+        ]
+       },
+       {
+        "emplacement": "Défibrillateur semi-automatique « DSA »",
+        "articles": [
+         {
+          "quantite": 2,
+          "designation": "Électrodes « Adulte »"
+         },
+         {
+          "quantite": 2,
+          "designation": "Sachets de compresses 7,5"
+         },
+         {
+          "quantite": 1,
+          "designation": "Électrodes « Enfant »"
+         },
+         {
+          "quantite": 2,
+          "designation": "Rasoirs jetables"
+         },
+         {
+          "quantite": 1,
+          "designation": "Fiche de procédure n°18"
+         }
+        ]
+       },
+       {
+        "emplacement": "Sac à dos médical avec bouteille d'O2",
+        "articles": [
+         {
+          "quantite": 1,
+          "designation": "Bouteille d'O2 de 5 L"
+         },
+         {
+          "quantite": 1,
+          "designation": "Collier cervical « Adulte »"
+         },
+         {
+          "quantite": 1,
+          "designation": "Collier cervical « Enfant »"
+         }
+        ],
+        "contenants": [
+         {
+          "emplacement": "Pochette externe droite",
+          "articles": [
+           {
+            "quantite": 1,
+            "designation": "BAVU adulte à usage unique"
+           },
+           {
+            "quantite": 1,
+            "designation": "BAVU enfant à usage unique"
+           },
+           {
+            "quantite": 1,
+            "designation": "BAVU pédiatrique à usage unique"
+           },
+           {
+            "quantite": 1,
+            "designation": "Masque haute concentration « Adulte »"
+           },
+           {
+            "quantite": 1,
+            "designation": "Masque haute concentration « Enfant »"
+           }
+          ]
+         },
+         {
+          "emplacement": "Pochette externe gauche",
+          "articles": [
+           {
+            "quantite": 1,
+            "designation": "Aspirateur de mucosités manuel"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°00"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°0"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°1"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°1,5"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°2"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°3"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°4"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°5"
+           },
+           {
+            "quantite": 2,
+            "designation": "Sonde d'aspiration buccale CH 26"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "emplacement": "Sac à dos médical",
+        "contenants": [
+         {
+          "emplacement": "Pochette verte",
+          "couleur": "verte",
+          "articles": [
+           {
+            "quantite": 1,
+            "designation": "Antiseptique"
+           },
+           {
+            "quantite": 1,
+            "designation": "Ciseau Gesco"
+           },
+           {
+            "quantite": 1,
+            "designation": "Sparadrap en rouleau"
+           },
+           {
+            "quantite": 8,
+            "designation": "Sachets compresses 7,5"
+           },
+           {
+            "quantite": 2,
+            "designation": "Sérums physiologiques 0,9 %"
+           }
+          ]
+         },
+         {
+          "emplacement": "Pochette rouge",
+          "couleur": "rouge",
+          "articles": [
+           {
+            "quantite": 1,
+            "designation": "Couverture de survie"
+           },
+           {
+            "quantite": 20,
+            "designation": "Gants non stériles"
+           },
+           {
+            "quantite": 5,
+            "designation": "Masques chirurgicaux"
+           }
+          ]
+         },
+         {
+          "emplacement": "Pochette jaune",
+          "couleur": "jaune",
+          "articles": [
+           {
+            "quantite": 1,
+            "designation": "Bande de 5 cm"
+           },
+           {
+            "quantite": 1,
+            "designation": "Bande de 10 cm"
+           },
+           {
+            "quantite": 1,
+            "designation": "Bande adhésive élastique de 6 cm"
+           },
+           {
+            "quantite": 1,
+            "designation": "Champ stérile papier"
+           },
+           {
+            "quantite": 1,
+            "designation": "Coupe hémo « Coussin hémostatique »"
+           },
+           {
+            "quantite": 1,
+            "designation": "Pansement absorbant"
+           },
+           {
+            "quantite": 2,
+            "designation": "Écharpes triangulaires"
+           }
+          ]
+         }
+        ],
+        "articles": [
+         {
+          "quantite": 1,
+          "designation": "Capteur « Adulte »"
+         },
+         {
+          "quantite": 1,
+          "designation": "Capteur « Enfant »"
+         },
+         {
+          "quantite": 1,
+          "designation": "Capteur « Nourrisson »"
+         },
+         {
+          "quantite": 1,
+          "designation": "Saturomètre"
+         },
+         {
+          "quantite": 1,
+          "designation": "Tensiomètre électronique"
+         },
+         {
+          "quantite": 1,
+          "designation": "Brassard"
+         },
+         {
+          "quantite": 1,
+          "designation": "Glucomètre + 5 lancettes"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "emplacement": "Tiroir n°1",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Antiseptique Biseptine"
+       },
+       {
+        "quantite": 1,
+        "designation": "Antiseptique Dakin"
+       },
+       {
+        "quantite": 1,
+        "designation": "Coussin hémostatique"
+       },
+       {
+        "quantite": 1,
+        "designation": "Paire de ciseaux chirurgicaux"
+       },
+       {
+        "quantite": 1,
+        "designation": "Bande élastique 6 cm"
+       },
+       {
+        "quantite": 2,
+        "designation": "Pansements absorbants"
+       },
+       {
+        "quantite": 2,
+        "designation": "Bandes Velpeau de 10 cm"
+       },
+       {
+        "quantite": 2,
+        "designation": "Bandes Velpeau de 5 cm"
+       },
+       {
+        "quantite": 2,
+        "designation": "Écharpes triangulaires"
+       },
+       {
+        "quantite": 25,
+        "designation": "Compresses de 7,5"
+       },
+       {
+        "quantite": 3,
+        "designation": "Sérum physiologique"
+       },
+       {
+        "quantite": 1,
+        "designation": "Garrot"
+       },
+       {
+        "quantite": 2,
+        "designation": "Champ stérile papier"
+       },
+       {
+        "quantite": 2,
+        "designation": "Couverture isothermique"
+       },
+       {
+        "quantite": 1,
+        "designation": "Sparadrap"
+       }
+      ]
+     },
+     {
+      "emplacement": "Tiroir n°2",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Sonde d'aspiration"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tubulure"
+       },
+       {
+        "quantite": 1,
+        "designation": "Poche d'aspiration"
+       },
+       {
+        "quantite": 4,
+        "designation": "Masques à haute concentration « adulte »"
+       },
+       {
+        "quantite": 2,
+        "designation": "Masques à haute concentration « enfant »"
+       }
+      ]
+     },
+     {
+      "emplacement": "Tiroir n°3",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Filet tubulaire T1"
+       },
+       {
+        "quantite": 1,
+        "designation": "Filet tubulaire T4"
+       },
+       {
+        "quantite": 1,
+        "designation": "Filet tubulaire T5"
+       },
+       {
+        "quantite": 2,
+        "designation": "Haricots"
+       }
+      ]
+     },
+     {
+      "emplacement": "Tiroir n°4",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Rouleau de sacs poubelle jaunes « DASRI »"
+       },
+       {
+        "quantite": 1,
+        "designation": "Rouleau de sacs poubelle blancs"
+       },
+       {
+        "quantite": 2,
+        "designation": "Paires de lunettes antiprojections"
+       },
+       {
+        "quantite": 1,
+        "designation": "Filtre antibactérien"
+       },
+       {
+        "quantite": 3,
+        "designation": "Lingettes « hygiène » blanches (surface)"
+       },
+       {
+        "quantite": 2,
+        "designation": "Lingettes jaunes « sol »"
+       }
+      ]
+     },
+     {
+      "emplacement": "Tiroir n°5",
+      "articles": [
+       {
+        "quantite": 2,
+        "designation": "Draps antifeu"
+       }
+      ]
+     },
+     {
+      "emplacement": "Compartiment de rangement latéral gauche",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Ceinture pelvienne"
+       },
+       {
+        "quantite": 1,
+        "designation": "Kit NOVI"
+       },
+       {
+        "quantite": 1,
+        "designation": "Boîte de gants S"
+       },
+       {
+        "quantite": 1,
+        "designation": "Boîte de gants M"
+       },
+       {
+        "quantite": 1,
+        "designation": "Boîte de gants L"
+       },
+       {
+        "quantite": 1,
+        "designation": "Boîte de gants XL"
+       },
+       {
+        "quantite": 3,
+        "designation": "Colliers cervicaux « adulte »"
+       },
+       {
+        "quantite": 2,
+        "designation": "Colliers cervicaux « enfant »"
+       },
+       {
+        "quantite": 1,
+        "designation": "Kit accouchement"
+       },
+       {
+        "quantite": 1,
+        "designation": "Kit hémorragique"
+       },
+       {
+        "quantite": 3,
+        "designation": "Kits risque de contamination"
+       },
+       {
+        "quantite": 1,
+        "designation": "AES"
+       }
+      ]
+     },
+     {
+      "emplacement": "Compartiment de rangement latéral droit",
+      "articles": [
+       {
+        "quantite": 3,
+        "designation": "Draps à usage unique"
+       },
+       {
+        "quantite": 1,
+        "designation": "Paire de têtières d'immobilisation"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "VSAV HR",
+   "fiche": "VASHR 002 (GT 576 TQ) MATOURY, MAJ 12/03/2024",
+   "pages": [
+    9,
+    8
+   ],
+   "parties": {
+    "conducteur": [
+     {
+      "emplacement": "Cabine conducteur",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Carnet de bilan"
+       },
+       {
+        "quantite": 1,
+        "designation": "Lecteur de carte"
+       },
+       {
+        "quantite": 1,
+        "designation": "Carnet / feuilles de décharge"
+       },
+       {
+        "quantite": 1,
+        "designation": "Petite pince chef d'agrès"
+       },
+       {
+        "quantite": 1,
+        "designation": "Carnet échange matériel"
+       },
+       {
+        "quantite": 1,
+        "designation": "Plan parcellaire (secteur)"
+       },
+       {
+        "quantite": 1,
+        "designation": "Carnet de bord"
+       },
+       {
+        "quantite": 1,
+        "designation": "Projecteur avant"
+       },
+       {
+        "quantite": 1,
+        "designation": "Poste de radio OP / Poste de radio FM"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tablette LEGO"
+       }
+      ]
+     },
+     {
+      "emplacement": "Équipements électriques / organes de contrôle",
+      "controles": [
+       "Clignotant AV D/G",
+       "Avertisseur sonore de priorité « 2 tons »",
+       "Clignotant AR D/G",
+       "Avertisseur sonore de ville",
+       "Feux de position",
+       "Essuie-glace",
+       "Feu de route",
+       "Système de climatisation",
+       "Feux de croisement",
+       "Rétroviseur L/G",
+       "Antibrouillard AV/AR",
+       "Rétroviseur L/D",
+       "Feux de stop",
+       "Rétroviseur intérieur",
+       "Feux de recul",
+       "Éclairage cabine / Éclairage cellule",
+       "Feux de détresse",
+       "Éclairage plaque d'immatriculation",
+       "Feux de pénétration bleu",
+       "Gyrophare bleu AV / AR",
+       "Feux de gabarit AVG / AVD",
+       "Feux de gabarit ARG / ARD",
+       "Feux de gabarit milieu G / D",
+       "Flash jaune AR"
+      ]
+     },
+     {
+      "emplacement": "Système indicateur",
+      "controles": [
+       "Indicateur niveau de carburant",
+       "Ind. de changement de direction",
+       "Ind. de niveau de l'AdBlue",
+       "Ind. feux de détresse",
+       "Témoin de charge batterie",
+       "Ind. kilométrique",
+       "Ind. témoin portière AV / AR",
+       "Alarme de recul"
+      ]
+     },
+     {
+      "emplacement": "Système de frein",
+      "controles": [
+       "Contrôle point fixe",
+       "Frein à main",
+       "Résistance pédale"
+      ]
+     },
+     {
+      "emplacement": "Vérification des niveaux / absence de fuite",
+      "controles": [
+       "Carburant",
+       "Eau de refroidissement",
+       "Huile moteur",
+       "Huile de direction",
+       "AdBlue",
+       "Lave-glace"
+      ]
+     },
+     {
+      "emplacement": "État des pneus",
+      "controles": [
+       "Roue de secours",
+       "Gonflage",
+       "Cric + sac à outils",
+       "État des pneus",
+       "Serrage des écrous",
+       "État batterie"
+      ]
+     },
+     {
+      "emplacement": "Carrosserie",
+      "controles": [
+       "État de la carrosserie",
+       "État pare-brise",
+       "Déformation",
+       "Fenêtres latérales et arrière",
+       "État véhicule remisé",
+       "Rayure"
+      ]
+     },
+     {
+      "emplacement": "Autres",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Extincteur ABC"
+       },
+       {
+        "quantite": 1,
+        "designation": "Valise (2) araignées volants"
+       },
+       {
+        "quantite": 1,
+        "designation": "Valise airbag passager"
+       },
+       {
+        "quantite": 1,
+        "designation": "Triangle de présignalisation + cales"
+       },
+       {
+        "quantite": 6,
+        "designation": "Cônes de Lübeck"
+       },
+       {
+        "quantite": 1,
+        "designation": "Lot de sauvetage"
+       },
+       {
+        "quantite": 1,
+        "designation": "Sabre"
+       },
+       {
+        "quantite": 1,
+        "designation": "Détecteur CO2"
+       }
+      ]
+     }
+    ],
+    "equipier": [
+     {
+      "emplacement": "Cellule sanitaire",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Plan de travail horizontal"
+       },
+       {
+        "quantite": 1,
+        "designation": "Plan de travail latéral"
+       },
+       {
+        "quantite": 1,
+        "designation": "Climatisation"
+       },
+       {
+        "quantite": 2,
+        "designation": "Sièges"
+       },
+       {
+        "quantite": 1,
+        "designation": "Chariot de transport « Brancard principal »"
+       },
+       {
+        "quantite": 1,
+        "designation": "Chaise porteuse"
+       },
+       {
+        "quantite": 1,
+        "designation": "Support brancard"
+       },
+       {
+        "quantite": 1,
+        "designation": "Matelas à dépression"
+       },
+       {
+        "quantite": 1,
+        "designation": "Plan dur avec têtière d'immobilisation et brides de sécurité"
+       },
+       {
+        "quantite": 1,
+        "designation": "Portoir de type cuiller"
+       },
+       {
+        "quantite": 1,
+        "designation": "Portoir souple ou matelas de transfert"
+       },
+       {
+        "quantite": 1,
+        "designation": "Dispositif de traction des membres inférieurs"
+       },
+       {
+        "quantite": 1,
+        "designation": "Jeu d'attelles pour fractures de membres"
+       },
+       {
+        "quantite": 1,
+        "designation": "Dispositif d'immobilisation en extension de la partie haute du rachis « ACT »"
+       },
+       {
+        "quantite": 3,
+        "designation": "Colliers cervicaux « Adulte »"
+       },
+       {
+        "quantite": 2,
+        "designation": "Colliers cervicaux « Enfant »"
+       }
+      ],
+      "contenants": [
+       {
+        "emplacement": "Kit brûlures",
+        "articles": [
+         {
+          "quantite": 2,
+          "designation": "Compresses water gel petite"
+         },
+         {
+          "quantite": 1,
+          "designation": "Compresses water gel grande"
+         },
+         {
+          "quantite": 1,
+          "designation": "Compresses water gel masque"
+         },
+         {
+          "quantite": 2,
+          "designation": "Gants stériles T8"
+         }
+        ]
+       },
+       {
+        "emplacement": "Kit membres sectionnés",
+        "articles": [
+         {
+          "quantite": 6,
+          "designation": "Poches de froid"
+         },
+         {
+          "quantite": 1,
+          "designation": "Sac membre sectionné doigt"
+         },
+         {
+          "quantite": 1,
+          "designation": "Sac membre sectionné mains / pieds"
+         },
+         {
+          "quantite": 1,
+          "designation": "Sac membre sectionné bras / ½ jambe"
+         }
+        ]
+       },
+       {
+        "emplacement": "Défibrillateur semi-automatique « DSA »",
+        "articles": [
+         {
+          "quantite": 2,
+          "designation": "Électrodes « Adulte »"
+         },
+         {
+          "quantite": 2,
+          "designation": "Sachets de compresses 7,5"
+         },
+         {
+          "quantite": 1,
+          "designation": "Électrodes « Enfant »"
+         },
+         {
+          "quantite": 2,
+          "designation": "Rasoirs jetables"
+         },
+         {
+          "quantite": 1,
+          "designation": "Fiche de procédure n°18"
+         }
+        ]
+       },
+       {
+        "emplacement": "Sac à dos médical avec bouteille d'O2",
+        "articles": [
+         {
+          "quantite": 1,
+          "designation": "Bouteille d'O2 de 5 L"
+         },
+         {
+          "quantite": 1,
+          "designation": "Collier cervical « Adulte »"
+         },
+         {
+          "quantite": 1,
+          "designation": "Collier cervical « Enfant »"
+         }
+        ],
+        "contenants": [
+         {
+          "emplacement": "Pochette externe droite",
+          "articles": [
+           {
+            "quantite": 1,
+            "designation": "BAVU adulte à usage unique"
+           },
+           {
+            "quantite": 1,
+            "designation": "BAVU enfant à usage unique"
+           },
+           {
+            "quantite": 1,
+            "designation": "BAVU pédiatrique à usage unique"
+           },
+           {
+            "quantite": 1,
+            "designation": "Masque haute concentration « Adulte »"
+           },
+           {
+            "quantite": 1,
+            "designation": "Masque haute concentration « Adulte » (2e, voir note)"
+           }
+          ]
+         },
+         {
+          "emplacement": "Pochette externe gauche",
+          "articles": [
+           {
+            "quantite": 1,
+            "designation": "Aspirateur de mucosités manuel"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°00"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°0"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°1"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°1,5"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°2"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°3"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°4"
+           },
+           {
+            "quantite": 1,
+            "designation": "Canule de Guedel n°5"
+           },
+           {
+            "quantite": 2,
+            "designation": "Sonde d'aspiration buccale CH 26"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "emplacement": "Sac à dos médical",
+        "contenants": [
+         {
+          "emplacement": "Pochette verte",
+          "couleur": "verte",
+          "articles": [
+           {
+            "quantite": 1,
+            "designation": "Antiseptique"
+           },
+           {
+            "quantite": 1,
+            "designation": "Ciseau Gesco"
+           },
+           {
+            "quantite": 1,
+            "designation": "Sparadrap en rouleau"
+           },
+           {
+            "quantite": 8,
+            "designation": "Sachets compresses 7,5"
+           },
+           {
+            "quantite": 2,
+            "designation": "Sérums physiologiques 0,9 %"
+           }
+          ]
+         },
+         {
+          "emplacement": "Pochette rouge",
+          "couleur": "rouge",
+          "articles": [
+           {
+            "quantite": 1,
+            "designation": "Couverture de survie"
+           },
+           {
+            "quantite": 20,
+            "designation": "Gants non stériles"
+           },
+           {
+            "quantite": 5,
+            "designation": "Masques chirurgicaux"
+           }
+          ]
+         },
+         {
+          "emplacement": "Pochette jaune",
+          "couleur": "jaune",
+          "articles": [
+           {
+            "quantite": 1,
+            "designation": "Bande de 5 cm"
+           },
+           {
+            "quantite": 1,
+            "designation": "Bande de 10 cm"
+           },
+           {
+            "quantite": 1,
+            "designation": "Bande adhésive élastique de 6 cm"
+           },
+           {
+            "quantite": 1,
+            "designation": "Champ stérile papier"
+           },
+           {
+            "quantite": 1,
+            "designation": "Coupe hémo « Coussin hémostatique »"
+           },
+           {
+            "quantite": 1,
+            "designation": "Pansement absorbant"
+           },
+           {
+            "quantite": 2,
+            "designation": "Écharpes triangulaires"
+           }
+          ]
+         }
+        ],
+        "articles": [
+         {
+          "quantite": 1,
+          "designation": "Capteur « Adulte »"
+         },
+         {
+          "quantite": 1,
+          "designation": "Capteur « Enfant »"
+         },
+         {
+          "quantite": 1,
+          "designation": "Capteur « Nourrisson »"
+         },
+         {
+          "quantite": 1,
+          "designation": "Saturomètre"
+         },
+         {
+          "quantite": 1,
+          "designation": "Tensiomètre électronique"
+         },
+         {
+          "quantite": 1,
+          "designation": "Brassard"
+         },
+         {
+          "quantite": 1,
+          "designation": "Glucomètre + 5 lancettes"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "FPT SR",
+   "fiche": "FPT SR GJ-257-QS ID 187, MAJ 23/10/2024",
+   "pages": [
+    4,
+    7,
+    8
+   ],
+   "parties": {
+    "conducteur": [
+     {
+      "emplacement": "Cabine conducteur",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Détecteur de CO2"
+       },
+       {
+        "quantite": 1,
+        "designation": "Lecteur de carte"
+       },
+       {
+        "quantite": 0,
+        "designation": "Petite bouteille ARI + masque"
+       },
+       {
+        "quantite": 0,
+        "designation": "Petite bouteille de recharge"
+       },
+       {
+        "quantite": 1,
+        "designation": "Petite pince chef d'agrès"
+       },
+       {
+        "quantite": 0,
+        "designation": "Plan parcellaire"
+       },
+       {
+        "quantite": 1,
+        "designation": "Poste de radio"
+       },
+       {
+        "quantite": 1,
+        "designation": "Projecteur avant"
+       },
+       {
+        "quantite": 0,
+        "designation": "Tablette LEGO"
+       }
+      ]
+     },
+     {
+      "emplacement": "Équipements électriques / organes de contrôle",
+      "controles": [
+       "Clignotant AR D/G",
+       "Clignotant AV D/G",
+       "Feux de croisement",
+       "Feux de position",
+       "Antibrouillard AV/AR",
+       "Feux de recul",
+       "Feu de route",
+       "Feux de pénétration bleu",
+       "Feux de stop",
+       "Feux de gabarit AVG / AVD",
+       "Feux de détresse",
+       "Feux de gabarit milieu G / D",
+       "Feux de zone",
+       "Feux de gabarit ARG / ARD",
+       "Klaxons 2 tons",
+       "Klaxons de ville",
+       "Haut-parleur avant",
+       "Haut-parleur arrière",
+       "Essuie-glace",
+       "Flash AR jaune",
+       "Tri-flash",
+       "Gyrophare bleu AV / AR",
+       "Système de climatisation",
+       "Éclairage bas de porte ARG / ARD",
+       "Éclairage bas de porte AVG / AVD",
+       "Éclairage cabine",
+       "Éclairage des coffres",
+       "Éclairage plaque",
+       "Ind. de changement de direction",
+       "Ind. niveau de carburant",
+       "Ind. de niveau de l'AdBlue",
+       "Ind. niveau pression d'air",
+       "Rétroviseur d'accostage",
+       "Rétroviseur grand angle G/D",
+       "Rétroviseur avant",
+       "Témoin de charge batterie"
+      ]
+     },
+     {
+      "emplacement": "Système de frein",
+      "controles": [
+       "Contrôle point fixe",
+       "Frein à main",
+       "Résistance pédale"
+      ]
+     },
+     {
+      "emplacement": "Carrosserie",
+      "controles": [
+       "État de la carrosserie",
+       "État pare-brise",
+       "Déformation",
+       "Rayure"
+      ]
+     },
+     {
+      "emplacement": "Pompe",
+      "controles": [
+       "Contrôle refoulement",
+       "Enclenchement pompe",
+       "Amorceur aspiration",
+       "Niveau de la citerne"
+      ]
+     },
+     {
+      "emplacement": "Autres",
+      "controles": [
+       "Carnet de bord",
+       "Amarrage échelles",
+       "Roue de secours",
+       "Mât d'éclairage"
+      ]
+     },
+     {
+      "emplacement": "Absence de fuite",
+      "controles": [
+       "Carburant",
+       "Eau de refroidissement",
+       "Huile moteur",
+       "Huile de direction"
+      ]
+     },
+     {
+      "emplacement": "État des pneus",
+      "controles": [
+       "Cric + sac à outils",
+       "Gonflage",
+       "Serrage des écrous",
+       "État des pneus"
+      ]
+     }
+    ],
+    "equipier": [
+     {
+      "emplacement": "Coffre avant droit",
+      "articles": [
+       {
+        "quantite": 4,
+        "designation": "Aspiraux"
+       },
+       {
+        "quantite": 1,
+        "designation": "Gaffe + rallonge"
+       },
+       {
+        "quantite": 14,
+        "designation": "Jeux de cales"
+       },
+       {
+        "quantite": 1,
+        "designation": "Pioche"
+       },
+       {
+        "quantite": 1,
+        "designation": "Fourche courbée"
+       },
+       {
+        "quantite": 1,
+        "designation": "Pelle maçon"
+       },
+       {
+        "quantite": 1,
+        "designation": "Masse"
+       },
+       {
+        "quantite": 1,
+        "designation": "Scie bois"
+       },
+       {
+        "quantite": 1,
+        "designation": "Scie bûcheron"
+       },
+       {
+        "quantite": 1,
+        "designation": "Coupe-boulon"
+       },
+       {
+        "quantite": 1,
+        "designation": "Grande pince"
+       },
+       {
+        "quantite": 1,
+        "designation": "Clé de barrage"
+       },
+       {
+        "quantite": 1,
+        "designation": "Canne plongeuse"
+       },
+       {
+        "quantite": 1,
+        "designation": "Hache"
+       },
+       {
+        "quantite": 2,
+        "designation": "Sacs produit absorbant"
+       },
+       {
+        "quantite": 1,
+        "designation": "Cisaille + batterie"
+       },
+       {
+        "quantite": 1,
+        "designation": "Écarteur + batterie"
+       },
+       {
+        "quantite": 2,
+        "designation": "Vérins + batterie"
+       },
+       {
+        "quantite": 1,
+        "designation": "Rallonge vérin"
+       }
+      ],
+      "contenants": [
+       {
+        "emplacement": "Kit de levage",
+        "articles": [
+         {
+          "quantite": 1,
+          "designation": "Commande"
+         },
+         {
+          "quantite": 2,
+          "designation": "Flexibles"
+         },
+         {
+          "quantite": 2,
+          "designation": "Vannes d'arrêt"
+         },
+         {
+          "quantite": 1,
+          "designation": "Manomètre"
+         }
+        ]
+       },
+       {
+        "emplacement": "Valise scie sabre",
+        "articles": [
+         {
+          "quantite": 1,
+          "designation": "Batterie"
+         },
+         {
+          "quantite": 1,
+          "designation": "Chargeur"
+         },
+         {
+          "quantite": 1,
+          "designation": "Lame"
+         },
+         {
+          "quantite": 1,
+          "designation": "Scie à batterie"
+         }
+        ]
+       },
+       {
+        "emplacement": "Balais cantonnier",
+        "articles": [
+         {
+          "quantite": 1,
+          "designation": "Balai cantonnier petite taille"
+         },
+         {
+          "quantite": 1,
+          "designation": "Balai cantonnier grande taille"
+         }
+        ]
+       },
+       {
+        "emplacement": "Kit chaîne de désinca",
+        "articles": [
+         {
+          "quantite": 2,
+          "designation": "Chaînes"
+         },
+         {
+          "quantite": 6,
+          "designation": "Sabots"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "emplacement": "Coffre milieu droit",
+      "articles": [
+       {
+        "quantite": 6,
+        "designation": "Kits NRBC"
+       },
+       {
+        "quantite": 2,
+        "designation": "Élingues 6 T"
+       },
+       {
+        "quantite": 2,
+        "designation": "Boudins absorbants"
+       },
+       {
+        "quantite": 2,
+        "designation": "Lots de sauvetage"
+       },
+       {
+        "quantite": 1,
+        "designation": "Coussin de levage"
+       },
+       {
+        "quantite": 1,
+        "designation": "Protection airbag petite taille"
+       },
+       {
+        "quantite": 2,
+        "designation": "Protection airbag grande taille"
+       },
+       {
+        "quantite": 2,
+        "designation": "Protection airbag passager"
+       },
+       {
+        "quantite": 1,
+        "designation": "Bouteille d'air 300 b"
+       },
+       {
+        "quantite": 4,
+        "designation": "Sangles"
+       },
+       {
+        "quantite": 2,
+        "designation": "Cordelettes à cliquet"
+       },
+       {
+        "quantite": 2,
+        "designation": "Rhinos evac-2"
+       },
+       {
+        "quantite": 1,
+        "designation": "Sac de protection désinca"
+       }
+      ],
+      "contenants": [
+       {
+        "emplacement": "Kit tire-fort 10 T",
+        "articles": [
+         {
+          "quantite": 1,
+          "designation": "Câble tire-fort"
+         },
+         {
+          "quantite": 2,
+          "designation": "Manilles 4 t"
+         },
+         {
+          "quantite": 1,
+          "designation": "Barre tire-fort"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "emplacement": "Coffre arrière droit",
+      "articles": [
+       {
+        "quantite": 4,
+        "designation": "Tuyaux 45"
+       },
+       {
+        "quantite": 4,
+        "designation": "Tuyaux 70"
+       },
+       {
+        "quantite": 2,
+        "designation": "Tuyaux 100"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tuyau remplissage citerne"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tuyau lavage proportionneur"
+       },
+       {
+        "quantite": 1,
+        "designation": "Kit coupe-pédale"
+       },
+       {
+        "quantite": 2,
+        "designation": "Cales en escalier"
+       }
+      ]
+     },
+     {
+      "emplacement": "Arrière",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Dévidoir + 2 tri-flash"
+       },
+       {
+        "quantite": 14,
+        "designation": "Cônes de Lübeck"
+       },
+       {
+        "quantite": 1,
+        "designation": "Dévidoir tuyaux 70"
+       },
+       {
+        "quantite": 1,
+        "designation": "Division mixte 65/65 2x40"
+       },
+       {
+        "quantite": 1,
+        "designation": "LDT électrique"
+       },
+       {
+        "quantite": 2,
+        "designation": "Tricoises"
+       },
+       {
+        "quantite": 1,
+        "designation": "Manivelle de secours LDT"
+       },
+       {
+        "quantite": 1,
+        "designation": "Crépine"
+       },
+       {
+        "quantite": 1,
+        "designation": "Flotteur"
+       }
+      ]
+     },
+     {
+      "emplacement": "Plateforme",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Échelle à coulisse"
+       },
+       {
+        "quantite": 1,
+        "designation": "Échelle à crochet"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tri-flash motorisé"
+       },
+       {
+        "quantite": 1,
+        "designation": "Coffre + tuyaux en écheveaux"
+       },
+       {
+        "quantite": 1,
+        "designation": "Échafaudage + barre de protection"
+       }
+      ]
+     },
+     {
+      "emplacement": "Coffre arrière gauche",
+      "articles": [
+       {
+        "quantite": 6,
+        "designation": "Tuyaux 45"
+       },
+       {
+        "quantite": 6,
+        "designation": "Tuyaux 70"
+       },
+       {
+        "quantite": 1,
+        "designation": "Clé à bougie"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tronçonneuse + 2 casques"
+       },
+       {
+        "quantite": 1,
+        "designation": "Disqueuse thermique + 1 casque"
+       },
+       {
+        "quantite": 1,
+        "designation": "Sabre + pochette"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tricoises"
+       }
+      ]
+     },
+     {
+      "emplacement": "Coffre milieu gauche",
+      "articles": [
+       {
+        "quantite": 2,
+        "designation": "Bâches 12/8"
+       },
+       {
+        "quantite": 2,
+        "designation": "Pantalons protection découpe"
+       },
+       {
+        "quantite": 2,
+        "designation": "Paires de gants"
+       },
+       {
+        "quantite": 2,
+        "designation": "Lignes guides"
+       },
+       {
+        "quantite": 1,
+        "designation": "Coude d'alimentation AR DN100"
+       },
+       {
+        "quantite": 1,
+        "designation": "Coude raccord Keyser DN100"
+       },
+       {
+        "quantite": 2,
+        "designation": "Bouchons obturateurs 65"
+       },
+       {
+        "quantite": 1,
+        "designation": "Bouchon obturateur 100"
+       },
+       {
+        "quantite": 1,
+        "designation": "Collecteur"
+       },
+       {
+        "quantite": 1,
+        "designation": "Retenue 100/2×65"
+       },
+       {
+        "quantite": 1,
+        "designation": "LDJR 1000"
+       },
+       {
+        "quantite": 1,
+        "designation": "Clé fédérale"
+       },
+       {
+        "quantite": 1,
+        "designation": "Clé de contre-barrage"
+       },
+       {
+        "quantite": 2,
+        "designation": "Tuyaux en écheveaux en Z"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tuyau en écheveaux en O 45"
+       },
+       {
+        "quantite": 1,
+        "designation": "LDV 500"
+       }
+      ],
+      "contenants": [
+       {
+        "emplacement": "Kit de protection électrique",
+        "articles": [
+         {
+          "quantite": 1,
+          "designation": "Paire de gants"
+         },
+         {
+          "quantite": 1,
+          "designation": "Jeu de chatterton"
+         },
+         {
+          "quantite": 7,
+          "designation": "Manchons isolants"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "emplacement": "Coffre avant gauche",
+      "articles": [
+       {
+        "quantite": 2,
+        "designation": "Divisions 65 2×40"
+       },
+       {
+        "quantite": 1,
+        "designation": "Division 100 2×65"
+       },
+       {
+        "quantite": 2,
+        "designation": "LDJR 500"
+       },
+       {
+        "quantite": 1,
+        "designation": "LM2"
+       },
+       {
+        "quantite": 1,
+        "designation": "Réducteur 100/65"
+       },
+       {
+        "quantite": 1,
+        "designation": "Réducteur 65/40"
+       },
+       {
+        "quantite": 1,
+        "designation": "Queue de paon"
+       },
+       {
+        "quantite": 2,
+        "designation": "Valises de 6 balises lumineuses"
+       },
+       {
+        "quantite": 1,
+        "designation": "Extincteur CO2"
+       },
+       {
+        "quantite": 2,
+        "designation": "Extincteurs poudre ABC"
+       },
+       {
+        "quantite": 2,
+        "designation": "Cales de roue"
+       },
+       {
+        "quantite": 1,
+        "designation": "Glacière"
+       }
+      ],
+      "contenants": [
+       {
+        "emplacement": "Kit boulonneuse",
+        "articles": [
+         {
+          "quantite": 1,
+          "designation": "Boulonneuse"
+         },
+         {
+          "quantite": 2,
+          "designation": "Batteries"
+         },
+         {
+          "quantite": 1,
+          "designation": "Chargeur"
+         },
+         {
+          "quantite": 1,
+          "designation": "Jeu de douilles"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "emplacement": "Cabine arrière",
+      "articles": [
+       {
+        "quantite": 4,
+        "designation": "ARI complets"
+       },
+       {
+        "quantite": 12,
+        "designation": "Masques"
+       },
+       {
+        "quantite": 2,
+        "designation": "Bouteilles d'air"
+       },
+       {
+        "quantite": 4,
+        "designation": "Batteries matériel désinca"
+       },
+       {
+        "quantite": 2,
+        "designation": "Chargeurs de batterie"
+       }
+      ]
+     },
+     {
+      "emplacement": "Sous siège passager",
+      "articles": [
+       {
+        "quantite": 3,
+        "designation": "Bouteilles d'air"
+       },
+       {
+        "quantite": 1,
+        "designation": "Vérin de levage"
+       },
+       {
+        "quantite": 1,
+        "designation": "Outil de montage de roue"
+       },
+       {
+        "quantite": 1,
+        "designation": "Triangle de présignalisation"
+       },
+       {
+        "quantite": 1,
+        "designation": "Corde"
+       },
+       {
+        "quantite": 1,
+        "designation": "Manomètre de gonflage + tuyau"
+       },
+       {
+        "quantite": 1,
+        "designation": "Enrouleur 25 m prise 24 V"
+       },
+       {
+        "quantite": 1,
+        "designation": "Perche (enrouleur)"
+       },
+       {
+        "quantite": 2,
+        "designation": "Commandes"
+       }
+      ]
+     },
+     {
+      "emplacement": "Cabine avant",
+      "articles": [
+       {
+        "quantite": 4,
+        "designation": "Lampes"
+       },
+       {
+        "quantite": 1,
+        "designation": "Lot de masques FFP2 (15)"
+       },
+       {
+        "quantite": 1,
+        "designation": "Petite pince"
+       },
+       {
+        "quantite": 1,
+        "designation": "Hachette"
+       },
+       {
+        "quantite": 1,
+        "designation": "Trousse à outils"
+       }
+      ],
+      "controles": [
+       "Pression ARI C/A",
+       "Pression ARI C/E BAT",
+       "Pression ARI EQ BAT",
+       "Pression ARI C/E BAL",
+       "Pression ARI EQ BAL"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "CCFM",
+   "fiche": "CCFM, MAJ 20/08/2024",
+   "pages": [
+    5,
+    6
+   ],
+   "parties": {
+    "conducteur": [],
+    "equipier": [
+     {
+      "emplacement": "Cabine",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Télécommande de treuil"
+       },
+       {
+        "quantite": 2,
+        "designation": "Masques ARI (crochet)"
+       },
+       {
+        "quantite": 5,
+        "designation": "Masques de survie"
+       },
+       {
+        "quantite": 1,
+        "designation": "Bouteille d'air (survie)"
+       },
+       {
+        "quantite": 5,
+        "designation": "GHV dont 1 CA"
+       },
+       {
+        "quantite": 1,
+        "designation": "Manuel d'utilisation"
+       },
+       {
+        "quantite": 2,
+        "designation": "ARI + bouteille 300 b 6 litres"
+       },
+       {
+        "quantite": 1,
+        "designation": "Carnet de bord"
+       },
+       {
+        "quantite": 2,
+        "designation": "Bouteilles d'ARI"
+       },
+       {
+        "quantite": 1,
+        "designation": "Extincteur à poudre"
+       },
+       {
+        "quantite": 2,
+        "designation": "Lampes portatives"
+       }
+      ]
+     },
+     {
+      "emplacement": "Coffre gauche",
+      "articles": [
+       {
+        "quantite": 4,
+        "designation": "Aspiraux Ø 110×2 m"
+       },
+       {
+        "quantite": 1,
+        "designation": "Division 70×2×45"
+       },
+       {
+        "quantite": 4,
+        "designation": "Tuyaux Ø 70×40 m"
+       },
+       {
+        "quantite": 1,
+        "designation": "Pied de projecteur"
+       },
+       {
+        "quantite": 1,
+        "designation": "Clé de bouche"
+       },
+       {
+        "quantite": 1,
+        "designation": "Division mixte 70/70×2×45"
+       },
+       {
+        "quantite": 1,
+        "designation": "Clé de poteau"
+       },
+       {
+        "quantite": 1,
+        "designation": "Manivelle de dévidoir"
+       },
+       {
+        "quantite": 1,
+        "designation": "Collecteur Ø 100×2×70"
+       },
+       {
+        "quantite": 1,
+        "designation": "Coude d'alimentation"
+       }
+      ],
+      "contenants": [
+       {
+        "emplacement": "Claie de portage 20",
+        "articles": [
+         {
+          "quantite": 4,
+          "designation": "Tuyaux de 22×20"
+         },
+         {
+          "quantite": 2,
+          "designation": "Lances 22"
+         },
+         {
+          "quantite": 1,
+          "designation": "Division mixte 45/45×2×22"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "emplacement": "Arrière",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Dévidoir LDT"
+       },
+       {
+        "quantite": 6,
+        "designation": "Tuyaux 45×20"
+       },
+       {
+        "quantite": 4,
+        "designation": "Tuyaux semi-rigides"
+       },
+       {
+        "quantite": 1,
+        "designation": "Vanne d'arrêt"
+       },
+       {
+        "quantite": 1,
+        "designation": "LDV 500"
+       },
+       {
+        "quantite": 1,
+        "designation": "Dévidoir auxiliaire"
+       },
+       {
+        "quantite": 2,
+        "designation": "Cales de roue pour PL"
+       },
+       {
+        "quantite": 1,
+        "designation": "Motopompe"
+       }
+      ]
+     },
+     {
+      "emplacement": "Coffre droit",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Tuyau Ø 110×10"
+       },
+       {
+        "quantite": 1,
+        "designation": "Queue de paon Ø 45"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tuyau Ø 70×10"
+       },
+       {
+        "quantite": 1,
+        "designation": "Sabre"
+       },
+       {
+        "quantite": 1,
+        "designation": "Lance Ø 500"
+       },
+       {
+        "quantite": 2,
+        "designation": "Polycoise Ø 100"
+       },
+       {
+        "quantite": 1,
+        "designation": "Raccord de réduction Ø 45×22 GFR"
+       },
+       {
+        "quantite": 1,
+        "designation": "Étrangleur Ø 100"
+       },
+       {
+        "quantite": 1,
+        "designation": "Raccord de réduction Ø 45×22 mâle GFR"
+       },
+       {
+        "quantite": 1,
+        "designation": "Obturateur"
+       },
+       {
+        "quantite": 1,
+        "designation": "Raccord de réduction Ø 70×45"
+       },
+       {
+        "quantite": 1,
+        "designation": "Lot de sauvetage"
+       },
+       {
+        "quantite": 1,
+        "designation": "Flotteur"
+       },
+       {
+        "quantite": 1,
+        "designation": "Crépine"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tuyau de Ø 45×2 m"
+       }
+      ],
+      "contenants": [
+       {
+        "emplacement": "Claie de portage 45",
+        "articles": [
+         {
+          "quantite": 4,
+          "designation": "Tuyaux 45×20"
+         },
+         {
+          "quantite": 1,
+          "designation": "LDV 500"
+         },
+         {
+          "quantite": 1,
+          "designation": "Division mixte 45/45×2×22"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "emplacement": "Sur le toit",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Échelle grand modèle"
+       },
+       {
+        "quantite": 5,
+        "designation": "Tuyaux 70 en écheveaux"
+       },
+       {
+        "quantite": 1,
+        "designation": "Échelle à crochet 1 plan"
+       }
+      ]
+     },
+     {
+      "emplacement": "Toit coffre droit",
+      "articles": [
+       {
+        "quantite": 2,
+        "designation": "Seaux-pompes"
+       },
+       {
+        "quantite": 1,
+        "designation": "Pelle"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tronçonneuse"
+       },
+       {
+        "quantite": 1,
+        "designation": "Pioche"
+       },
+       {
+        "quantite": 1,
+        "designation": "Hache"
+       },
+       {
+        "quantite": 1,
+        "designation": "Masse"
+       },
+       {
+        "quantite": 2,
+        "designation": "Pelles de terrassier"
+       },
+       {
+        "quantite": 2,
+        "designation": "Battes à feu"
+       },
+       {
+        "quantite": 1,
+        "designation": "Pelle US"
+       },
+       {
+        "quantite": 3,
+        "designation": "Piquets d'ancrage"
+       }
+      ]
+     },
+     {
+      "emplacement": "Toit coffre arrière caisse 1",
+      "articles": [
+       {
+        "quantite": 2,
+        "designation": "Tuyaux 22×20 m"
+       },
+       {
+        "quantite": 1,
+        "designation": "Corde de 30 m"
+       },
+       {
+        "quantite": 1,
+        "designation": "Commande 20 m"
+       },
+       {
+        "quantite": 1,
+        "designation": "Hydroéjecteur"
+       }
+      ]
+     },
+     {
+      "emplacement": "Toit coffre arrière caisse 2",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Câble batterie"
+       },
+       {
+        "quantite": 1,
+        "designation": "Cric"
+       },
+       {
+        "quantite": 1,
+        "designation": "Rallonge projecteur"
+       },
+       {
+        "quantite": 1,
+        "designation": "Lot de bord"
+       }
+      ]
+     },
+     {
+      "emplacement": "Toit coffre arrière caisse 3",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Gonfleur + manomètre + flexible"
+       },
+       {
+        "quantite": 1,
+        "designation": "Boîte d'ampoules"
+       },
+       {
+        "quantite": 1,
+        "designation": "Lot de fusibles"
+       },
+       {
+        "quantite": 1,
+        "designation": "Lot EPI tronçonneuse"
+       }
+      ]
+     },
+     {
+      "emplacement": "Toit coffre arrière caisse 4",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Tuyau de Ø 45×2 m"
+       },
+       {
+        "quantite": 1,
+        "designation": "Renvoi de poulie"
+       },
+       {
+        "quantite": 2,
+        "designation": "Serpes"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tuyau de Ø 45×20 m"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "VID",
+   "fiche": "VID GZ-204-VM ID 120, MAJ 11/12/2024",
+   "pages": [
+    11,
+    12
+   ],
+   "parties": {
+    "conducteur": [
+     {
+      "emplacement": "Cabine",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Émetteur-récepteur"
+       },
+       {
+        "quantite": 1,
+        "designation": "Carnet de bord"
+       },
+       {
+        "quantite": 1,
+        "designation": "Plan de secteur"
+       },
+       {
+        "quantite": 1,
+        "designation": "Cric complet"
+       },
+       {
+        "quantite": 1,
+        "designation": "Copie carte grise"
+       },
+       {
+        "quantite": 1,
+        "designation": "Attestation d'accident"
+       }
+      ]
+     },
+     {
+      "emplacement": "Organes de contrôle",
+      "controles": [
+       "Ind. de carburant",
+       "Ind. de changement de direction",
+       "Témoin charge batterie",
+       "Témoin AdBlue",
+       "Témoin portières"
+      ]
+     },
+     {
+      "emplacement": "Équipement électrique",
+      "controles": [
+       "Éclairage cabine",
+       "Klaxon de ville",
+       "Klaxon 2 tons",
+       "Essuie-glace",
+       "Clignotant AV D / G",
+       "Clignotant AR D / G",
+       "Feux de position",
+       "Feux de croisement",
+       "Feux de route",
+       "Feux de brouillard arrière",
+       "Feux de détresse",
+       "Feux de recul",
+       "Gyrophare bleu",
+       "Flash jaune",
+       "Éclairage porte latérale droite",
+       "Feux stroboscopes bleus",
+       "Éclairage cellule",
+       "Éclairage porte latérale gauche",
+       "Éclairage plaque d'immatriculation"
+      ]
+     },
+     {
+      "emplacement": "Absence de fuite",
+      "controles": [
+       "Carburant",
+       "AdBlue",
+       "Liquide de refroidissement",
+       "Huile moteur",
+       "Huile de transmission",
+       "Huile de frein"
+      ]
+     },
+     {
+      "emplacement": "Vérification des niveaux",
+      "controles": [
+       "État de niveau de batterie",
+       "Liquide de frein",
+       "Niveau carburant",
+       "Niveau huile de direction",
+       "Niveau huile moteur",
+       "Niveau lave-glace"
+      ]
+     },
+     {
+      "emplacement": "Vérification de l'état des pneus",
+      "controles": [
+       "État des pneus",
+       "Pression des pneus",
+       "Serrage des écrous"
+      ]
+     },
+     {
+      "emplacement": "Système de frein",
+      "controles": [
+       "Résistance pédale",
+       "Contrôle point fixe",
+       "Frein à main"
+      ]
+     },
+     {
+      "emplacement": "Carrosserie",
+      "controles": [
+       "Déformation",
+       "Rayure",
+       "État véhicule remisé"
+      ]
+     }
+    ],
+    "equipier": [
+     {
+      "emplacement": "Compartiment gauche",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Aspirateur"
+       },
+       {
+        "quantite": 1,
+        "designation": "Groupe électrogène"
+       },
+       {
+        "quantite": 1,
+        "designation": "Caisse 3 accessoires aspirateur"
+       },
+       {
+        "quantite": 1,
+        "designation": "Caisse 2 cuissards 44/46"
+       },
+       {
+        "quantite": 2,
+        "designation": "Enrouleurs 25 m 4 prises 220 V"
+       }
+      ]
+     },
+     {
+      "emplacement": "Compartiment arrière",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Cage"
+       },
+       {
+        "quantite": 2,
+        "designation": "Balais cantonnier"
+       },
+       {
+        "quantite": 1,
+        "designation": "Pelle"
+       },
+       {
+        "quantite": 2,
+        "designation": "Combinaisons anti-frelon"
+       },
+       {
+        "quantite": 1,
+        "designation": "Bidon d'insecticide"
+       },
+       {
+        "quantite": 10,
+        "designation": "Cônes de Lübeck"
+       },
+       {
+        "quantite": 1,
+        "designation": "Tri-flash"
+       },
+       {
+        "quantite": 2,
+        "designation": "Raclettes"
+       },
+       {
+        "quantite": 1,
+        "designation": "Pioche"
+       },
+       {
+        "quantite": 1,
+        "designation": "Masse"
+       },
+       {
+        "quantite": 1,
+        "designation": "Pince monseigneur octogonale"
+       },
+       {
+        "quantite": 1,
+        "designation": "Levier support d'échelle"
+       },
+       {
+        "quantite": 1,
+        "designation": "Trépied"
+       },
+       {
+        "quantite": 1,
+        "designation": "Crochet à reptile"
+       },
+       {
+        "quantite": 1,
+        "designation": "Lasso pour chien"
+       },
+       {
+        "quantite": 1,
+        "designation": "Gaffe manche 2×2 m"
+       },
+       {
+        "quantite": 1,
+        "designation": "Pulvérisateur"
+       },
+       {
+        "quantite": 1,
+        "designation": "Échelle télescopique"
+       }
+      ]
+     },
+     {
+      "emplacement": "Compartiment droit",
+      "contenants": [
+       {
+        "emplacement": "Caisse 1",
+        "articles": [
+         {
+          "quantite": 4,
+          "designation": "Sangles à cliquet"
+         },
+         {
+          "quantite": 4,
+          "designation": "Sangles"
+         },
+         {
+          "quantite": 2,
+          "designation": "Clés à bougie"
+         },
+         {
+          "quantite": 1,
+          "designation": "Clé à laine"
+         },
+         {
+          "quantite": 1,
+          "designation": "Tournevis"
+         }
+        ]
+       },
+       {
+        "emplacement": "Caisse 2",
+        "articles": [
+         {
+          "quantite": 2,
+          "designation": "Projecteurs"
+         }
+        ]
+       },
+       {
+        "emplacement": "Caisse 3",
+        "articles": [
+         {
+          "quantite": 1,
+          "designation": "Électropompe"
+         },
+         {
+          "quantite": 1,
+          "designation": "Tuyau de DN45"
+         }
+        ]
+       },
+       {
+        "emplacement": "Caisse 4",
+        "articles": [
+         {
+          "quantite": 1,
+          "designation": "Veste tronçonnage"
+         },
+         {
+          "quantite": 1,
+          "designation": "Pantalon anti-coupure"
+         },
+         {
+          "quantite": 1,
+          "designation": "Gant anti-coupure / T9"
+         },
+         {
+          "quantite": 1,
+          "designation": "Sabre"
+         }
+        ]
+       }
+      ],
+      "articles": [
+       {
+        "quantite": 2,
+        "designation": "Seaux galvanisés"
+       },
+       {
+        "quantite": 1,
+        "designation": "Scie à bûche"
+       },
+       {
+        "quantite": 1,
+        "designation": "Scie à métaux"
+       },
+       {
+        "quantite": 1,
+        "designation": "Sac à reptile"
+       }
+      ]
+     },
+     {
+      "emplacement": "Sur le toit",
+      "articles": [
+       {
+        "quantite": 1,
+        "designation": "Support échelle"
+       },
+       {
+        "quantite": 1,
+        "designation": "Triangle automatisé"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "points_a_confirmer": [
+  "VSAV HR : la fiche ne contient que la cellule sanitaire. On applique la partie conducteur du VSAV (page 9, identique à la page 3) ; les tiroirs et compartiments latéraux du VSAV ne sont PAS appliqués au VSAV HR.",
+  "VSAV HR, pochette externe droite : deux lignes « Masque de haute concentration « Adulte » » (probable faute de frappe pour « Enfant », comme sur le VSAV).",
+  "FPT SR, cabine conducteur : quatre articles à quantité 0 sur la fiche (petite bouteille ARI + masque, petite bouteille de recharge, plan parcellaire, tablette LEGO). Repris tels quels, à quantité 0 (non doté).",
+  "CCFM : pas de fiche conducteur (cabine, organes, niveaux, pneus). La partie conducteur reste vide en attendant la fiche.",
+  "CCFM, arrière : une ligne a une quantité 1 sans désignation ; elle est ignorée.",
+  "VID : deux sections « Compartiment droit » ; la seconde (seaux, scies, sac à reptile) est fusionnée avec la première, hors caisses.",
+  "Quantités peu lisibles sur le scan, déduites : VSAV tiroir n°1 (Dakin 1, ciseaux 1, pansements 2, Velpeau 5 cm 2, compresses 25, garrot 1) ; VID pince monseigneur 1, pulvérisateur 1, projecteurs 2, électropompe 1.",
+  "Le type de la démo s'appelle CCF ; la fiche dit CCFM. Rattacher la fiche au type existant ou créer le type CCFM."
+ ]
+}
