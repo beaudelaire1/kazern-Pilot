@@ -396,7 +396,7 @@ def test_tableau_de_bord(client, centre, tenue):
     assert len(s.visites_echues) == 2 and len(s.engagements) == 1 and len(s.demandes) == 1
     assert len(s.tenues_incompletes) == 2
     connecter(client, centre["referent"])
-    assert client.get(reverse("rh:tableau")).url == reverse("rh:visites")
+    assert client.get(reverse("rh:tableau")).url == reverse("rh:aptitude")  # P8 : son tableau
 
 
 @pytest.mark.parametrize("cle", ["effectifs", "aptitudes", "visites", "formations", "habillement"])

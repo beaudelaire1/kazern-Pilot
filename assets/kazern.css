@@ -1100,6 +1100,9 @@
   .ajout-racine { margin-top: 1rem; }
   .vignette-saisie { width: 100%; max-width: 18rem; border-radius: 0.75rem; margin: 0.25rem 0 0.5rem; }
   /* Poste de pilotage du chef de centre (P6) */
+  /* Tableau aptitude SSSM (P8) : rappel de confidentialité. */
+  .bandeau-confidentiel { display: flex; gap: 0.5rem; align-items: center; margin: 0 0 1rem; }
+  .bandeau-confidentiel .icone { color: var(--color-brand-600); }
   /* Actions rapides du poste de pilotage : une grille de cartes, icône puis titre puis aide, chacun sur sa ligne. */
   .actions-rapides { margin: 0 0 1.25rem; }
   .actions-rapides-liste {

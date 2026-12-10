@@ -1,0 +1,124 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Aptitude SSSM — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Aptitude (SSSM){% endblock %}
+{% block contenu %}
+{% include "rh/_onglets.html" %}
+<p class="texte-doux bandeau-confidentiel">{% icone "cadenas" %} Écran réservé au référent aptitude : restrictions, inaptitudes et historique des décisions. Chaque consultation est journalisée. Aucun diagnostic n'est conservé.</p>
+
+<nav class="actions-rapides" aria-labelledby="titre-actions-aptitude">
+  <h2 id="titre-actions-aptitude" class="sr-only">Actions rapides</h2>
+  <ul class="actions-rapides-liste">
+    <li><a class="action-rapide verre" href="{% url 'rh:visites' %}?vue=echues"><span class="action-rapide-icone" aria-hidden="true">{% icone "alerte" %}</span><strong class="action-rapide-titre">Visites échues</strong><span class="action-rapide-aide">Voir et faire planifier</span></a></li>
+    <li><a class="action-rapide verre" href="{% url 'rh:visites' %}?vue=30"><span class="action-rapide-icone" aria-hidden="true">{% icone "calendrier" %}</span><strong class="action-rapide-titre">Rendez-vous</strong><span class="action-rapide-aide">Visites des 30 prochains jours</span></a></li>
+    <li><a class="action-rapide verre" href="{% url 'personnel:annuaire' %}"><span class="action-rapide-icone" aria-hidden="true">{% icone "stethoscope" %}</span><strong class="action-rapide-titre">Saisir une décision</strong><span class="action-rapide-aide">Depuis la fiche de l'agent</span></a></li>
+    <li><a class="action-rapide verre" href="{% url 'statistiques:index' %}"><span class="action-rapide-icone" aria-hidden="true">{% icone "statistiques" %}</span><strong class="action-rapide-titre">Statistiques</strong><span class="action-rapide-aide">Aptitude par grade</span></a></li>
+  </ul>
+</nav>
+
+<section aria-labelledby="titre-indicateurs-aptitude">
+  <h2 id="titre-indicateurs-aptitude" class="sr-only">Indicateurs</h2>
+  <ul class="grille-tuiles grille-tuiles--compacte">
+    <li class="tuile verre"><div class="tuile-entete"><span class="tuile-icone">{% icone "coche" %}</span><h3 class="tuile-titre">Aptes</h3></div><p class="tuile-valeur">{% if aptitude.part_aptes is not None %}{{ aptitude.part_aptes }} %{% else %}—{% endif %}</p>{% etat "ok" "Décision valide" %}</li>
+    <li class="tuile verre"><div class="tuile-entete"><span class="tuile-icone">{% icone "alerte" %}</span><h3 class="tuile-titre">Visites échues</h3></div><p class="tuile-valeur">{{ aptitude.echues|length }}</p>{% if aptitude.echues %}{% etat "alerte" "À reconvoquer" %}{% else %}{% etat "ok" "Aucune" %}{% endif %}</li>
+    <li class="tuile verre"><div class="tuile-entete"><span class="tuile-icone">{% icone "horloge" %}</span><h3 class="tuile-titre">Inaptitudes temporaires</h3></div><p class="tuile-valeur">{{ aptitude.inaptes_temporaires|length }}</p>{% if aptitude.inaptes_temporaires %}{% etat "attente" "Reprise à prévoir" %}{% else %}{% etat "ok" "Aucune" %}{% endif %}</li>
+    <li class="tuile verre"><div class="tuile-entete"><span class="tuile-icone">{% icone "stethoscope" %}</span><h3 class="tuile-titre">Restrictions</h3></div><p class="tuile-valeur">{{ aptitude.restrictions|length }}</p>{% if aptitude.restrictions %}{% etat "attente" "Postes touchés" %}{% else %}{% etat "ok" "Aucune" %}{% endif %}</li>
+    <li class="tuile verre"><div class="tuile-entete"><span class="tuile-icone">{% icone "document" %}</span><h3 class="tuile-titre">Convocations à envoyer</h3></div><p class="tuile-valeur">{{ aptitude.convocations|length }}</p>{% if aptitude.convocations %}{% etat "a_faire" "Rendez-vous sans convocation diffusée" %}{% else %}{% etat "ok" "À jour" %}{% endif %}</li>
+    <li class="tuile verre"><div class="tuile-entete"><span class="tuile-icone">{% icone "calendrier" %}</span><h3 class="tuile-titre">VMA réalisées</h3></div><p class="tuile-valeur">{{ aptitude.vma_annee }}</p>{% etat "ok" "Depuis le 1er janvier" %}</li>
+  </ul>
+</section>
+
+<div class="grille-graphiques">
+  {% for g in graphiques %}
+  <section class="verre carte graphique" aria-labelledby="titre-{{ g.cle }}">
+    <div class="graphique-entete"><h2 class="carte-titre" id="titre-{{ g.cle }}">{{ g.titre }}</h2></div>
+    <p class="texte-doux">{{ g.description }}</p>
+    {% if g.vide %}
+    <p class="vide">Aucun agent concerné.</p>
+    {% else %}
+    {{ g.svg }}
+    {% if g.legende %}
+    <ul class="legende" aria-label="Légende">
+      {% for classe, libelle in g.legende %}<li><span class="pastille {{ classe }}" aria-hidden="true"></span>{{ libelle }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    <details class="donnees-graphique">
+      <summary>Voir les données</summary>
+      <div class="table-defilante">
+        <table class="table">
+          <caption class="sr-only">{{ g.titre }}</caption>
+          <thead><tr>{% for e in g.entetes %}<th scope="col">{{ e }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for ligne in g.lignes %}<tr>{% for v in ligne %}{% if forloop.first %}<th scope="row">{{ v }}</th>{% else %}<td class="chiffres">{{ v|floatformat:"-1" }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    </details>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+
+<div class="grille-blocs">
+  <section class="verre carte" aria-labelledby="t-inaptes">
+    <div class="carte-entete"><h2 class="carte-titre" id="t-inaptes">{% icone "horloge" %} Inaptitudes temporaires {% infobulle "La fin indiquée est la fin de validité de la décision : la visite de reprise doit avoir lieu avant." "Aide : inaptitudes temporaires" %}</h2></div>
+    <ul class="liste-lignes">
+      {% for i in aptitude.inaptes_temporaires %}
+      <li class="ligne"><a class="ligne-texte" href="{% url 'personnel:fiche' i.agent.uid %}"><strong>{{ i.agent.nom|upper }} {{ i.agent.prenom }}</strong><span class="texte-doux">Décidée le {{ i.aptitude.decide_le|date:"d/m/Y" }}{% if i.fin %} · jusqu'au {{ i.fin|date:"d/m/Y" }}{% else %} · sans date de fin{% endif %}</span></a>
+        {% with e=i.etat %}{% etat e.0 e.1 %}{% endwith %}</li>
+      {% empty %}<li class="vide">Aucune inaptitude temporaire en cours.</li>{% endfor %}
+      {% for i in aptitude.inaptes_definitifs %}
+      <li class="ligne"><a class="ligne-texte" href="{% url 'personnel:fiche' i.agent.uid %}"><strong>{{ i.agent.nom|upper }} {{ i.agent.prenom }}</strong><span class="texte-doux">Inaptitude définitive · décidée le {{ i.aptitude.decide_le|date:"d/m/Y" }}</span></a>{% etat "alerte" "Définitive" %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="verre carte" aria-labelledby="t-restrictions">
+    <div class="carte-entete"><h2 class="carte-titre" id="t-restrictions">{% icone "stethoscope" %} Restrictions en cours {% infobulle "Fonctions interdites par la décision d'aptitude, et postes d'armement du centre qui requièrent ces fonctions. Le planning refuse d'y affecter l'agent." "Aide : restrictions" %}</h2></div>
+    <ul class="liste-lignes">
+      {% for r in aptitude.restrictions %}
+      <li class="ligne"><a class="ligne-texte" href="{% url 'personnel:fiche' r.agent.uid %}"><strong>{{ r.agent.nom|upper }} {{ r.agent.prenom }}</strong><span class="texte-doux">Interdit : {{ r.fonctions|join:", "|default:"aucune fonction précisée" }}{% if r.aptitude.valide_jusqu_au %} · jusqu'au {{ r.aptitude.valide_jusqu_au|date:"d/m/Y" }}{% endif %}</span>{% if r.postes %}<span class="texte-doux">Postes touchés : {{ r.postes|join:", " }}</span>{% endif %}</a>{% etat "attente" "Restriction" %}</li>
+      {% empty %}<li class="vide">Aucune restriction en cours.</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="verre carte" aria-labelledby="t-echues">
+    <div class="carte-entete"><h2 class="carte-titre" id="t-echues">{% icone "alerte" %} Visites échues et à venir</h2><a class="bouton bouton--discret bouton--petit" href="{% url 'rh:visites' %}">Toutes les visites{% icone "fleche-droite" %}</a></div>
+    <ul class="liste-lignes">
+      {% for s in aptitude.echues %}
+      <li class="ligne"><a class="ligne-texte" href="{% if s.planifiee %}{% url 'rh:visite' s.planifiee.uid %}{% else %}{% url 'personnel:fiche' s.agent.uid %}{% endif %}"><strong>{{ s.agent.nom|upper }} {{ s.agent.prenom }}</strong><span class="texte-doux">{% if s.echeance %}Échue le {{ s.echeance|date:"d/m/Y" }}{% else %}Aucune décision{% endif %}{% if s.planifiee %} · rendez-vous le {{ s.planifiee.rendez_vous|date:"d/m/Y H:i" }}{% endif %}</span></a>{% etat "alerte" "Échue" %}</li>
+      {% endfor %}
+      {% for s in aptitude.a_venir %}
+      <li class="ligne"><a class="ligne-texte" href="{% if s.planifiee %}{% url 'rh:visite' s.planifiee.uid %}{% else %}{% url 'personnel:fiche' s.agent.uid %}{% endif %}"><strong>{{ s.agent.nom|upper }} {{ s.agent.prenom }}</strong><span class="texte-doux">Échéance le {{ s.echeance|date:"d/m/Y" }}{% if s.planifiee %} · rendez-vous le {{ s.planifiee.rendez_vous|date:"d/m/Y H:i" }}{% else %} · pas de rendez-vous{% endif %}</span></a>{% etat s.pastille s.libelle %}</li>
+      {% endfor %}
+      {% if not aptitude.echues and not aptitude.a_venir %}<li class="vide">Aucune visite échue ni dans les 60 prochains jours.</li>{% endif %}
+    </ul>
+  </section>
+
+  <section class="verre carte" aria-labelledby="t-convocations">
+    <div class="carte-entete"><h2 class="carte-titre" id="t-convocations">{% icone "document" %} Convocations à envoyer</h2></div>
+    <ul class="liste-lignes">
+      {% for v in aptitude.convocations %}
+      <li class="ligne"><a class="ligne-texte" href="{% url 'rh:visite' v.uid %}"><strong>{{ v.rendez_vous|date:"d/m/Y H:i" }} · {{ v.agent.nom|upper }} {{ v.agent.prenom }}</strong><span class="texte-doux">{{ v.get_nature_display }} · {{ v.lieu }}</span></a>{% if v.convocation %}{% etat "attente" "Convocation à diffuser" %}{% else %}{% etat "a_faire" "Sans convocation" %}{% endif %}</li>
+      {% empty %}<li class="vide">Toutes les convocations des rendez-vous à venir sont diffusées.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+
+<section class="verre carte carte--table" aria-labelledby="t-historique">
+  <h2 class="carte-titre" id="t-historique">{% icone "registre" %} Dernières décisions saisies</h2>
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Agent</th><th scope="col">Décision</th><th scope="col">Décidée le</th><th scope="col">Valable jusqu'au</th><th scope="col">Fonctions interdites</th><th scope="col">Saisie par</th></tr></thead>
+    <tbody>
+      {% for a in aptitude.historique %}
+      <tr>
+        <td><a class="lien-fort" href="{% url 'personnel:fiche' a.agent.uid %}">{{ a.agent.nom|upper }} {{ a.agent.prenom }}</a></td>
+        <td>{% etat a.statut a.libelle_statut %}</td>
+        <td class="chiffres">{{ a.decide_le|date:"d/m/Y" }}</td>
+        <td class="chiffres">{{ a.valide_jusqu_au|date:"d/m/Y"|default:"—" }}</td>
+        <td>{{ a.fonctions_interdites|join:", "|default:"—" }}</td>
+        <td>{{ a.saisi_par.get_full_name|default:a.saisi_par.username }}<br><span class="texte-doux chiffres">{{ a.saisi_le|date:"d/m/Y H:i" }}</span></td>
+      </tr>
+      {% empty %}<tr><td colspan="6"><p class="texte-doux">Aucune décision saisie.</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

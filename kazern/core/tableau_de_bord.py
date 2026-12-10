@@ -706,6 +706,59 @@ def _echeances(tableau, utilisateur, roles, natures=None, titre="Échéances à 
     )
 
 
+def _referent_aptitude(tableau, cis):
+    """Accueil du référent SSSM (P8) : indicateurs d'aptitude et accès au tableau détaillé, réservé à ce profil."""
+    from kazern.core.cockpit import Action
+    from kazern.rh import aptitude
+    from kazern.rh.tableau import agents_du_centre
+
+    synthese = aptitude.synthese(cis, agents_du_centre(cis))
+    lien = _url("rh:aptitude")
+    tableau.sous_titre = f"{cis.nom} · suivi de l'aptitude"
+    tableau.actions = [
+        Action("Tableau aptitude", "stethoscope", lien, "Restrictions, inaptitudes, historique"),
+        Action("Visites échues", "alerte", _url("rh:visites") + "?vue=echues", "Voir et faire planifier"),
+        Action("Rendez-vous", "calendrier", _url("rh:visites") + "?vue=30", "Visites des 30 prochains jours"),
+        Action("Saisir une décision", "identite", _url("personnel:annuaire"), "Depuis la fiche de l'agent"),
+    ]
+    n = len(synthese.echues)
+    tableau.tuiles += [
+        Tuile("Visites échues", "alerte", n, "alerte" if n else "ok", "À reconvoquer" if n else "Aucune", lien),
+        Tuile(
+            f"Échéances à {aptitude.HORIZON_A_VENIR} jours",
+            "horloge",
+            len(synthese.a_venir),
+            "attente" if synthese.a_venir else "ok",
+            "À planifier" if synthese.a_venir else "Aucune",
+            _url("rh:visites") + "?vue=30",
+        ),
+        Tuile(
+            "Inaptitudes temporaires",
+            "horloge",
+            len(synthese.inaptes_temporaires),
+            "attente" if synthese.inaptes_temporaires else "ok",
+            "Reprise à prévoir" if synthese.inaptes_temporaires else "Aucune",
+            lien,
+        ),
+        Tuile(
+            "Restrictions en cours",
+            "stethoscope",
+            len(synthese.restrictions),
+            "attente" if synthese.restrictions else "ok",
+            "Postes touchés" if synthese.restrictions else "Aucune",
+            lien,
+        ),
+        Tuile(
+            "Convocations à envoyer",
+            "document",
+            len(synthese.convocations),
+            "a_faire" if synthese.convocations else "ok",
+            "Sans convocation diffusée" if synthese.convocations else "À jour",
+            _url("rh:visites"),
+        ),
+    ]
+
+
 # --- Agent : prochaines gardes, confirmations, disponibilités --------------------------------------
 
 
@@ -823,7 +876,9 @@ def construire(request) -> TableauDeBord:
     if Role.GESTIONNAIRE_RH in directs:
         _echeances(tableau, utilisateur, [Role.GESTIONNAIRE_RH])
     elif Role.REFERENT_APTITUDE in directs:
-        _echeances(tableau, utilisateur, [Role.REFERENT_APTITUDE], {"aptitude", "visite"}, "Aptitudes et visites")
+        cis = _cis_de_travail(request, [Role.REFERENT_APTITUDE])
+        if cis is not None:
+            _referent_aptitude(tableau, cis)
     if directs & {Role.CHEF_GARDE, Role.GESTIONNAIRE_RH} and not chef_de_centre:
         tableau.tuiles.append(
             Tuile("Statistiques", "statistiques", "Voir", "ok", "Effectifs, activité, taux", _url("statistiques:index"))

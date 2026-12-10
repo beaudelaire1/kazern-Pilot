@@ -33,6 +33,7 @@ class SuiviVisite:
     jours: int | None
     categorie: str
     planifiee: VisiteMedicale | None
+    aptitude: Aptitude | None = None  # décision complète : réservée aux écrans du référent aptitude
 
     @property
     def libelle(self):
@@ -60,16 +61,20 @@ def categorie(echeance: date | None, jour: date, a_une_decision: bool) -> str:
     return SOUS_30 if jours <= 30 else SOUS_60 if jours <= 60 else A_JOUR
 
 
-def suivi(agents, jour: date | None = None) -> list[SuiviVisite]:
-    """Situation de chaque agent, les plus urgents d'abord."""
+def suivi(agents, jour: date | None = None, *, dernieres: dict[int, Aptitude] | None = None) -> list[SuiviVisite]:
+    """Situation de chaque agent, les plus urgents d'abord.
+
+    `dernieres` : dernière décision de chaque agent, quand l'appelant l'a déjà lue.
+    """
     jour = jour or timezone.localdate()
     agents = list(agents)
     ids = [a.id for a in agents]
-    dernieres: dict[int, Aptitude] = {}
-    for aptitude in Aptitude.objects.filter(agent_id__in=ids, decide_le__lte=jour).order_by(
-        "agent_id", "-decide_le", "-saisi_le"
-    ):
-        dernieres.setdefault(aptitude.agent_id, aptitude)
+    if dernieres is None:
+        dernieres = {}
+        for aptitude in Aptitude.objects.filter(agent_id__in=ids, decide_le__lte=jour).order_by(
+            "agent_id", "-decide_le", "-saisi_le"
+        ):
+            dernieres.setdefault(aptitude.agent_id, aptitude)
     planifiees: dict[int, VisiteMedicale] = {}
     for visite in VisiteMedicale.objects.filter(
         agent_id__in=ids, etat=VisiteMedicale.Etat.PLANIFIEE, rendez_vous__gte=timezone.now()
@@ -89,6 +94,7 @@ def suivi(agents, jour: date | None = None) -> list[SuiviVisite]:
                 jours=(echeance - jour).days if echeance else None,
                 categorie=categorie(echeance, jour, aptitude is not None),
                 planifiee=planifiees.get(agent.id),
+                aptitude=aptitude,
             )
         )
     ordre = (ECHUE, SOUS_30, SOUS_60, A_JOUR)

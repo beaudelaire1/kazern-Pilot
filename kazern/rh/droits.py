@@ -10,3 +10,5 @@ ROLES_VISITES = (*ROLES_RH, R.REFERENT_APTITUDE)
 # Formations : le référent formation organise les sessions.
 ROLES_FORMATIONS = (*ROLES_RH, R.REFERENT_FORMATION)
 ROLES_MODULE = tuple(dict.fromkeys((*ROLES_VISITES, *ROLES_FORMATIONS)))
+# Tableau aptitude (P8) : le référent SSSM seul voit restrictions, inaptitudes et historique des décisions.
+ROLES_APTITUDE = (R.REFERENT_APTITUDE,)

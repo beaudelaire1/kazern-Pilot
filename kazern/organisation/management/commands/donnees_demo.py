@@ -186,6 +186,7 @@ class Command(BaseCommand):
         self._registre(principal)
         self._documents(principal)
         self._rh(sdis, principal)
+        self._aptitudes_sssm(principal)
         self.stdout.write(
             self.style.SUCCESS(
                 "Démo prête : comptes chef, garde, materiel, rh, agent, aptitude, conducteur, equipier, admin "
@@ -866,6 +867,29 @@ class Command(BaseCommand):
         )
         type(passation).objects.filter(pk=passation.pk).update(horodatage=hier.replace(hour=7, minute=25))
         self.stdout.write(f"Interventions enregistrées : {Intervention.objects.filter(cis=principal).count()}")
+
+    def _aptitudes_sssm(self, principal):
+        """Inaptitudes pour le tableau du référent SSSM (P8). Ajoutées seulement si le centre n'en a aucune."""
+        from kazern.personnel.models import StatutAptitude
+        from kazern.personnel.selectors import agents_du_cis
+
+        agents = list(agents_du_cis([principal.pk]).order_by("nom", "prenom"))
+        # Le statut est chiffré : impossible de filtrer en base, la vérification se fait en Python.
+        if len(agents) < 6 or any(
+            a.statut == StatutAptitude.INAPTE_TEMPORAIRE for a in Aptitude.objects.filter(agent__in=agents)
+        ):
+            return
+        referent = get_user_model().objects.get(username="aptitude")
+        aujourd_hui = timezone.localdate()
+        for agent, jours in ((agents[2], 35), (agents[5], 12)):
+            Aptitude.objects.create(
+                agent=agent,
+                statut=StatutAptitude.INAPTE_TEMPORAIRE,
+                decide_le=aujourd_hui - timedelta(days=20),
+                valide_jusqu_au=aujourd_hui + timedelta(days=jours),
+                saisi_par=referent,
+            )
+        self.stdout.write("Aptitude : 2 inaptitudes temporaires ajoutées.")
 
     def _documents(self, principal):
         """Charte du centre (sans logo : le centre dépose les siens) et documents à chaque étape."""

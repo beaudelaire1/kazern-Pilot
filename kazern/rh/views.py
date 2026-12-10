@@ -24,8 +24,8 @@ from kazern.personnel import services as personnel
 from kazern.personnel.forms import FormulaireAptitude, FormulaireDocument
 from kazern.personnel.models import Agent
 
-from . import dossier, formations, habillement, rapports, tableau, visites
-from .droits import ROLES_FORMATIONS, ROLES_MODULE, ROLES_RH, ROLES_VISITES
+from . import aptitude, dossier, formations, habillement, rapports, tableau, visites
+from .droits import ROLES_APTITUDE, ROLES_FORMATIONS, ROLES_MODULE, ROLES_RH, ROLES_VISITES
 from .forms import (
     FormulaireDemande,
     FormulaireInscription,
@@ -63,6 +63,7 @@ def _onglets(request, cis) -> dict:
         "rh": a_role(request.user, ROLES_RH, cis.pk),
         "visites": a_role(request.user, ROLES_VISITES, cis.pk),
         "formations": a_role(request.user, ROLES_FORMATIONS, cis.pk),
+        "aptitude": a_role(request.user, ROLES_APTITUDE, cis.pk),
     }
 
 
@@ -89,6 +90,8 @@ def tableau_de_bord(request):
     cis = _centre(request, ROLES_MODULE)
     if not a_role(request.user, ROLES_RH, cis.pk):
         # Référents : directement leur écran.
+        if a_role(request.user, ROLES_APTITUDE, cis.pk):
+            return redirect("rh:aptitude")
         return redirect("rh:visites" if a_role(request.user, ROLES_VISITES, cis.pk) else "rh:formations")
     return _page(request, "rh/tableau.html", cis, s=tableau.synthese(cis))
 
@@ -209,6 +212,23 @@ def action_visite(request, uid, action):
     except PermissionError:
         refuser(request, "convocation réservée", visite)
     return redirect("rh:visite", uid=visite.uid)
+
+
+# --- Aptitude (référent SSSM, P8) -----------------------------------------------------------------
+
+
+@login_required
+def tableau_aptitude(request):
+    """Le détail médical (restrictions, inaptitudes, historique) : référent aptitude seulement, consultation journalisée."""
+    cis = _centre(request, ROLES_APTITUDE)
+    if not a_role(request.user, ROLES_APTITUDE, cis.pk):
+        refuser(request, "tableau aptitude réservé au référent SSSM", cis)
+    agents = tableau.agents_du_centre(cis)
+    donnees = aptitude.synthese(cis, agents)
+    journaliser(Action.CONSULTATION, acteur=request.user, objet=cis, apres={"ecran": "aptitude", "agents": len(agents)})
+    return _page(
+        request, "rh/aptitude.html", cis, aptitude=donnees, graphiques=[donnees.repartition, donnees.echeances]
+    )
 
 
 # --- Formations -------------------------------------------------------------------------------------

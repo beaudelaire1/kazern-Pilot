@@ -378,8 +378,10 @@ Preuves :
 Preuves P7 : `documents/tests/test_circuit.py` (15 tests) et `test_documents.py` ; documents, matériel et planning : 146 tests verts ; migrations `documents_cis/0003` et `0004` (réindexation des documents existants) ; démo : le compte rendu est soumis par le chef de garde puis signé par le chef de centre avant diffusion.
 
 ### P8 — Profil aptitude (référent SSSM)
-- [ ] P8.1 Le tableau de bord montre : les visites échues et à venir, les inaptitudes temporaires et leur date de fin, les restrictions en cours et les postes touchés, les statistiques d'aptitude du centre, les convocations à envoyer et l'historique des décisions.
-- [ ] P8.2 Le détail médical reste réservé à ce profil (test de non-divulgation).
+- [x] P8.1 **terminée** — Le tableau « Aptitude SSSM » (`rh:aptitude`, `rh/aptitude.py`) montre : visites échues et à venir (60 jours, rendez-vous pris ou non), inaptitudes temporaires et leur fin (alerte si la reprise est dépassée), inaptitudes définitives, restrictions en cours avec les postes d'armement du centre qu'elles touchent, part d'agents aptes, VMA réalisées dans l'année, convocations à envoyer, historique des 12 dernières décisions, deux graphiques SVG (décisions en cours ; échéances des 6 prochains mois) avec données en tableau, et des actions rapides. L'accueil du référent reprend ces indicateurs.
+- [x] P8.2 **terminée** — Le détail médical reste réservé à ce profil : 403 pour le gestionnaire RH, le chef de centre, le chef de garde et l'agent ; entrée de menu absente ; les visites vues par les RH montrent la décision seule, jamais la fonction interdite ; chaque consultation du tableau est journalisée (audit « consultation »).
+
+Preuves P8 : `rh/tests/test_aptitude_sssm.py` (synthèse, écran et journal, non-divulgation sur 4 profils, requêtes stables quand l'effectif grossit) ; démo : 2 inaptitudes temporaires ajoutées si le centre n'en a pas ; contrôle visuel du tableau et de l'accueil du référent, clair et sombre, 0 erreur JavaScript.
 
 ### P9 — Incréments 7, 8 et 9
 - [ ] P9.1 Incrément 7 : seuils POJ et calcul prévisionnel, carte de chaleur, alertes et écran de remise en mode kiosque.
