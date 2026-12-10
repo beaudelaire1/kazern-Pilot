@@ -11,9 +11,11 @@
 <section class="verre carte" aria-labelledby="titre-redaction">
   <div class="carte-entete"><h2 class="carte-titre" id="titre-redaction">{% icone definition.icone %} {{ definition.libelle }} · {{ cis.nom }}</h2>{% etat "attente" "Brouillon" %}</div>
   <p class="texte-doux">{{ definition.aide }}{% if definition.confidentiel %} Document confidentiel : seuls l'auteur, le chef de centre et les destinataires le lisent.{% endif %}</p>
+  {% if modele %}<p class="texte-doux">{% icone "document" %} Prérempli depuis le modèle « {{ modele.nom }} ».</p>{% endif %}
+  {% if document.motif_rejet %}<div class="etat etat--alerte bloc-erreur" role="status">{% icone "alerte" %}<span>Renvoyé par le valideur : {{ document.motif_rejet }}</span></div>{% endif %}
   <form class="formulaire formulaire--grille" method="post" novalidate>
     {% csrf_token %}
-    <input type="hidden" name="cis" value="{{ cis.pk }}"><input type="hidden" name="type" value="{{ definition.cle }}">
+    <input type="hidden" name="cis" value="{{ cis.pk }}"><input type="hidden" name="type" value="{{ definition.cle }}">{% if modele %}<input type="hidden" name="modele" value="{{ modele.uid }}">{% endif %}
     {% include "partials/formulaire.html" %}
     <div class="actions-formulaire">
       <button class="bouton bouton--principal" type="submit">{% icone "coche" %}Enregistrer le brouillon</button>
@@ -21,5 +23,6 @@
     </div>
   </form>
 </section>
+{% include "documents/_champs_fusion.html" %}
 {% endblock %}
 {% block scripts %}<script src="{% static 'js/documents.js' %}" defer></script>{% endblock %}

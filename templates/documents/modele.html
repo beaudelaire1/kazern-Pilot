@@ -1,0 +1,21 @@
+{% extends "base_app.html" %}
+{% load kazern static %}
+{% block titre %}{% if modele %}{{ modele.nom }}{% else %}Nouveau modèle{% endif %} — modèles de documents{% endblock %}
+{% block titre_page %}Documents du centre{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'documents:modeles' %}?cis={{ cis.pk }}">{% icone "fleche-gauche" %}Modèles</a>
+<section class="verre carte" aria-labelledby="titre-modele">
+  <div class="carte-entete"><h2 class="carte-titre" id="titre-modele">{% icone "document" %} {% if modele %}Modèle « {{ modele.nom }} »{% else %}Nouveau modèle{% endif %} · {{ cis.nom }}</h2>{% if modele and not modele.actif %}{% etat "inactif" "Archivé" %}{% endif %}</div>
+  <form class="formulaire formulaire--grille" method="post" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="cis" value="{{ cis.pk }}">
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire">
+      <button class="bouton bouton--principal" type="submit">{% icone "coche" %}Enregistrer le modèle</button>
+      <a class="bouton bouton--discret" href="{% url 'documents:modeles' %}?cis={{ cis.pk }}">Annuler</a>
+    </div>
+  </form>
+</section>
+{% include "documents/_champs_fusion.html" %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/documents.js' %}" defer></script>{% endblock %}

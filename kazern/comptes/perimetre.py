@@ -43,6 +43,20 @@ def roles_directs(utilisateur) -> set[str]:
     return roles
 
 
+def pilote_le_centre(utilisateur) -> bool:
+    """Chef de centre ou adjoint : il pilote et ne fait aucun geste de terrain, même de garde.
+
+    L'administrateur fonctionnel garde ses écrans d'administration.
+    """
+    directs = roles_directs(utilisateur)
+    return Role.CHEF_CENTRE in directs and Role.ADMINISTRATEUR not in directs
+
+
+def acces_verifications(utilisateur) -> bool:
+    """Le chef de centre n'accède pas aux vérifications, sauf s'il est aussi référent matériel."""
+    return not pilote_le_centre(utilisateur) or Role.REFERENT_MATERIEL in roles_directs(utilisateur)
+
+
 def cis_accessibles(utilisateur, roles: Iterable[str] | None = None) -> set[int]:
     """Identifiants des CIS où l'utilisateur détient au moins un des `roles` (tous si None)."""
     from kazern.organisation.models import CIS

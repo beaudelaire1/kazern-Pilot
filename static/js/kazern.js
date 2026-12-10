@@ -322,6 +322,14 @@
     });
   });
 
+  /* Action irréversible : le bouton porte data-confirmer="Question ?" et demande confirmation avant l'envoi. */
+  document.addEventListener("click", function (evenement) {
+    var bouton = evenement.target.closest("[data-confirmer]");
+    if (bouton && !window.confirm(bouton.getAttribute("data-confirmer"))) {
+      evenement.preventDefault();
+    }
+  });
+
   /* PWA installable (spec 19.1). */
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {

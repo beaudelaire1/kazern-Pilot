@@ -47,6 +47,10 @@
   .signature .qualite { font-weight: bold; }
   .signature .nom { margin-top: 16mm; }
   .visa { margin-top: 8mm; border: .3mm dashed var(--doux); padding: 3mm 4mm; font-size: 9pt; page-break-inside: avoid; }
+  .signature-electronique { margin-top: 3mm; font-size: 8pt; color: var(--doux); text-align: center; }
+  .pieces { margin-top: 6mm; font-size: 9pt; page-break-inside: avoid; }
+  .pieces ul { margin: 1mm 0 0; padding-left: 6mm; }
+  mark.fusion-manquante { background: #FDE68A; color: #7C2D12; padding: 0 1mm; }
   .diffusion { margin-top: 8mm; font-size: 8.5pt; color: var(--doux); border-top: .3mm solid var(--filet); padding-top: 2mm; page-break-inside: avoid; }
   .pied { position: running(pied); font-size: 7.5pt; color: var(--doux); }
   .projet { position: fixed; top: 110mm; left: 0; right: 0; text-align: center; font-size: 80pt; font-weight: bold; letter-spacing: .1em; color: rgba(179, 18, 31, .10); transform: rotate(-30deg); pointer-events: none; }
@@ -116,7 +120,14 @@
     {% if document.type != "courrier" %}<p>{% if charte.ville %}Fait à {{ charte.ville }}, le{% else %}Le{% endif %} {{ date_longue }}</p>{% endif %}
     {% if document.qualite_signataire %}<div class="qualite">{{ document.qualite_signataire }}</div>{% endif %}
     <div class="nom">{{ document.signataire }}</div>
+    {% if signature %}<div class="signature-electronique">Signé électroniquement le {{ signature.le|date:"d/m/Y à H:i" }} · version {{ signature.numero }} · empreinte SHA-256 {{ signature.empreinte|slice:":16" }}…</div>{% endif %}
   </div>
+
+  {% if pieces %}
+  <div class="pieces"><strong>Pièce{{ pieces|length|pluralize }} jointe{{ pieces|length|pluralize }} :</strong>
+    <ul>{% for p in pieces %}<li>{{ p.nom_fichier }} ({{ p.taille|filesizeformat }})</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
 
   {% if document.type == "remarque" or document.type == "convocation" %}
   <div class="visa">

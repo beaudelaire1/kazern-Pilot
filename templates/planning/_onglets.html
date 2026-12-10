@@ -3,8 +3,10 @@
   {% with nom=request.resolver_match.url_name %}
   <a class="onglet" href="{% url 'planning:calendrier' %}"{% if nom == "calendrier" or nom == "generation" or nom == "creneau" %} aria-current="page"{% endif %}>{% icone "calendrier" %}<span>Calendrier</span></a>
   <a class="onglet" href="{% url 'planning:jour' %}"{% if nom == "jour" %} aria-current="page"{% endif %}>{% icone "engin" %}<span>Garde du jour</span></a>
+  {% if not pilote_centre %}
   <a class="onglet" href="{% url 'planning:mes_gardes' %}"{% if nom == "mes_gardes" or nom == "demander_echange" %} aria-current="page"{% endif %}>{% icone "utilisateur" %}<span>Mes gardes</span></a>
   <a class="onglet" href="{% url 'planning:disponibilites' %}"{% if nom == "disponibilites" %} aria-current="page"{% endif %}>{% icone "coche" %}<span>Disponibilités</span></a>
+  {% endif %}
   <a class="onglet" href="{% url 'planning:echanges' %}"{% if nom == "echanges" %} aria-current="page"{% endif %}>{% icone "fleche-droite" %}<span>Échanges</span></a>
   {% if onglets_cadre %}
   <a class="onglet" href="{% url 'planning:compteurs' %}"{% if nom == "compteurs" %} aria-current="page"{% endif %}>{% icone "graphique" %}<span>Compteurs</span></a>

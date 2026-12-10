@@ -1,7 +1,7 @@
 {% extends "base_app.html" %}
 {% load kazern %}
-{% block titre %}Tableau de bord{% endblock %}
-{% block titre_page %}Tableau de bord{% endblock %}
+{% block titre %}{% if pilote_centre %}Pilotage{% else %}Tableau de bord{% endif %}{% endblock %}
+{% block titre_page %}{% if pilote_centre %}Pilotage du centre{% else %}Tableau de bord{% endif %}{% endblock %}
 {% block contenu %}
 <section class="entete-section entete-accueil">
   {% if tableau.agent %}<a href="{% url 'personnel:mes_donnees' %}" aria-label="Mes données et ma photo">{% avatar tableau.agent %}</a>{% endif %}
@@ -13,8 +13,19 @@
 </section>
 
 {% if tableau.actions %}
-<nav class="actions-rapides" aria-label="Actions rapides">
-  {% for a in tableau.actions %}<a class="action-rapide verre" href="{{ a.url }}">{% icone a.icone %}<span><strong>{{ a.libelle }}</strong><span class="texte-doux">{{ a.aide }}</span></span></a>{% endfor %}
+<nav class="actions-rapides" aria-labelledby="titre-actions">
+  <h2 id="titre-actions" class="sr-only">Actions rapides</h2>
+  <ul class="actions-rapides-liste">
+    {% for a in tableau.actions %}
+    <li>
+      <a class="action-rapide verre" href="{{ a.url }}">
+        <span class="action-rapide-icone" aria-hidden="true">{% icone a.icone %}</span>
+        <strong class="action-rapide-titre">{{ a.libelle }}</strong>
+        {% if a.aide %}<span class="action-rapide-aide">{{ a.aide }}</span>{% endif %}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
 </nav>
 {% endif %}
 

@@ -140,14 +140,13 @@ def test_chef_de_centre(client, centre):
     assert tableau.profil == "Chef de centre / adjoint"
     for libelle in (
         "POJ du jour",
-        "Engins disponibles",
         "Planning du mois",
-        "Vérifications faites (7 j)",
         "Échéances à 30 jours",
         "Interventions du mois",
     ):
         assert libelle in tuiles
-    assert "Garde du jour" not in tuiles  # P6.1 : pas de geste de terrain
+    # P6.1 : pas de geste de terrain ; engins et vérifications ne figurent qu'en alerte.
+    assert not {"Garde du jour", "Engins disponibles", "Vérifications faites (7 j)"} & set(tuiles)
 
 
 def test_referent_materiel(client, centre):
@@ -180,12 +179,17 @@ def test_agent_sans_garde(client, centre):
         ("rh", {"Personnel", "Compétences et formation"}, {"Vérifications", "Engins et matériel", "Confirmations"}),
         ("materiel", {"Engins et matériel"}, {"Personnel", "Confirmations", "Registre et rapports", "Vérifications"}),
         # « Vérifications » n'est plus une entrée du volet : on y accède par « Engins et matériel ».
-        ("chef", {"Confirmations", "Registre et rapports", "Personnel"}, {"Vérifications"}),
+        # Chef de centre : menu de pilotage propre, sans entrée de terrain.
+        (
+            "chef",
+            {"Pilotage", "Effectifs et POJ", "Registre et rapports à valider", "Personnel et RH"},
+            {"Vérifications", "Planning des gardes", "Engins et matériel", "Tableau de bord"},
+        ),
     ],
 )
 def test_navigation_filtree_par_profil(client, centre, compte, voit, ne_voit_pas):
     connecter(client, centre[compte])
     modules = {m.libelle for m in client.get(reverse("core:accueil")).context["modules_navigation"]}
-    assert "Tableau de bord" in modules
+    assert ("Pilotage" if compte == "chef" else "Tableau de bord") in modules
     assert voit <= modules
     assert not (ne_voit_pas & modules)

@@ -931,6 +931,9 @@ class Command(BaseCommand):
             champs={"date_reunion": f"{(jour - timedelta(days=2)).isoformat()}T19:00", "lieu": "Cour du centre"},
             roles_lecteurs=["chef_agres"],
         )
+        # Circuit (P7.2) : le chef de garde soumet, le chef de centre signe, puis le chef de garde diffuse.
+        compte_rendu = documents.soumettre(compte_rendu, garde)
+        compte_rendu = documents.valider(compte_rendu, chef, qualite="Chef de centre")
         documents.diffuser(compte_rendu, [chef], garde)
         if agent_sapeur is not None:
             convocation = rediger(

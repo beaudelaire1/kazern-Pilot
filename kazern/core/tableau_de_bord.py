@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from kazern.comptes.models import Role
-from kazern.comptes.perimetre import cis_accessibles, roles_directs, roles_effectifs
+from kazern.comptes.perimetre import cis_accessibles, pilote_le_centre, roles_directs, roles_effectifs
 
 FENETRE_PEREMPTION = 30
 FENETRE_ECHEANCES = 60
@@ -330,14 +330,29 @@ def _chef_de_garde(tableau, cis):
 # --- Chef de centre -------------------------------------------------------------------------------
 
 
-def _chef_de_centre(tableau, cis):
-    """Poste de pilotage (P6) : POJ, engins, alertes, indicateurs avec tendance, demandes, actions."""
+def _pluriel(n: int, singulier: str, pluriel: str | None = None) -> str:
+    return f"{n} {singulier if n <= 1 else (pluriel or singulier + 's')}"
+
+
+def _noms(agents, nombre: int = 4) -> str:
+    agents = list(agents)
+    return ", ".join(a.nom.upper() for a in agents[:nombre]) + ("…" if len(agents) > nombre else "")
+
+
+def _chef_de_centre(tableau, cis, utilisateur):
+    """Poste de pilotage (P6) : POJ, alertes, décisions à prendre, RH, indicateurs avec tendance.
+
+    Aucun geste de terrain (P6.1) : ni vérification ni garde. Un engin indisponible, une anomalie
+    critique ou une vérification en retard n'y figurent que comme alertes.
+    """
     from kazern.competences.selectors import charger_contextes, charger_regles
     from kazern.core import cockpit
+    from kazern.documents.services import a_valider as documents_a_valider
     from kazern.materiel.models import Anomalie
     from kazern.personnel import selectors as personnel
     from kazern.planning.models import Planning
     from kazern.registre.services import statistiques, total_interventions
+    from kazern.rh import habillement, visites
     from kazern.rh.formations import incomplets
     from kazern.verifications.models import Fiche
 
@@ -359,7 +374,7 @@ def _chef_de_centre(tableau, cis):
             trous_jour if tableau.poj_configure else "—",
             ("alerte" if trous_jour else "ok") if tableau.poj_configure else "inactif",
             (
-                f"{trous_semaine} poste{'s' if trous_semaine > 1 else ''} manquant{'s' if trous_semaine > 1 else ''} sur 8 jours"
+                f"{_pluriel(trous_semaine, 'poste')} {'manquants' if trous_semaine > 1 else 'manquant'} sur 8 jours"
                 if trous_semaine
                 else "Tenu sur 8 jours"
             )
@@ -369,64 +384,7 @@ def _chef_de_centre(tableau, cis):
         )
     )
 
-    # Engins.
-    disponibles, indisponibles = cockpit.engins(cis)
-    tableau.tuiles.append(
-        Tuile(
-            "Engins disponibles",
-            "engin",
-            f"{len(disponibles)}/{len(disponibles) + len(indisponibles)}",
-            "alerte" if indisponibles else "ok",
-            f"{len(indisponibles)} indisponible{'s' if len(indisponibles) > 1 else ''}"
-            if indisponibles
-            else "Tous en service",
-            _url("materiel:parc", cis=cis),
-        )
-    )
-    tableau.blocs.append(
-        Bloc(
-            "Engins indisponibles",
-            "engin",
-            [
-                Ligne(
-                    e.indicatif,
-                    " · ".join(
-                        x
-                        for x in (
-                            e.get_statut_display(),
-                            e.motif_indisponibilite,
-                            f"retour prévu le {e.retour_prevu:%d/%m}" if e.retour_prevu else "",
-                        )
-                        if x
-                    ),
-                    _url("materiel:engin", e.pk),
-                    "alerte",
-                    "Indisponible",
-                )
-                for e in indisponibles
-            ],
-            vide="Tous les engins du centre sont en service.",
-            lien=_url("materiel:parc", cis=cis),
-            lien_libelle="Parc engins",
-        )
-    )
-
     # Indicateurs et tendance.
-    taux = cockpit.taux_verification(cis, aujourd_hui - timedelta(days=6), aujourd_hui)
-    avant = cockpit.taux_verification(cis, aujourd_hui - timedelta(days=13), aujourd_hui - timedelta(days=7))
-    texte, sens = cockpit.tendance(taux, avant, points=True)
-    tableau.tuiles.append(
-        Tuile(
-            "Vérifications faites (7 j)",
-            "liste",
-            f"{taux} %" if taux is not None else "—",
-            "ok" if taux is not None and taux >= 90 else "attente",
-            "Objectif 90 %",
-            _url("verifications:suivi", cis=cis),
-            tendance=texte,
-            sens=sens,
-        )
-    )
     stats = statistiques(cis, mois, aujourd_hui)
     mois_precedent = (mois - timedelta(days=1)).replace(day=1)
     jour_equivalent = min(aujourd_hui.day, (mois - timedelta(days=1)).day)
@@ -458,17 +416,25 @@ def _chef_de_centre(tableau, cis):
         )
     )
 
-    # Alertes.
+    # Alertes : la situation opérationnelle qui demande un arbitrage.
     alertes = []
-    retard = Fiche.objects.filter(cis=cis, statut=Fiche.Statut.A_FAIRE, echeance__lt=maintenant).count()
-    if retard:
+    _, indisponibles = cockpit.engins(cis)
+    for e in indisponibles:
         alertes.append(
             Ligne(
-                f"{retard} vérification{'s' if retard > 1 else ''} en retard",
-                "Échéance dépassée",
-                _url("verifications:suivi", cis=cis),
+                f"{e.indicatif} indisponible",
+                " · ".join(
+                    x
+                    for x in (
+                        e.get_statut_display(),
+                        e.motif_indisponibilite,
+                        f"retour prévu le {e.retour_prevu:%d/%m}" if e.retour_prevu else "",
+                    )
+                    if x
+                ),
+                _url("materiel:engin", e.pk),
                 "alerte",
-                "En retard",
+                "Engin",
             )
         )
     for a in (
@@ -485,26 +451,115 @@ def _chef_de_centre(tableau, cis):
                 "Critique",
             )
         )
+    retard = Fiche.objects.filter(cis=cis, statut=Fiche.Statut.A_FAIRE, echeance__lt=maintenant).count()
+    if retard:
+        # Pour information : la vérification relève du chef de garde et du référent matériel.
+        alertes.append(
+            Ligne(
+                f"{_pluriel(retard, 'vérification')} en retard",
+                "Échéance dépassée · suivie par le chef de garde",
+                "",
+                "alerte",
+                "En retard",
+            )
+        )
     agents = list(personnel.agents_du_cis({cis.pk}).prefetch_related("titres__type", "engagements"))
-    # Contextes et règles lus une seule fois pour les compétences, les échéances et le bloc personnel.
+    # Contextes et règles lus une seule fois pour les compétences et les échéances.
     if agents:
         tableau.contextes = charger_contextes([a.id for a in agents])
         tableau.regles = charger_regles(agents[0].sdis_id)
-    bloques = [
-        i
-        for i in incomplets(agents, cis, aujourd_hui, contextes=tableau.contextes, regles=tableau.regles)
-        if i.postes_perdus
-    ]
+    manques = incomplets(agents, cis, aujourd_hui, contextes=tableau.contextes, regles=tableau.regles)
+    bloques = [i for i in manques if i.postes_perdus]
     if bloques:
         alertes.append(
             Ligne(
-                f"{len(bloques)} agent{'s' if len(bloques) > 1 else ''} privé{'s' if len(bloques) > 1 else ''} de poste",
+                f"{_pluriel(len(bloques), 'agent')} {'privés' if len(bloques) > 1 else 'privé'} de poste",
                 "Compétence expirée : "
                 + ", ".join(f"{i.agent.nom.upper()} ({i.postes_perdus[0][0]})" for i in bloques[:3])
                 + ("…" if len(bloques) > 3 else ""),
                 _url("rh:formations"),
                 "alerte",
                 "Postes bloqués",
+            )
+        )
+    tableau.blocs.append(
+        Bloc(
+            "Alertes",
+            "alerte",
+            alertes,
+            vide="Aucune alerte : engins en service, aucune anomalie critique, compétences à jour.",
+        )
+    )
+
+    # Décisions à prendre : ce qui attend la signature ou l'arbitrage du chef de centre.
+    decisions = [
+        Ligne(libelle, f"{n} en attente", url, "a_faire", str(n)) for libelle, n, url in cockpit.demandes(cis) if n
+    ]
+    documents = documents_a_valider(utilisateur, cis)
+    if documents:
+        decisions.insert(
+            0,
+            Ligne(
+                "Documents à valider et signer",
+                ", ".join(d.objet for d in documents[:3]) + ("…" if len(documents) > 3 else ""),
+                _url("documents:index") + "#titre-a-valider",
+                "a_faire",
+                str(len(documents)),
+            ),
+        )
+    tableau.blocs.append(
+        Bloc(
+            "Décisions à prendre",
+            "coche",
+            decisions,
+            vide="Rien n'attend votre décision : remplacements, rapports, documents et demandes sont traités.",
+        )
+    )
+
+    # Ressources humaines : visites échues, formations incomplètes, tenues.
+    suivi = visites.suivi(agents, aujourd_hui)
+    echues = [v.agent for v in suivi if v.categorie == visites.ECHUE]
+    proches = [v.agent for v in suivi if v.categorie == visites.SOUS_30]
+    tenues = [e for e in habillement.etats(agents, cis.groupement.sdis) if not e.complet]
+    rh = []
+    if echues:
+        rh.append(
+            Ligne(
+                f"{_pluriel(len(echues), 'visite')} {'échues' if len(echues) > 1 else 'échue'}",
+                _noms(echues),
+                _url("rh:visites"),
+                "alerte",
+                "Échue",
+            )
+        )
+    if proches:
+        rh.append(
+            Ligne(
+                f"{_pluriel(len(proches), 'visite')} à moins de 30 jours",
+                _noms(proches),
+                _url("rh:visites"),
+                "attente",
+                "À planifier",
+            )
+        )
+    if manques:
+        rh.append(
+            Ligne(
+                f"{_pluriel(len(manques), 'agent')} en formation incomplète",
+                "Recyclage, FMPA ou session manquée : " + _noms(i.agent for i in manques),
+                _url("rh:formations"),
+                "attente",
+                "Incomplet",
+            )
+        )
+    if tenues:
+        rh.append(
+            Ligne(
+                f"{_pluriel(len(tenues), 'dotation')} de tenue {'incomplètes' if len(tenues) > 1 else 'incomplète'}",
+                _noms(e.agent for e in tenues),
+                _url("rh:habillement"),
+                "attente",
+                "Tenues",
             )
         )
     echeances = personnel.echeances(agents, 30, regles=tableau.regles)
@@ -519,38 +574,14 @@ def _chef_de_centre(tableau, cis):
             _url("personnel:echeances"),
         )
     )
-    visites = [e for e in echeances if e["nature"] in ("visite", "aptitude") and e["jours"] < 0]
-    if visites:
-        alertes.append(
-            Ligne(
-                f"{len(visites)} visite{'s' if len(visites) > 1 else ''} ou aptitude{'s' if len(visites) > 1 else ''} échue{'s' if len(visites) > 1 else ''}",
-                ", ".join(e["agent"].nom.upper() for e in visites[:4]) + ("…" if len(visites) > 4 else ""),
-                _url("personnel:echeances"),
-                "alerte",
-                "Échue",
-            )
-        )
-    tableau.blocs.insert(
-        0,
-        Bloc(
-            "Alertes",
-            "alerte",
-            alertes,
-            vide="Aucune alerte : vérifications, anomalies, compétences et visites à jour.",
-        ),
-    )
-
-    # Demandes en attente.
     tableau.blocs.append(
         Bloc(
-            "Demandes en attente",
-            "message",
-            [
-                Ligne(libelle, f"{n} en attente", url, "a_faire", str(n))
-                for libelle, n, url in cockpit.demandes(cis)
-                if n
-            ],
-            vide="Aucune demande en attente.",
+            "Ressources humaines",
+            "personnes",
+            rh,
+            vide="Visites, formations et tenues à jour.",
+            lien=_url("rh:tableau"),
+            lien_libelle="Tableau RH",
         )
     )
 
@@ -759,6 +790,7 @@ def construire(request) -> TableauDeBord:
     agent = Agent.objects.filter(utilisateur=utilisateur).first()
     # Le chef de centre pilote : pas de geste de terrain sur son accueil, même s'il est de garde (P6.1).
     chef_de_centre = Role.CHEF_CENTRE in directs
+    pilote = pilote_le_centre(utilisateur)
     garde = None if chef_de_centre else garde_en_cours(agent)
 
     if garde is not None:
@@ -779,7 +811,7 @@ def construire(request) -> TableauDeBord:
     if chef_de_centre:
         cis = _cis_de_travail(request, [Role.CHEF_CENTRE])
         if cis is not None:
-            _chef_de_centre(tableau, cis)
+            _chef_de_centre(tableau, cis, utilisateur)
     elif Role.CHEF_GARDE in directs:
         cis = _cis_de_travail(request, [Role.CHEF_GARDE])
         if cis is not None:
@@ -798,7 +830,8 @@ def construire(request) -> TableauDeBord:
         )
     if agent is not None:
         tableau.agent = agent
-        _agent(tableau, agent, garde)
+        if not pilote:  # ni gardes, ni disponibilités, ni obligations personnelles sur le poste de pilotage
+            _agent(tableau, agent, garde)
     return tableau
 
 

@@ -26,6 +26,8 @@ class TypeDocument:
     champs: tuple[Champ, ...] = field(default_factory=tuple)
     trame: str = ""
     redacteurs: tuple[str, ...] = (R.CHEF_CENTRE, R.ADMINISTRATEUR)
+    # Valident et signent (P7.2) : le chef de centre et ses adjoints ; les RH pour leurs propres actes.
+    valideurs: tuple[str, ...] = (R.CHEF_CENTRE,)
     lecteurs: tuple[str, ...] = ()  # rôles qui lisent le document une fois diffusé (proposés par défaut)
     nominatif: bool = False  # vise un agent : il devient destinataire d'office
     confidentiel: bool = False  # aucun rôle ne le lit en bloc : auteur, encadrement et destinataires seulement
@@ -96,6 +98,7 @@ TYPES = {
             "Vous êtes prié(e) de vous présenter à la date, à l'heure et au lieu indiqués ci-dessus.\n\n"
             "En cas d'empêchement, prévenez votre chef de centre au plus tôt.",
             redacteurs=(R.CHEF_CENTRE, R.GESTIONNAIRE_RH, R.REFERENT_FORMATION, R.ADMINISTRATEUR),
+            valideurs=(R.CHEF_CENTRE, R.GESTIONNAIRE_RH),
             nominatif=True,
             confidentiel=True,
         ),
@@ -120,6 +123,7 @@ TYPES = {
             (Champ("destinataire", "Destinataire (nom et adresse)", "long", True),),
             "Madame, Monsieur,\n\n…\n\nJe vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées.",
             redacteurs=(R.CHEF_CENTRE, R.GESTIONNAIRE_RH, R.ADMINISTRATEUR),
+            valideurs=(R.CHEF_CENTRE, R.GESTIONNAIRE_RH),
         ),
         TypeDocument(
             "attestation",
@@ -130,6 +134,7 @@ TYPES = {
             (Champ("beneficiaire", "Bénéficiaire", obligatoire=True),),
             "Je soussigné(e), …, atteste que …\n\nAttestation délivrée pour servir et valoir ce que de droit.",
             redacteurs=(R.CHEF_CENTRE, R.GESTIONNAIRE_RH, R.ADMINISTRATEUR),
+            valideurs=(R.CHEF_CENTRE, R.GESTIONNAIRE_RH),
             nominatif=True,
             confidentiel=True,
         ),

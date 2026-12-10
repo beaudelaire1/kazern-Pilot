@@ -98,20 +98,124 @@ def test_poj_du_jour_et_des_7_jours(client, centre):
     assert "FPX : 1/2" in html
 
 
-def test_engins_alertes_demandes_et_actions(client, centre):
+def test_alertes_decisions_rh_et_actions(client, centre):
+    """Un engin indisponible et une anomalie critique ne figurent que comme alertes ; pas de taux de vérification."""
     Anomalie.objects.create(
         cis=centre["cis"], engin=centre["fpt"], titre="Fuite hydraulique", priorite=Anomalie.Priorite.CRITIQUE
     )
     tableau, html = _tableau(client, centre["chef"])
-    engins = next(t for t in tableau.tuiles if t.libelle == "Engins disponibles")
-    assert engins.valeur == "1/2" and engins.etat == "alerte"
-    indispo = next(b for b in tableau.blocs if b.titre == "Engins indisponibles")
-    assert [ligne.texte for ligne in indispo.lignes] == ["VSX 1"] and "Pneu crevé" in indispo.lignes[0].detail
-    alertes = next(b for b in tableau.blocs if b.titre == "Alertes")
+    titres = [b.titre for b in tableau.blocs]
+    assert titres == ["Alertes", "Décisions à prendre", "Ressources humaines"]
+    assert not any("Vérifications" in t.libelle or "Engins" in t.libelle for t in tableau.tuiles)
+    assert "Vérifications faites" not in html and "Engins indisponibles" not in html
+    alertes = tableau.blocs[0]
+    assert "VSX 1 indisponible" in [ligne.texte for ligne in alertes.lignes]
     assert any(ligne.texte == "Fuite hydraulique" for ligne in alertes.lignes)
-    assert any(b.titre == "Demandes en attente" for b in tableau.blocs)
     assert reverse("statistiques:index") in html  # P6.3 : accès direct
     assert {a.libelle for a in tableau.actions} >= {"Statistiques", "POJ", "Désigner un chef", "Qui est qui"}
+
+
+def test_actions_rapides_en_grille_de_cartes(client, centre):
+    _, html = _tableau(client, centre["chef"])
+    assert 'class="actions-rapides-liste"' in html
+    assert '<strong class="action-rapide-titre">Qui est qui</strong>' in html
+    assert '<span class="action-rapide-aide">Organigramme et contacts</span>' in html
+
+
+def test_decisions_a_prendre_documents_a_signer(client, centre):
+    from kazern.documents import services as documents
+    from kazern.documents.models import DocumentCIS
+
+    redacteur = centre["chef"]
+    document = DocumentCIS(
+        cis=centre["cis"],
+        type="note_service",
+        objet="Tenue des remises",
+        corps="Texte.",
+        date_document=timezone.localdate(),
+    )
+    document = documents.enregistrer_brouillon(document, redacteur)
+    documents.soumettre(document, redacteur)
+    tableau, html = _tableau(client, centre["chef"])
+    decisions = next(b for b in tableau.blocs if b.titre == "Décisions à prendre")
+    ligne = decisions.lignes[0]
+    assert ligne.texte == "Documents à valider et signer" and "Tenue des remises" in ligne.detail
+    assert reverse("documents:index") + "#titre-a-valider" in html
+
+
+def test_bloc_rh_visites_echues(client, centre):
+    from datetime import date
+
+    from kazern.personnel.models import Aptitude
+
+    agent = centre["agents"][0]
+    Aptitude.objects.create(
+        agent=agent,
+        statut="apte",
+        decide_le=date(2020, 1, 1),
+        valide_jusqu_au=date(2021, 1, 1),
+        saisi_par=centre["chef"],
+    )
+    tableau, _ = _tableau(client, centre["chef"])
+    rh = next(b for b in tableau.blocs if b.titre == "Ressources humaines")
+    assert any("échue" in ligne.texte and agent.nom.upper() in ligne.detail for ligne in rh.lignes)
+
+
+def test_menu_de_pilotage_sans_terrain(client, centre):
+    tableau, html = _tableau(client, centre["chef"])
+    connecter(client, centre["chef"])
+    modules = [m.libelle for m in client.get(reverse("core:accueil")).context["modules_navigation"]]
+    assert modules == [
+        "Pilotage",
+        "Effectifs et POJ",
+        "Engins",
+        "Registre et rapports à valider",
+        "Personnel et RH",
+        "Documents",
+        "Statistiques",
+        "Paramétrage",
+    ]
+    for interdit in (
+        reverse("verifications:a_faire"),
+        reverse("planning:mes_gardes"),
+        reverse("planning:disponibilites"),
+    ):
+        assert f'href="{interdit}' not in html, interdit
+    planning = client.get(reverse("planning:calendrier")).content.decode()
+    assert "Mes gardes" not in planning and "Disponibilités" not in planning
+    parc = client.get(reverse("materiel:parc")).content.decode()
+    assert "Faire une vérification" not in parc and "Vérifications du jour" not in parc
+    engin = client.get(reverse("materiel:engin", args=[centre["fpt"].pk])).content.decode()
+    assert "Vérifier l'engin" not in engin and "apres-intervention" not in engin
+
+
+def test_le_chef_n_accede_pas_aux_verifications(client, centre):
+    connecter(client, centre["chef"])
+    for url in (
+        reverse("verifications:a_faire"),
+        reverse("verifications:choisir_engin"),
+        reverse("verifications:suivi"),
+        reverse("verifications:gabarits"),
+        reverse("verifications:engin", args=[centre["fpt"].pk]),
+    ):
+        assert client.get(url).status_code == 403, url
+    assert client.post(reverse("verifications:apres_intervention", args=[centre["fpt"].pk])).status_code == 403
+
+
+def test_chef_aussi_referent_materiel_garde_les_verifications(client, centre):
+    from kazern.comptes.models import Habilitation
+
+    Habilitation.objects.create(utilisateur=centre["chef"], role=Role.REFERENT_MATERIEL, cis=centre["cis"])
+    connecter(client, centre["chef"])
+    assert client.get(reverse("verifications:gabarits")).status_code == 200
+
+
+def test_un_agent_garde_ses_gestes_de_terrain(client, centre, fabrique):
+    agent = fabrique.utilisateur(Role.CHEF_GARDE, cis=centre["cis"])
+    connecter(client, agent)
+    assert client.get(reverse("verifications:a_faire")).status_code == 200
+    modules = [m.libelle for m in client.get(reverse("core:accueil")).context["modules_navigation"]]
+    assert "Pilotage" not in modules and "Engins et matériel" in modules
 
 
 def test_pas_de_geste_de_terrain(client, centre):

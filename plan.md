@@ -342,6 +342,16 @@ Preuves P6 :
 - Contrôle visuel : rendu de l'accueil du chef (démo) dans Chrome sans interface, thèmes clair et sombre, 0 erreur JavaScript. Le compte chef exige la double authentification : le rendu vient du client de test, pas d'une session ouverte sur runserver.
 - Limite : la démo n'a pas encore d'objectif POJ, le bloc POJ affiche donc l'invitation à saisir le premier objectif. Les objectifs de démo arrivent avec H3 (POJ par type d'engin). **Levée** : voir ci-dessous.
 
+### Espace du chef de centre sur mesure (demande du 2026-12-10)
+- [x] **terminée** — Le chef de centre et son adjoint ont un espace de pilotage, sans geste de terrain même de garde.
+
+Preuves :
+- Menu propre (`core/navigation.MENU_PILOTAGE`, choisi par `comptes.perimetre.pilote_le_centre`) : Pilotage, Effectifs et POJ, Engins, Registre et rapports à valider, Personnel et RH, Documents, Statistiques, Paramétrage. Les modules des autres rôles directs du chef (RH, formation…) s'ajoutent après, sans les modules de terrain.
+- Vérifications fermées au chef : toutes les URL `verifications:*` passent par `hors_pilotage` (403), sauf s'il est aussi référent matériel (`acces_verifications`). Le chef sort de `ROLES_CONCEPTION`, `ROLES_SUIVI` et du référentiel « Vérifications » du paramétrage. Boutons masqués : « Vérifications du jour », « Faire une vérification », « Vérifier l'engin », « Vérification après intervention », « Signaler une anomalie », lien vers une fiche ; onglets « Mes gardes » et « Disponibilités » du planning. Après « générer » une fiche depuis l'arborescence, le chef revient à l'arborescence.
+- Cockpit : plus de tuile « Vérifications faites » ni de tuile ou bloc « Engins ». Un engin indisponible, une anomalie critique, une vérification en retard (sans lien) et un agent privé de poste n'apparaissent que dans « Alertes ». Nouveau bloc « Décisions à prendre » : documents à valider et signer, échanges et remplacements, rapports d'intervention, habillement, rectifications. Nouveau bloc « Ressources humaines » : visites échues et à moins de 30 jours, formations incomplètes, dotations de tenue incomplètes (noms seulement, aucun détail médical). Plus de blocs personnels (mes gardes, présences à confirmer, mes obligations).
+- Actions rapides en grille de cartes : liste `ul`, icône dans sa pastille, titre puis aide, chacun sur sa ligne. Le rendu cassé signalé (barres floues, icônes empilées, « Qui est quiOrganigramme ») venait d'un CSS non recompilé (`static/css` n'est pas versionné) et d'un balisage en ligne : les deux sont corrigés.
+- Tests : `core/tests/test_cockpit.py` (menu exact, 403 sur les vérifications, exception référent matériel, agent inchangé, blocs, documents à signer, visites échues, grille), `verifications/tests/test_verifications.py::test_ecrans_cadres` (le référent matériel conçoit, le chef reçoit 403). Budget de requêtes inchangé.
+
 ### POJ par type d'engin (décision H3, 2026-12-10)
 - [x] **terminée** — Le POJ se paramètre par type d'engin et par créneau type (ou tous les créneaux), plus par engin.
 
@@ -360,10 +370,12 @@ Preuves :
 - Limite : l'état « indisponible » d'un engin est l'état du jour, sans date. Un engin en maintenance reste donc compté pour les jours suivants, et c'est le nombre d'engins à armer qui permet d'ajuster le POJ.
 
 ### P7 — Documents
-- [ ] P7.0 Envoyer d'abord au coordinateur une synthèse en 10 lignes, après une étude en lecture seule de eebc_project et iteag (apps/documents).
-- [ ] P7.1 Le module propose des modèles de documents, un éditeur riche utilisable et des champs de fusion (agent, date, centre).
-- [ ] P7.2 Les documents suivent un circuit de validation et de signature, sont versionnés, classés et accessibles par recherche.
-- [ ] P7.3 On peut joindre des fichiers. Le PDF est fidèle à l'écran, et la diffusion avec accusés de lecture est conservée.
+- [x] P7.0 **terminée** — Synthèse en 10 lignes envoyée au coordinateur avec le rapport du 2026-12-10 (eebc_project et iteag lus sans rien modifier).
+- [x] P7.1 **terminée** — Modèles de documents par type (CRUD, activation, suppression refusée s'ils servent), éditeur riche (`static/js/documents.js`) et champs de fusion `{{agent.nom}}`, `{{centre.nom}}`, `{{date.jour}}`… (`documents/fusion.py`) : champ inconnu refusé, valeur manquante surlignée dans l'aperçu.
+- [x] P7.2 **terminée** — Circuit brouillon → soumis → signé (ou renvoyé avec motif) → diffusé ; valideurs par type ; signature = valideur, numéro attribué à la signature, champs de fusion figés ; versions avec empreinte SHA-256 et contrôle d'intégrité ; classeurs (paramétrage) ; recherche plein texte sans accents.
+- [x] P7.3 **terminée** — Pièces jointes chiffrées (PDF, images, bureautique ; type contrôlé par signature binaire ; 10 Mo, 10 fichiers), servies aux seuls lecteurs, sans cache ; diffusion et accusés de lecture conservés ; la feuille imprimable porte signature et pièces.
+
+Preuves P7 : `documents/tests/test_circuit.py` (15 tests) et `test_documents.py` ; documents, matériel et planning : 146 tests verts ; migrations `documents_cis/0003` et `0004` (réindexation des documents existants) ; démo : le compte rendu est soumis par le chef de garde puis signé par le chef de centre avant diffusion.
 
 ### P8 — Profil aptitude (référent SSSM)
 - [ ] P8.1 Le tableau de bord montre : les visites échues et à venir, les inaptitudes temporaires et leur date de fin, les restrictions en cours et les postes touchés, les statistiques d'aptitude du centre, les convocations à envoyer et l'historique des décisions.

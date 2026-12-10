@@ -3,6 +3,8 @@ from functools import lru_cache
 from django.conf import settings
 from django.urls import NoReverseMatch, reverse
 
+from kazern.comptes.perimetre import acces_verifications, pilote_le_centre
+
 from .navigation import modules_pour
 
 THEMES = ("auto", "clair", "sombre")
@@ -63,6 +65,9 @@ def interface(request):
     connecte = utilisateur is not None and utilisateur.is_authenticated
     modules = modules_pour(utilisateur, hasattr(utilisateur, "agent")) if connecte else []
     return {
+        # Le chef de centre et son adjoint pilotent : ni vérification ni geste de terrain (P6.1).
+        "pilote_centre": connecte and pilote_le_centre(utilisateur),
+        "acces_verifications": connecte and acces_verifications(utilisateur),
         "module_actif": module_actif(modules, request),
         "nom_instance": settings.KAZERN_NOM_INSTANCE,
         "version_kazern": settings.KAZERN_VERSION,

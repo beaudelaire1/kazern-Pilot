@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from kazern.comptes.perimetre import a_role, cis_accessibles
+from kazern.comptes.perimetre import a_role, acces_verifications, cis_accessibles
 from kazern.core.vues import refuser
 
 from . import arborescence as arbo
@@ -139,7 +139,7 @@ def action(request, genre, pk):
             )
             from kazern.verifications.views import ROLES_CONCEPTION
 
-            if a_role(request.user, ROLES_CONCEPTION):
+            if a_role(request.user, ROLES_CONCEPTION) and acces_verifications(request.user):
                 return redirect("verifications:concepteur", version.gabarit_id)
             return redirect(_url(genre, pk))
         else:

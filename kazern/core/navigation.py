@@ -91,13 +91,46 @@ MODULES = (
     Module("Activité SPV", "activite", None, 9, PILOTAGE),
 )
 
+# Chef de centre et adjoint : un menu de pilotage, sans vérification, armement, gardes ni
+# disponibilités personnelles, même quand il est de garde (P6.1). Les modules de ses autres rôles
+# directs (RH, formation, aptitude…) s'ajoutent à la suite.
+MENU_PILOTAGE = (
+    Module("Pilotage", "tableau", "core:accueil", 6, exact=True),
+    Module("Effectifs et POJ", "poj", "planning:calendrier", 6, couvre=("planning", "confirmations")),
+    Module("Engins", "engin", "materiel:parc", 6, couvre=("materiel",)),
+    Module("Registre et rapports à valider", "registre", "registre:registre", 6, couvre=("registre",)),
+    Module(
+        "Personnel et RH",
+        "personnes",
+        "personnel:annuaire",
+        6,
+        couvre=("personnel", "rh", "competences"),
+    ),
+    Module("Documents", "document", "documents:index", 6),
+    Module("Statistiques", "statistiques", "statistiques:index", 6, couvre=("personnel:par_grade",)),
+    Module("Paramétrage", "reglages", "parametrage:index", 6),
+)
+DEJA_AU_MENU_PILOTAGE = {m.url for m in MENU_PILOTAGE} | {
+    "personnel:qui_est_qui",
+    "confirmations:suivi",
+    "rh:tableau",
+    "competences:referentiel",
+}
+
 
 def modules_pour(utilisateur, est_agent: bool = False) -> list[Module]:
     """Les modules utiles au profil. Un agent sans habilitation garde les modules de terrain."""
-    from kazern.comptes.perimetre import roles_effectifs
+    from kazern.comptes.perimetre import pilote_le_centre, roles_directs, roles_effectifs
 
     if not getattr(utilisateur, "is_authenticated", False):
         return []
+    if pilote_le_centre(utilisateur):
+        autres = set(roles_directs(utilisateur)) - {Role.CHEF_CENTRE}
+        return list(MENU_PILOTAGE) + [
+            m
+            for m in MODULES
+            if m.url and m.roles and m.url not in DEJA_AU_MENU_PILOTAGE and autres & (set(m.roles) - set(TERRAIN))
+        ]
     roles = roles_effectifs(utilisateur)
     if est_agent:
         roles.add(Role.AGENT)

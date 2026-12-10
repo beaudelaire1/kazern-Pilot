@@ -158,6 +158,12 @@ def test_remarque_confidentielle_et_agent_concerne_destinataire_d_office(centre)
         roles_lecteurs=[Role.AGENT],
     )
     assert document.roles_lecteurs == []  # un document confidentiel n'est jamais lu en bloc
+    # Le chef de garde n'est pas valideur : il soumet, le chef de centre signe, puis il diffuse.
+    with pytest.raises(ValidationError):
+        services.diffuser(document, [], centre["garde"])
+    services.soumettre(document, centre["garde"])
+    services.valider(document, centre["chef"])
+    document.refresh_from_db()
     document = services.diffuser(document, [], centre["garde"])
     assert document.destinataires.get().utilisateur == centre["sapeur"]
     assert services.peut_lire(centre["sapeur"], document)

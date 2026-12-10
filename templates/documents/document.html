@@ -1,6 +1,6 @@
 {% extends "base_app.html" %}
 {% load kazern static %}
-{% block titre %}{% if document.reference %}{{ document.reference }}{% else %}Brouillon{% endif %} — {{ document.objet }}{% endblock %}
+{% block titre %}{% if document.reference %}{{ document.reference }}{% else %}{{ document.get_etat_display }}{% endif %} — {{ document.objet }}{% endblock %}
 {% block titre_page %}Documents du centre{% endblock %}
 {% block contenu %}
 <a class="lien-retour" href="{% url 'documents:index' %}?cis={{ cis.pk }}">{% icone "fleche-gauche" %}Documents</a>
@@ -8,14 +8,24 @@
 <section class="verre carte" aria-labelledby="titre-document">
   <div class="carte-entete">
     <h2 class="carte-titre" id="titre-document">{% icone document.definition.icone %} {{ document.get_type_display }}{% if document.reference %} {{ document.reference }}{% endif %} · {{ document.objet }}</h2>
-    {% if document.etat == "brouillon" %}{% etat "attente" "Brouillon" %}{% elif document.etat == "diffuse" %}{% etat "ok" "Diffusé" %}{% else %}{% etat "inactif" "Archivé" %}{% endif %}
+    {% if document.etat == "brouillon" %}{% etat "attente" "Brouillon" %}{% elif document.etat == "soumis" %}{% etat "a_faire" "À valider" %}{% elif document.etat == "valide" %}{% etat "ok" "Validé et signé" %}{% elif document.etat == "diffuse" %}{% etat "ok" "Diffusé" %}{% else %}{% etat "inactif" "Archivé" %}{% endif %}
   </div>
+  {% if document.motif_rejet and brouillon and gestion %}
+    <div class="etat etat--alerte bloc-erreur" role="status">{% icone "alerte" %}<span>Renvoyé par le valideur : {{ document.motif_rejet }}</span></div>
+  {% endif %}
+  {% if manquants and gestion %}
+    <div class="etat etat--attente bloc-erreur" role="status">{% icone "info" %}<span>Champ{{ manquants|length|pluralize }} de fusion sans valeur : {{ manquants|join:", " }}. La signature est impossible tant qu'il{{ manquants|length|pluralize:"s" }} manque{{ manquants|length|pluralize:"nt" }}.</span></div>
+  {% endif %}
   <dl class="definitions">
     <dt>Date</dt><dd>{{ document.date_document|date:"d/m/Y" }}</dd>
+    {% if document.classeur %}<dt>Classeur</dt><dd>{{ document.classeur }}</dd>{% endif %}
+    {% if document.soumis_le and document.etat == "soumis" %}<dt>Soumis le</dt><dd>{{ document.soumis_le|date:"d/m/Y à H:i" }}</dd>{% endif %}
+    {% if document.valide_le %}<dt>Signé le</dt><dd>{{ document.valide_le|date:"d/m/Y à H:i" }} par {{ document.signataire }}</dd>{% endif %}
     {% if document.diffuse_le %}<dt>Diffusé le</dt><dd>{{ document.diffuse_le|date:"d/m/Y à H:i" }}</dd>{% endif %}
-    {% if gestion %}<dt>Rédigé par</dt><dd>{{ document.auteur.get_full_name|default:document.auteur.username }}</dd>{% endif %}
+    {% if gestion %}<dt>Rédigé par</dt><dd>{{ document.auteur.get_full_name|default:document.auteur.username }}{% if document.modele %} · modèle « {{ document.modele.nom }} »{% endif %}</dd>{% endif %}
     {% if lecteurs %}<dt>Lisible aussi par</dt><dd>{{ lecteurs|join:", " }}</dd>{% endif %}
-    {% if document.definition.confidentiel %}<dt>Confidentialité</dt><dd>Auteur, chef de centre et destinataires seulement</dd>{% endif %}
+    {% if document.definition.confidentiel %}<dt>Confidentialité</dt><dd>Auteur, valideurs et destinataires seulement</dd>{% endif %}
+    {% if integre is not None %}<dt>Intégrité {% infobulle "Empreinte SHA-256 du contenu signé (texte, champs, signataire, pièces jointes), recalculée à chaque ouverture." "Aide : intégrité" %}</dt><dd>{% if integre %}{% etat "ok" "Identique à la version signée" %}{% else %}{% etat "alerte" "Différent de la version signée" %}{% endif %}</dd>{% endif %}
   </dl>
   {% if ma_lecture %}
     {% if ma_lecture.lu_le %}
@@ -29,10 +39,18 @@
   {% endif %}
   <div class="actions-page">
     <a class="bouton bouton--discret" href="{% url 'documents:pdf' document.uid %}">{% icone "imprimer" %}PDF</a>
-    {% if gestion and document.etat == "brouillon" %}
+    {% if gestion and brouillon %}
       <a class="bouton bouton--discret" href="{% url 'documents:modifier' document.uid %}">{% icone "crayon" %}Modifier</a>
-      {% if peut_diffuser %}<a class="bouton bouton--principal" href="{% url 'documents:diffuser' document.uid %}">{% icone "message" %}Diffuser</a>{% endif %}
-      <form method="post" action="{% url 'documents:supprimer' document.uid %}">{% csrf_token %}<button class="bouton bouton--danger" type="submit">{% icone "croix" %}Supprimer le brouillon</button></form>
+      {% if not validation %}
+        <form method="post" action="{% url 'documents:soumettre' document.uid %}">{% csrf_token %}<button class="bouton bouton--principal" type="submit" aria-describedby="aide-soumettre">{% icone "coche" %}Soumettre à validation</button>{% infobulle "Le texte est figé en version et les valideurs (chef de centre, ou RH pour leurs actes) sont prévenus. Vous pouvez le retirer tant qu'il n'est pas signé." "Aide : soumettre" "aide-soumettre" %}</form>
+      {% endif %}
+    {% endif %}
+    {% if gestion and document.etat == "soumis" and document.auteur_id == request.user.id %}
+      <form method="post" action="{% url 'documents:retirer' document.uid %}">{% csrf_token %}<button class="bouton bouton--discret" type="submit">{% icone "fleche-gauche" %}Retirer de la validation</button></form>
+    {% endif %}
+    {% if peut_diffuser %}<a class="bouton bouton--principal" href="{% url 'documents:diffuser' document.uid %}" aria-describedby="aide-diffuser">{% icone "message" %}{% if brouillon %}Signer et diffuser{% else %}Diffuser{% endif %}</a>{% infobulle "Le document signé est adressé aux destinataires choisis, qui en accusent la lecture." "Aide : diffuser" "aide-diffuser" %}{% endif %}
+    {% if gestion and brouillon %}
+      <form method="post" action="{% url 'documents:supprimer' document.uid %}">{% csrf_token %}<button class="bouton bouton--danger" type="submit" data-confirmer="Supprimer définitivement ce brouillon ?">{% icone "croix" %}Supprimer le brouillon</button></form>
     {% endif %}
     {% if gestion and document.etat == "diffuse" %}
       {% if lus < suivi|length %}<form method="post" action="{% url 'documents:relancer' document.uid %}">{% csrf_token %}<button class="bouton bouton--discret" type="submit">{% icone "cloche" %}Relancer les non-lus</button></form>{% endif %}
@@ -41,10 +59,79 @@
   </div>
 </section>
 
+{% if formulaire_validation %}
+<section class="verre carte" aria-labelledby="titre-validation">
+  <div class="carte-entete"><h2 class="carte-titre" id="titre-validation">{% icone "cadenas" %} Validation et signature</h2></div>
+  <p class="texte-doux">Signer fige le texte (les champs de fusion sont remplacés), attribue le numéro et porte votre nom comme signataire. Le document ne se modifie plus ensuite.</p>
+  <div class="grille-fiche grille-fiche--large">
+    <form class="formulaire" method="post" action="{% url 'documents:valider' document.uid %}">{% csrf_token %}
+      {% with formulaire=formulaire_validation %}{% include "partials/formulaire.html" %}{% endwith %}
+      <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit"{% if manquants %} disabled{% endif %}>{% icone "cadenas" %}Valider et signer</button></div>
+    </form>
+    {% if formulaire_renvoi %}
+    <form class="formulaire" method="post" action="{% url 'documents:renvoyer' document.uid %}">{% csrf_token %}
+      {% with formulaire=formulaire_renvoi %}{% include "partials/formulaire.html" %}{% endwith %}
+      <div class="actions-formulaire"><button class="bouton bouton--discret" type="submit">{% icone "fleche-gauche" %}Renvoyer à l'auteur</button></div>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
 <section class="verre carte" aria-labelledby="titre-apercu">
   <h2 class="carte-titre" id="titre-apercu">{% icone "registre" %} Aperçu — identique au PDF</h2>
   <iframe class="apercu-document" src="{% url 'documents:apercu' document.uid %}" title="Aperçu du document" data-apercu-document></iframe>
 </section>
+
+<div class="grille-fiche grille-fiche--large">
+<section class="verre carte" aria-labelledby="titre-pieces">
+  <div class="carte-entete"><h2 class="carte-titre" id="titre-pieces">{% icone "dossier" %} Pièces jointes {% infobulle "Chiffrées au repos, téléchargées seulement par qui lit le document. Elles se changent tant que le document est un brouillon ; leur empreinte entre dans la signature." "Aide : pièces jointes" %}</h2><span class="compteur">{{ pieces|length }}</span></div>
+  <ul class="liste-lignes liste-lignes--serree">
+    {% for p in pieces %}
+    <li class="ligne">
+      <a class="ligne-texte" href="{% url 'documents:piece' document.uid p.uid %}"><strong>{{ p.nom_fichier }}</strong><span class="texte-doux">{{ p.taille|filesizeformat }} · déposée le {{ p.deposee_le|date:"d/m/Y" }}</span></a>
+      {% if formulaire_piece %}<form method="post" action="{% url 'documents:piece_retirer' document.uid p.uid %}">{% csrf_token %}<button class="bouton-icone" type="submit" data-confirmer="Retirer {{ p.nom_fichier }} ?">{% icone "croix" libelle="Retirer "|add:p.nom_fichier %}</button></form>{% endif %}
+    </li>
+    {% empty %}
+    <li class="vide">Aucune pièce jointe.</li>
+    {% endfor %}
+  </ul>
+  {% if formulaire_piece %}
+  <form class="formulaire" method="post" action="{% url 'documents:joindre' document.uid %}" enctype="multipart/form-data">{% csrf_token %}
+    {% with formulaire=formulaire_piece %}{% include "partials/formulaire.html" %}{% endwith %}
+    <div class="actions-formulaire"><button class="bouton bouton--discret" type="submit">{% icone "televersement" %}Joindre</button></div>
+  </form>
+  {% endif %}
+</section>
+
+{% if formulaire_classement %}
+<section class="verre carte" aria-labelledby="titre-classement">
+  <div class="carte-entete"><h2 class="carte-titre" id="titre-classement">{% icone "boite" %} Classement</h2></div>
+  <form class="formulaire" method="post" action="{% url 'documents:classer' document.uid %}">{% csrf_token %}
+    {% with formulaire=formulaire_classement %}{% include "partials/formulaire.html" %}{% endwith %}
+    <div class="actions-formulaire"><button class="bouton bouton--discret" type="submit">{% icone "coche" %}Classer</button></div>
+  </form>
+</section>
+{% endif %}
+</div>
+
+{% if versions %}
+<section class="verre carte carte--table" aria-labelledby="titre-versions">
+  <div class="carte-entete"><h2 class="carte-titre" id="titre-versions">{% icone "horloge" %} Versions figées {% infobulle "Chaque soumission, renvoi et signature fige le contenu du moment avec son empreinte. Une version ne se modifie jamais." "Aide : versions" %}</h2><span class="compteur">{{ versions|length }}</span></div>
+  <div class="table-defilante">
+    <table class="table">
+      <thead><tr><th scope="col">Version</th><th scope="col">Événement</th><th scope="col">Par</th><th scope="col">Le</th><th scope="col">Empreinte</th></tr></thead>
+      <tbody>{% for v in versions %}<tr>
+        <td><a class="lien-fort" href="{% url 'documents:version' document.uid v.numero %}">v{{ v.numero }}</a></td>
+        <td>{{ v.get_evenement_display }}{% if v.commentaire %}<br><span class="texte-doux">{{ v.commentaire }}</span>{% endif %}</td>
+        <td>{{ v.par.get_full_name|default:v.par.username }}</td>
+        <td class="chiffres">{{ v.le|date:"d/m/Y H:i" }}</td>
+        <td class="chiffres texte-doux"><abbr title="{{ v.empreinte }}">{{ v.empreinte|slice:":12" }}…</abbr></td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
 
 {% if suivi %}
 <section class="verre carte carte--table" aria-labelledby="titre-lectures">

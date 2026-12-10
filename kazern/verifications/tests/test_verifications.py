@@ -335,8 +335,14 @@ def test_synchro_par_http_et_perimetre(client, base, fabrique, org):
     assert autre.statut == Fiche.Statut.A_FAIRE
 
 
-def test_ecrans_cadres(client, base):
+def test_ecrans_cadres(client, base, fabrique):
+    # Le chef de centre pilote : il n'accède à aucun écran de vérification (P6.1).
     connecter(client, base["chef"])
+    for nom in ("verifications:a_faire", "verifications:suivi", "verifications:gabarits"):
+        assert client.get(reverse(nom)).status_code == 403, nom
+    assert client.get(reverse("verifications:engin", args=[base["engin"].pk])).status_code == 403
+    referent = fabrique.utilisateur(Role.REFERENT_MATERIEL, cis=base["engin"].cis)
+    connecter(client, referent)
     for nom in ("verifications:suivi", "verifications:conflits", "verifications:gabarits"):
         assert client.get(reverse(nom)).status_code == 200, nom
     url = reverse("verifications:concepteur", args=[base["gabarit"].pk])
@@ -360,7 +366,7 @@ def test_ecrans_cadres(client, base):
     client.post(action, {"action": "publier"})
     assert base["gabarit"].version_publiee().numero == 2
     assert client.get(url).status_code == 200
-    # Le chef de centre n'est pas de garde : pas de saisie, retour à l'engin avec le motif.
+    # Le référent n'est pas de garde : pas de saisie, retour à l'engin avec le motif.
     assert client.get(reverse("verifications:engin", args=[base["engin"].pk])).status_code == 302
     # Un agent ne conçoit pas de gabarit.
     connecter(client, base["u_agres"])

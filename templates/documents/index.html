@@ -5,7 +5,10 @@
 {% block contenu %}
 <div class="barre-outils">
   {% include "planning/_choix_cis.html" %}
-  {% if peut_rediger %}<a class="bouton bouton--principal" href="{% url 'documents:nouveau' %}?cis={{ cis.pk }}">{% icone "plus" %}Rédiger un document</a>{% endif %}
+  {% if peut_rediger %}
+    <a class="bouton bouton--discret" href="{% url 'documents:modeles' %}?cis={{ cis.pk }}">{% icone "document" %}Modèles</a>
+    <a class="bouton bouton--principal" href="{% url 'documents:nouveau' %}?cis={{ cis.pk }}">{% icone "plus" %}Rédiger un document</a>
+  {% endif %}
 </div>
 
 {% if a_lire %}
@@ -19,12 +22,23 @@
 </section>
 {% endif %}
 
+{% if a_valider %}
+<section class="verre carte" aria-labelledby="titre-a-valider">
+  <div class="carte-entete"><h2 class="carte-titre" id="titre-a-valider">{% icone "cadenas" %} À valider et signer</h2><span class="compteur">{{ a_valider|length }}</span></div>
+  <ul class="liste-lignes">
+    {% for d in a_valider %}
+    <li class="ligne"><a class="ligne-texte" href="{% url 'documents:document' d.uid %}"><strong>{{ d.get_type_display }} · {{ d.objet }}</strong><span class="texte-doux">par {{ d.auteur.get_full_name|default:d.auteur.username }} · soumis le {{ d.soumis_le|date:"d/m/Y H:i" }}</span></a>{% etat "a_faire" "À valider" %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 {% if brouillons %}
 <section class="verre carte" aria-labelledby="titre-brouillons">
-  <div class="carte-entete"><h2 class="carte-titre" id="titre-brouillons">{% icone "crayon" %} Brouillons</h2><span class="compteur">{{ brouillons|length }}</span></div>
+  <div class="carte-entete"><h2 class="carte-titre" id="titre-brouillons">{% icone "crayon" %} En préparation</h2><span class="compteur">{{ brouillons|length }}</span></div>
   <ul class="liste-lignes">
     {% for d in brouillons %}
-    <li class="ligne"><a class="ligne-texte" href="{% url 'documents:document' d.uid %}"><strong>{{ d.get_type_display }} · {{ d.objet }}</strong><span class="texte-doux">par {{ d.auteur.get_full_name|default:d.auteur.username }} · modifié le {{ d.modifie_le|date:"d/m/Y H:i" }}</span></a>{% etat "attente" "Brouillon" %}</li>
+    <li class="ligne"><a class="ligne-texte" href="{% url 'documents:document' d.uid %}"><strong>{{ d.get_type_display }} · {{ d.objet }}</strong><span class="texte-doux">par {{ d.auteur.get_full_name|default:d.auteur.username }} · modifié le {{ d.modifie_le|date:"d/m/Y H:i" }}</span></a>{% if d.etat == "soumis" %}{% etat "a_faire" "À valider" %}{% elif d.etat == "valide" %}{% etat "ok" "Signé, à diffuser" %}{% else %}{% etat "attente" "Brouillon" %}{% endif %}</li>
     {% endfor %}
   </ul>
 </section>
@@ -38,24 +52,28 @@
     <select id="filtre-type" name="type"><option value="">Tous les types</option>{% for t in types %}<option value="{{ t.cle }}"{% if t.cle == type_choisi %} selected{% endif %}>{{ t.libelle }}</option>{% endfor %}</select>
     <label class="sr-only" for="filtre-annee">Année</label>
     <select id="filtre-annee" name="annee"><option value="">Toutes les années</option>{% for a in annees %}<option value="{{ a }}"{% if a|stringformat:"s" == annee %} selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+    <label class="sr-only" for="filtre-classeur">Classeur</label>
+    <select id="filtre-classeur" name="classeur"><option value="">Tous les classeurs</option><option value="aucun"{% if classeur == "aucun" %} selected{% endif %}>Non classés</option>{% for c in classeurs %}<option value="{{ c.pk }}"{% if c.pk|stringformat:"s" == classeur %} selected{% endif %}>{{ c.nom }}</option>{% endfor %}</select>
     <label class="sr-only" for="filtre-q">Rechercher</label>
-    <input id="filtre-q" type="search" name="q" value="{{ recherche }}" placeholder="Objet ou numéro">
+    <input id="filtre-q" type="search" name="q" value="{{ recherche }}" placeholder="Mots du texte, objet, numéro, agent" aria-describedby="aide-recherche">
+    {% infobulle "La recherche porte sur le numéro, l'objet, le texte, les champs, l'agent concerné et le signataire, sans tenir compte des accents ni des majuscules. Tous les mots doivent figurer." "Aide : recherche" "aide-recherche" %}
     <button class="bouton bouton--discret" type="submit">{% icone "recherche" %}Filtrer</button>
   </form>
   <div class="table-defilante">
     <table class="table">
-      <thead><tr><th scope="col">Numéro</th><th scope="col">Type</th><th scope="col">Objet</th><th scope="col">Date</th><th scope="col">Lecture</th></tr></thead>
+      <thead><tr><th scope="col">Numéro</th><th scope="col">Type</th><th scope="col">Objet</th><th scope="col">Classeur</th><th scope="col">Date</th><th scope="col">Lecture</th></tr></thead>
       <tbody>
         {% for l in lignes %}
         <tr>
           <td class="chiffres"><a class="lien-fort" href="{% url 'documents:document' l.document.uid %}">{{ l.document.reference }}</a></td>
           <td>{{ l.document.get_type_display }}</td>
           <td>{{ l.document.objet }}{% if l.document.etat == "archive" %} {% etat "inactif" "Archivé" %}{% endif %}</td>
+          <td>{{ l.document.classeur|default:"—" }}</td>
           <td class="chiffres">{{ l.document.date_document|date:"d/m/Y" }}</td>
           <td>{% if l.suivi %}<span class="chiffres">{{ l.suivi.0 }} / {{ l.suivi.1 }} lu(s)</span>{% elif l.recu %}{% if l.lu_le %}{% etat "ok" "Lu" %}{% else %}{% etat "a_faire" "À lire" %}{% endif %}{% else %}<span class="texte-doux">—</span>{% endif %}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5"><p class="texte-doux">Aucun document diffusé{% if type_choisi or annee or recherche %} pour ces critères{% endif %}.</p></td></tr>
+        <tr><td colspan="6"><p class="texte-doux">Aucun document diffusé{% if filtre %} pour ces critères{% endif %}.</p></td></tr>
         {% endfor %}
       </tbody>
     </table>

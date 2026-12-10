@@ -154,7 +154,7 @@ def demandes(cis) -> list[tuple[str, int, str]]:
     )
     rapports = Rapport.objects.filter(intervention__cis=cis, statut=Rapport.Statut.A_VALIDER).count()
     return [
-        ("Échanges de garde à valider", echanges, _url("planning:echanges", cis=cis)),
+        ("Échanges et remplacements à valider", echanges, _url("planning:echanges", cis=cis)),
         ("Rapports d'intervention à valider", rapports, _url("registre:a_valider", cis=cis)),
         ("Demandes d'habillement", tenues, _url("rh:demandes")),
         ("Demandes de rectification de données", rectifications, _url("personnel:demandes")),

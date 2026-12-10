@@ -20,6 +20,7 @@ from django.utils import timezone
 from kazern.competences.models import Competence
 from kazern.comptes.models import Habilitation, Role
 from kazern.core.formulaires import FormulaireKazern
+from kazern.documents.models import Classeur
 from kazern.materiel.models import (
     Article,
     DotationType,
@@ -43,7 +44,7 @@ R = Role
 ADMIN = (R.ADMINISTRATEUR,)
 MATERIEL = (R.REFERENT_MATERIEL, R.ADMINISTRATEUR)
 PARC = (R.REFERENT_MATERIEL, R.CHEF_CENTRE, R.ADMINISTRATEUR)
-VERIFS = (R.REFERENT_MATERIEL, R.CHEF_CENTRE, R.ADMINISTRATEUR)
+VERIFS = (R.REFERENT_MATERIEL, R.ADMINISTRATEUR)  # le chef de centre ne conçoit pas de vérification
 FORMATION = (R.ADMINISTRATEUR, R.REFERENT_FORMATION)
 HABILLEMENT = (R.GESTIONNAIRE_RH, R.CHEF_CENTRE, R.ADMINISTRATEUR)
 CENTRE = (R.CHEF_CENTRE, R.ADMINISTRATEUR)
@@ -607,6 +608,27 @@ REFERENTIELS = (
         aide="Le potentiel opérationnel journalier, par type d'engin : tous les engins d'un type sont armés de la "
         "même façon (tous les VSAV identiques). Un objectif propre à un créneau l'emporte sur l'objectif "
         "« tous les créneaux » du même type.",
+    ),
+    Referentiel(
+        cle="classeurs-documents",
+        groupe="Documents",
+        libelle="Classeurs de documents",
+        singulier="classeur",
+        icone="boite",
+        modele=Classeur,
+        champs=("nom", "description", "ordre"),
+        roles=CENTRE,
+        portee="cis",
+        colonnes=(
+            ("Classeur", lambda c: c.nom),
+            ("Description", lambda c: c.description or "—"),
+            ("Documents", lambda c: c.nb_documents),
+        ),
+        perimetre=lambda ctx: Classeur.objects.filter(cis=ctx.cis).annotate(nb_documents=Count("documents")),
+        archivage=Archivage("actif"),
+        rattacher=_fixer(cis="cis"),
+        aide="Les rubriques où se rangent les documents du centre. Archiver un classeur le retire des choix "
+        "sans déclasser les documents qu'il contient.",
     ),
     Referentiel(
         cle="groupes-garde",

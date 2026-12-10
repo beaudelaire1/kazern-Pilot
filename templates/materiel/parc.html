@@ -7,9 +7,11 @@
 <div class="barre-outils">
   {% include "planning/_choix_cis.html" %}
   <div class="actions-page">
-    <a class="bouton bouton--discret" href="{% url 'materiel:nouvelle_anomalie' %}?cis={{ cis.pk }}">{% icone "alerte" %}Signaler une anomalie</a>
+    {% if not pilote_centre %}<a class="bouton bouton--discret" href="{% url 'materiel:nouvelle_anomalie' %}?cis={{ cis.pk }}">{% icone "alerte" %}Signaler une anomalie</a>{% endif %}
+    {% if acces_verifications %}
     <a class="bouton bouton--discret" href="{% url 'verifications:a_faire' %}?cis={{ cis.pk }}">{% icone "liste" %}Vérifications du jour</a>
     {% if user.agent %}<a class="bouton bouton--principal" href="{% url 'verifications:choisir_engin' %}?cis={{ cis.pk }}">{% icone "verification" %}Faire une vérification</a>{% endif %}
+    {% endif %}
   </div>
 </div>
 

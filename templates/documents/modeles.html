@@ -1,0 +1,41 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Modèles de documents — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Documents du centre{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'documents:index' %}?cis={{ cis.pk }}">{% icone "fleche-gauche" %}Documents</a>
+<div class="barre-outils">
+  {% include "planning/_choix_cis.html" %}
+  <a class="bouton bouton--principal" href="{% url 'documents:modele_nouveau' %}?cis={{ cis.pk }}">{% icone "plus" %}Nouveau modèle</a>
+</div>
+<section class="verre carte carte--table" aria-labelledby="titre-modeles">
+  <div class="carte-entete">
+    <h2 class="carte-titre" id="titre-modeles">{% icone "document" %} Modèles de documents {% infobulle "Un modèle propose un objet et un texte, avec des champs de fusion (agent, centre, dates). On le choisit au moment de rédiger ; le document reste modifiable avant la signature." "Aide : modèles" %}</h2>
+    <span class="compteur">{{ modeles|length }}</span>
+  </div>
+  <div class="table-defilante">
+    <table class="table">
+      <thead><tr><th scope="col">Nom</th><th scope="col">Type</th><th scope="col">Classeur proposé</th><th scope="col">Documents</th><th scope="col">État</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+        {% for m in modeles %}
+        <tr>
+          <td><a class="lien-fort" href="{% url 'documents:modele' m.uid %}">{{ m.nom }}</a>{% if m.objet %}<br><span class="texte-doux">{{ m.objet }}</span>{% endif %}</td>
+          <td>{{ m.get_type_display }}</td>
+          <td>{{ m.classeur|default:"—" }}</td>
+          <td class="chiffres">{{ m.utilisations }}</td>
+          <td>{% if m.actif %}{% etat "ok" "Actif" %}{% else %}{% etat "inactif" "Archivé" %}{% endif %}</td>
+          <td><div class="actions-ligne">
+            {% if m.actif %}<a class="bouton bouton--discret bouton--petit" href="{% url 'documents:nouveau' %}?cis={{ cis.pk }}&amp;type={{ m.type }}&amp;modele={{ m.uid }}">{% icone "crayon" %}Rédiger</a>{% endif %}
+            <form method="post" action="{% url 'documents:modele_basculer' m.uid %}">{% csrf_token %}<button class="bouton bouton--discret bouton--petit" type="submit">{% icone "boite" %}{% if m.actif %}Archiver{% else %}Réactiver{% endif %}</button></form>
+            {% if not m.utilisations %}<form method="post" action="{% url 'documents:modele_supprimer' m.uid %}">{% csrf_token %}<button class="bouton bouton--danger bouton--petit" type="submit" data-confirmer="Supprimer définitivement le modèle « {{ m.nom }} » ?">{% icone "croix" %}Supprimer</button></form>{% endif %}
+          </div></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6"><p class="vide">Aucun modèle pour l'instant. Créez-en un pour vos notes de service ou convocations récurrentes.</p></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% include "documents/_champs_fusion.html" %}
+{% endblock %}

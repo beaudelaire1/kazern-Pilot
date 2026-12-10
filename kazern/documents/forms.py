@@ -10,9 +10,20 @@ from django.utils import timezone
 from kazern.core.charte import contraste
 from kazern.personnel.models import Agent
 
-from .models import Charte, DocumentCIS
+from . import fusion
+from .models import Charte, Classeur, DocumentCIS, ModeleDocument
 from .nettoyage import est_vide, nettoyer
-from .types import ROLES_LECTEURS, TypeDocument
+from .types import ROLES_LECTEURS, TYPES, TypeDocument
+
+AIDE_FUSION = (
+    "Champs de fusion acceptés, remplacés à l'aperçu et figés à la signature : "
+    + ", ".join(f"{{{{{c.cle}}}}} ({c.libelle.lower()})" for c in fusion.CHAMPS)
+    + "."
+)
+
+
+def classeurs_du_cis(cis, actuel=None):
+    return Classeur.objects.filter(cis=cis).filter(Q(actif=True) | Q(pk=getattr(actuel, "pk", 0) or 0))
 
 
 def _champ_formulaire(champ) -> forms.Field:
@@ -45,7 +56,15 @@ class FormulaireDocument(forms.ModelForm):
 
     class Meta:
         model = DocumentCIS
-        fields = ["objet", "date_document", "agent_concerne", "signataire", "qualite_signataire", "corps"]
+        fields = [
+            "objet",
+            "date_document",
+            "agent_concerne",
+            "classeur",
+            "signataire",
+            "qualite_signataire",
+            "corps",
+        ]
         widgets = {
             "date_document": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "corps": forms.Textarea(attrs={"rows": 14, "data-editeur": ""}),
@@ -87,14 +106,19 @@ class FormulaireDocument(forms.ModelForm):
                 initial=list(self.instance.roles_lecteurs) if self.instance.pk else list(definition.lecteurs),
             )
         self.fields["corps"].label = "Texte"
-        self.fields[
-            "corps"
-        ].help_text = "La trame proposée se complète ou se remplace. Gras, italique, listes et titres."
+        self.fields["corps"].help_text = (
+            "La trame proposée se complète ou se remplace. Gras, italique, listes et titres. " + AIDE_FUSION
+        )
+        self.fields["classeur"].queryset = classeurs_du_cis(cis, self.instance.classeur)
+        self.fields["classeur"].required = False
+        self.fields["classeur"].empty_label = "Non classé"
+        self.fields["classeur"].help_text = "Rubrique de classement ; elle se change aussi après la diffusion."
+        self.fields["signataire"].help_text = "Proposé ; à la signature, c'est le nom du valideur qui est retenu."
         self.fields["objet"].widget.attrs["placeholder"] = "Objet du document, en une ligne"
         # Ordre : l'essentiel, les champs du type, le texte, la signature, la diffusion.
         ordre = ["objet", "date_document", "agent_concerne"]
         ordre += [f"c_{c.cle}" for c in definition.champs]
-        ordre += ["corps", "signataire", "qualite_signataire", "roles_lecteurs"]
+        ordre += ["corps", "classeur", "signataire", "qualite_signataire", "roles_lecteurs"]
         self.order_fields(ordre)
 
     def clean_corps(self):
@@ -156,3 +180,77 @@ class FormulaireCharte(forms.ModelForm):
                 "Couleur trop claire : le texte blanc posé dessus ne serait pas lisible (contraste < 4,5)."
             )
         return couleur
+
+
+class FormulaireModele(forms.ModelForm):
+    """Modèle de document : un type, un nom, un objet et un texte proposés, avec des champs de fusion."""
+
+    class Meta:
+        model = ModeleDocument
+        fields = ["type", "nom", "objet", "classeur", "corps"]
+        widgets = {"corps": forms.Textarea(attrs={"rows": 14, "data-editeur": ""})}
+
+    def __init__(self, *args, types, cis, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.cis = cis
+        self.fields["type"].choices = [(t.cle, t.libelle) for t in types]
+        self.fields["type"].label = "Type de document"
+        self.fields["objet"].help_text = "Objet proposé. " + AIDE_FUSION
+        self.fields["corps"].help_text = "Texte proposé, modifiable dans chaque document. " + AIDE_FUSION
+        self.fields["classeur"].queryset = classeurs_du_cis(cis, self.instance.classeur)
+        self.fields["classeur"].required = False
+        self.fields["classeur"].empty_label = "Aucun"
+        self.fields["classeur"].help_text = "Classeur proposé aux documents créés depuis ce modèle."
+
+    def clean_type(self):
+        cle = self.cleaned_data["type"]
+        if cle not in TYPES:
+            raise ValidationError("Type inconnu.")
+        return cle
+
+    def clean_corps(self):
+        corps = nettoyer(self.cleaned_data.get("corps", ""))
+        if est_vide(corps):
+            raise ValidationError("Le texte du modèle est vide.")
+        return corps
+
+    def save(self, commit=True):
+        modele = super().save(commit=False)
+        modele.cis = self.cis
+        if commit:
+            modele.save()
+        return modele
+
+
+class FormulairePiece(forms.Form):
+    fichier = forms.FileField(
+        label="Pièce jointe",
+        help_text="PDF, image (JPEG, PNG), Word, Excel ou OpenDocument ; 10 Mo au plus. Chiffrée au repos.",
+    )
+
+
+class FormulaireRenvoi(forms.Form):
+    motif = forms.CharField(
+        label="Motif du renvoi",
+        widget=forms.Textarea(attrs={"rows": 3}),
+        max_length=1000,
+        help_text="Ce que l'auteur doit reprendre. Il le reçoit en notification.",
+    )
+
+
+class FormulaireValidation(forms.Form):
+    qualite = forms.CharField(
+        label="Qualité du signataire",
+        max_length=120,
+        required=False,
+        help_text="Ex. Chef de centre. Votre nom est porté comme signataire.",
+    )
+
+
+class FormulaireClassement(forms.Form):
+    classeur = forms.ModelChoiceField(queryset=Classeur.objects.none(), required=False, empty_label="Non classé")
+
+    def __init__(self, *args, cis, actuel=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["classeur"].queryset = classeurs_du_cis(cis, actuel)
+        self.fields["classeur"].label = "Classeur"

@@ -1100,11 +1100,29 @@
   .ajout-racine { margin-top: 1rem; }
   .vignette-saisie { width: 100%; max-width: 18rem; border-radius: 0.75rem; margin: 0.25rem 0 0.5rem; }
   /* Poste de pilotage du chef de centre (P6) */
-  .actions-rapides { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); margin-bottom: 1rem; }
-  .action-rapide { display: flex; gap: 0.75rem; align-items: center; padding: 0.85rem 1rem; border-radius: 1rem; text-decoration: none; color: inherit; }
-  .action-rapide > span { display: grid; gap: 0.1rem; }
-  .action-rapide .icone { width: 1.5rem; height: 1.5rem; flex: none; color: var(--color-brand-700); }
-  .action-rapide:hover, .action-rapide:focus-visible { outline: 2px solid var(--color-brand-700); outline-offset: 2px; }
+  /* Actions rapides du poste de pilotage : une grille de cartes, icône puis titre puis aide, chacun sur sa ligne. */
+  .actions-rapides { margin: 0 0 1.25rem; }
+  .actions-rapides-liste {
+    list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem;
+    grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+  }
+  .action-rapide {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; height: 100%;
+    padding: 1rem 1.1rem; border-radius: 1rem; text-decoration: none; color: inherit;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .action-rapide:hover { transform: translateY(-2px); }
+  .action-rapide:focus-visible { outline: 2px solid var(--color-brand-700); outline-offset: 2px; }
+  .action-rapide-icone {
+    display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 0.7rem; flex: none;
+    background: rgb(179 18 31 / 0.1); color: var(--color-brand-600); border: 1px solid rgb(179 18 31 / 0.18);
+  }
+  .action-rapide-icone .icone { width: 1.35rem; height: 1.35rem; }
+  .action-rapide-titre { display: block; font-weight: 700; font-size: 1rem; line-height: 1.25; }
+  .action-rapide-aide { display: block; font-size: 0.85rem; line-height: 1.3; color: var(--texte-doux); }
+  [data-theme="sombre"] .action-rapide-icone { color: #FCA5A5; background: rgb(179 18 31 / 0.22); }
+  @media (prefers-color-scheme: dark) { [data-theme="auto"] .action-rapide-icone { color: #FCA5A5; background: rgb(179 18 31 / 0.22); } }
+  @media (prefers-reduced-motion: reduce) { .action-rapide { transition: none; } .action-rapide:hover { transform: none; } }
   .tendance { display: block; margin-top: 0.35rem; font-size: 0.8rem; }
   .tendance--hausse::before { content: "▲ "; }
   .tendance--baisse::before { content: "▼ "; }
@@ -1148,4 +1166,18 @@
   .apercu-document { width: 100%; min-height: 70vh; border: 0; border-radius: 0.75rem; background: #E5E7EB; display: block; }
   .apercu-logo { max-width: 6rem; max-height: 6rem; background: #fff; border-radius: 0.5rem; padding: 0.25rem; }
   .types-documents .tuile { height: 100%; }
+  /* P7 : modèles, versions, pièces jointes. */
+  .type-document { display: flex; flex-direction: column; gap: 0.6rem; }
+  .type-document > .tuile--lien { display: block; }
+  .liste-modeles { display: flex; flex-direction: column; gap: 0.35rem; border-top: 1px solid var(--champ-bord); padding-top: 0.6rem; font-size: 0.9rem; }
+  .liste-modeles a { display: inline-flex; align-items: center; gap: 0.4rem; }
+  .texte-coupe { word-break: break-all; }
+  .texte-document { line-height: 1.6; }
+  .texte-document p { margin: 0 0 0.6rem; }
+  .texte-document h3 { font-size: 1.05rem; font-weight: 700; text-transform: uppercase; margin: 0.8rem 0 0.4rem; }
+  .texte-document h4 { font-weight: 700; margin: 0.6rem 0 0.3rem; }
+  .texte-document ul { list-style: disc; padding-left: 1.4rem; margin: 0 0 0.6rem; }
+  .texte-document ol { list-style: decimal; padding-left: 1.4rem; margin: 0 0 0.6rem; }
+  .texte-document blockquote { border-left: 3px solid var(--champ-bord); padding-left: 0.8rem; font-style: italic; }
+  code { font-family: ui-monospace, monospace; font-size: 0.88em; padding: 0.05rem 0.3rem; border-radius: 0.3rem; background: rgb(127 127 127 / 0.15); }
 }

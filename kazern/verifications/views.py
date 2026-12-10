@@ -22,8 +22,8 @@ from kazern.materiel.models import Article, Engin, Fonction, StatutEngin
 from . import forms, services
 from .models import Conflit, Fiche, Gabarit, Periodicite, PhotoFiche, Planification, TypeElement
 
-ROLES_CONCEPTION = (Role.REFERENT_MATERIEL, Role.CHEF_CENTRE, Role.ADMINISTRATEUR)
-ROLES_SUIVI = (Role.CHEF_GARDE, Role.REFERENT_MATERIEL, Role.CHEF_CENTRE, Role.ADMINISTRATEUR)
+ROLES_CONCEPTION = (Role.REFERENT_MATERIEL, Role.ADMINISTRATEUR)
+ROLES_SUIVI = (Role.CHEF_GARDE, Role.REFERENT_MATERIEL, Role.ADMINISTRATEUR)
 PERIODES = {"jour": "Aujourd'hui", "semaine": "7 derniers jours", "mois": "30 derniers jours"}
 
 
