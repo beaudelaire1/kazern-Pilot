@@ -145,8 +145,8 @@ Règle de statut propre à cette partie. `[v]` : les tests du domaine passent à
 - [*] **T29 (P1, RF-10) — Recetter disponibilités SPV et plages.** TUS-UX/dev, dépend T27, V04. Vérifier créneaux, garde/astreinte, plages libres, copie semaine, clôture, conflits et affectations multi-CIS. Acceptation : mobile rapide, dates locales, validation des recouvrements, changement de période sans perte, aucune confusion avec disponibilité temps réel mySTART+.
 - [*] **T30 (P1, RF-10/22) — Confirmer, décliner, relancer et remplacer.** TUS-dev/QA, dépend T28/T29, V05. Recetter règle J-5/J-1 documentée dans plan D7 (valider Matoury), lien à usage unique, réponse en application, refus et candidats, replanification, relance manuelle, canaux. Acceptation : double clic/rejeu sans double effet, refus libère uniquement ce qui est autorisé, confirmation non demandée distincte d'acceptée, candidature de remplacement réévaluée.
 
-- [-] **T107 (P0, RF-31, ADR-14) — Une compétence supérieure vaut ses prérequis.** TUS-dev, demande du porteur du 12/12. `etat_competence` : couverture par la fermeture des prérequis d'une compétence détenue valide ; un prérequis non détenu ne suspend plus la compétence supérieure. Acceptation : CA-31a à CA-31d, tests unitaires du moteur et test de la liste des candidats.
-- [-] **T108 (P1, RF-32) — Motif d'aptitude daté et juste.** TUS-dev, dépend T107. « aptitude valable jusqu'au … (visite à renouveler) » si l'échéance tombe pendant ou avant la fin de la garde ; « expirée » seulement si elle est passée. Acceptation : CA-32.
+- [v] **T107 (P0, RF-31, ADR-14) — Une compétence supérieure vaut ses prérequis.** TUS-dev, demande du porteur du 12/12. `etat_competence` : couverture par la fermeture des prérequis d'une compétence détenue valide ; un prérequis non détenu ne suspend plus la compétence supérieure. Acceptation : CA-31a à CA-31d, tests unitaires du moteur et test de la liste des candidats. **Fait :** `e3de9c8`.
+- [v] **T108 (P1, RF-32) — Motif d'aptitude daté et juste.** TUS-dev, dépend T107. « aptitude valable jusqu'au … (visite à renouveler) » si l'échéance tombe pendant ou avant la fin de la garde ; « expirée » seulement si elle est passée. Acceptation : CA-32. **Fait :** `e3de9c8`, `f274276` (motifs en clair, candidats dépliés).
 
 ## 2. Prévisions POJ et données datées
 
@@ -157,7 +157,8 @@ Règle de statut propre à cette partie. `[v]` : les tests du domaine passent à
 
 ## 3. Garde du jour (demande du porteur du 12/12)
 
-- [-] **T111 (P1, RF-35, design § 8.5) — Le chef de garde ajuste la garde du jour.** TUS-dev/UX, dépend T107. Modèle `IndisponibiliteGarde` (migration additive), services `planning/garde_du_jour.py`, actions sur la feuille de garde du jour (ajouter, retirer, indisponible / disponible), kiosque et couverture du jour. Acceptation : CA-35a à CA-35d, tests de service et de vues (droits, garde passée, autre centre, notification, journal).
+- [v] **T111 (P1, RF-35, design § 8.5) — Le chef de garde ajuste la garde du jour.** TUS-dev/UX, dépend T107. Modèle `IndisponibiliteGarde` (migration additive), services `planning/garde_du_jour.py`, actions sur la feuille de garde du jour (ajouter, retirer, indisponible / disponible), kiosque et couverture du jour. Acceptation : CA-35a à CA-35d, tests de service et de vues (droits, garde passée, autre centre, notification, journal). **Fait :** `e7da4ee`, 6 tests (`test_garde_du_jour.py`) ; réserve V-RF35.
+- [v] **T113 (P1, RF-37) — Disponibilité tardive, même le jour même.** `services.controler_saisie` ; boutons et plages actifs pour ce qui n'est pas terminé. Acceptation : CA-37a à CA-37c, tests `test_plages.py`.
 
 # PARTIE V — PARC, ARMEMENT, STOCKS ET VÉRIFICATIONS
 
@@ -171,8 +172,8 @@ Règle de statut propre à cette partie. `[v]` : les tests du domaine passent à
 - [-] **T101 (P1, RF-30, A38) — Aligner le parc de recette et l'armement en personnels sur le réel.** Référent/TUS-dev, dépend T07, V11. Obtenir l'inventaire des engins et les compositions validées ; créer le jeu « recette Matoury » ; signaler au POJ les types sans composition validée. Acceptation : CA-30a, CA-30b ; aucune composition déduite des fiches de matériel.
 - [-] **T102 (P1, RF-12 CA-12a bis) — Corriger la provenance des pages dans le JSON d'armement.** TUS-dev, dépend T35. VSAV : pages 1, 2, 3 (10 en doublon) ; VSAV HR : 9 ; décider où conserver le PDF original (V12). Acceptation : JSON corrigé, rechargement à blanc sans changement de lignes, provenance relue par le référent.
 
-- [-] **T109 (P1, RF-33) — Modifier les postes d'armement en personnel depuis le type d'engin.** TUS-dev, demande du porteur. Postes listés sur la fiche du type avec modification, ajout, suppression ; référentiel « Postes » ouvert aux rôles de parc. Acceptation : CA-33.
-- [-] **T110 (P1, RF-34) — Armement matériel par défaut issu des fiches.** TUS-dev, dépend T102 pour la provenance. Import appelé par `initialiser_referentiels` et action « Charger les fiches d'armement » sur l'écran du parc. Acceptation : CA-34a, CA-34b ; réserves A1–A8 toujours signalées.
+- [v] **T109 (P1, RF-33) — Modifier les postes d'armement en personnel depuis le type d'engin.** TUS-dev, demande du porteur. Postes listés sur la fiche du type avec modification, ajout, suppression ; référentiel « Postes » ouvert aux rôles de parc. Acceptation : CA-33. **Fait :** `477c6e6`.
+- [v] **T110 (P1, RF-34) — Armement matériel par défaut issu des fiches.** TUS-dev, dépend T102 pour la provenance. Import appelé par `initialiser_referentiels` et action « Charger les fiches d'armement » sur l'écran du parc. Acceptation : CA-34a, CA-34b ; réserves A1–A8 toujours signalées. **Fait :** `fdae8e3`.
 
 ## 2. Sécurité et fiabilité des vérifications
 

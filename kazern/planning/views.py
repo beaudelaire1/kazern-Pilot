@@ -618,6 +618,8 @@ def disponibilites(request):
     regles = regles_planning(cis, mois)
     from kazern.core.feries import est_ferie
 
+    ouverte = services.saisie_ouverte(cis, mois)
+    maintenant = timezone.now()
     semaines, jour = [], mois - timedelta(days=mois.weekday())
     while jour < mois + relativedelta(months=1):
         semaine = []
@@ -628,14 +630,17 @@ def disponibilites(request):
                     "dans_le_mois": jour.month == mois.month,
                     "ferie": est_ferie(jour, regles.feries_locaux),
                     "creneaux": [
-                        {"modele": m, "dispo": (m.pk, jour) in deja} for m in modeles if m.jours[jour.weekday()] == "1"
+                        _case_dispo(m, jour, (m.pk, jour) in deja, ouverte, maintenant)
+                        for m in modeles
+                        if m.jours[jour.weekday()] == "1"
                     ],
                 }
             )
             jour += timedelta(days=1)
         semaines.append(semaine)
     limite = services.date_limite_disponibilites(cis, mois)
-    ouverte = services.saisie_ouverte(cis, mois)
+    # Après la date limite, on peut encore se déclarer disponible pour ce qui n'est pas terminé (12/12).
+    tardive = not ouverte and mois + relativedelta(months=1) > timezone.localdate()
     return render(
         request,
         "planning/disponibilites.html",
@@ -651,9 +656,14 @@ def disponibilites(request):
             "jours_courts": JOURS_COURTS,
             "ouverte": ouverte,
             "limite": limite,
+            "tardive": tardive,
             "libelle_saisie": f"Saisie ouverte jusqu'au {limite:%d/%m/%Y}"
             if ouverte
-            else f"Saisie close depuis le {limite:%d/%m/%Y}",
+            else (
+                "Date limite passée : vous pouvez encore vous déclarer disponible"
+                if tardive
+                else f"Saisie close depuis le {limite:%d/%m/%Y}"
+            ),
             "nb": len(deja),
             "modeles": modeles,
             "nature": nature,
@@ -663,6 +673,14 @@ def disponibilites(request):
             "releve": services.heure_releve(cis),
         },
     )
+
+
+def _case_dispo(modele, jour, dispo: bool, ouverte: bool, maintenant) -> dict:
+    """Bouton d'un créneau type : modifiable si la saisie est ouverte, ou pour se déclarer sur une garde à venir."""
+    from kazern.core.temps import periode_creneau
+
+    _, fin = periode_creneau(jour, modele.heure_debut, timedelta(hours=modele.duree_heures))
+    return {"modele": modele, "dispo": dispo, "modifiable": ouverte or (not dispo and fin > maintenant)}
 
 
 @login_required
@@ -688,10 +706,11 @@ def basculer_disponibilite(request):
             request,
             "planning/_dispo_bouton.html",
             {
-                "c": {"modele": modele, "dispo": voulu},
+                "c": _case_dispo(
+                    modele, jour, voulu, services.saisie_ouverte(modele.cis, jour.replace(day=1)), timezone.now()
+                ),
                 "jour": jour,
                 "erreur": erreur,
-                "ouverte": erreur is None,
                 "nature": nature,
             },
         )

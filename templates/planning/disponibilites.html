@@ -16,11 +16,12 @@
       <h2 class="titre-section titre-mois">{{ libelle_mois }}</h2>
       <a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ suivant|date:'Y-m' }}&nature={{ nature }}">{% icone "fleche-droite" libelle="Mois suivant" %}</a>
     </div>
-    {% if ouverte %}{% etat "a_faire" libelle_saisie %}{% else %}{% etat "inactif" libelle_saisie %}{% endif %}
+    {% if ouverte %}{% etat "a_faire" libelle_saisie %}{% elif tardive %}{% etat "attente" libelle_saisie %}{% else %}{% etat "inactif" libelle_saisie %}{% endif %}
   </div>
   {% include "planning/_choix_cis.html" %}
   <div class="compteur-dispos"><span class="tuile-valeur">{{ nb }}</span><span class="tuile-aide">créneau{{ nb|pluralize:"x" }} déclaré{{ nb|pluralize }}</span></div>
 </section>
+{% if tardive %}<p class="note-info">{% icone "info" %} La date limite du {{ limite|date:"d/m/Y" }} est passée : vous pouvez encore vous déclarer disponible, même pour la garde du jour tant qu'elle n'est pas terminée. Pour retirer une disponibilité, contactez votre chef de centre.</p>{% endif %}
 <p class="texte-doux note-info">{% icone "alerte" %} Ces disponibilités servent à construire le planning du mois. Votre disponibilité instantanée, elle, reste à déclarer dans mySTART+.</p>
 
 <nav class="onglets" aria-label="Nature de la disponibilité">
@@ -32,7 +33,7 @@
     <h3 class="carte-titre" id="titre-plages">Plages de jour, de nuit ou aux heures choisies</h3>
     {% infobulle "Pour une disponibilité qui ne suit pas un créneau type : choisissez jour (relève + 12 h), nuit (12 h à partir du soir) ou vos heures de début et de fin. Une fin avant le début passe au lendemain. La plage compte pour toute garde qu'elle couvre entièrement." "Aide : plages" %}
   </div>
-  {% if ouverte %}
+  {% if ouverte or tardive %}
   <form class="formulaire-en-ligne plage-form" method="post" action="{% url 'planning:ajouter_plage' %}">{% csrf_token %}
     <input type="hidden" name="cis" value="{{ cis.pk }}">
     <label>Jour <input type="date" name="jour" required min="{{ mois|date:'Y-m-d' }}" value="{{ mois|date:'Y-m-d' }}"></label>

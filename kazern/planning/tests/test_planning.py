@@ -217,8 +217,12 @@ def test_disponibilites_date_limite_et_copie_de_semaine(centre):
     agent, cis, modele = centre["agents"][0], centre["cis"], centre["modele"]
     limite = services.date_limite_disponibilites(cis, MOIS)
     assert limite == (MOIS - relativedelta(months=1)).replace(day=15)
-    with pytest.raises(services.ErreurBloquante):
-        services.basculer_disponibilite(agent, cis, modele, MOIS, True, aujourd_hui=limite + timedelta(days=1))
+    # Après la date limite : se déclarer reste possible (12/12), retirer est réservé au chef.
+    apres = limite + timedelta(days=1)
+    services.basculer_disponibilite(agent, cis, modele, MOIS, True, aujourd_hui=apres)
+    with pytest.raises(services.ErreurBloquante, match="chef de centre"):
+        services.basculer_disponibilite(agent, cis, modele, MOIS, False, aujourd_hui=apres)
+    Disponibilite.objects.filter(agent=agent).delete()
     avant = limite - timedelta(days=3)
     lundi = MOIS + timedelta(days=(7 - MOIS.weekday()) % 7)
     services.basculer_disponibilite(agent, cis, modele, lundi, True, aujourd_hui=avant)

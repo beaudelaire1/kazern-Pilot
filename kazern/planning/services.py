@@ -470,6 +470,24 @@ def saisie_ouverte(cis, mois: date, aujourd_hui: date | None = None) -> bool:
     return aujourd_hui <= date_limite_disponibilites(cis, mois)
 
 
+def controler_saisie(cis, jour: date, fin: datetime, disponible: bool, aujourd_hui=None) -> None:
+    """Saisie des disponibilités (demande du porteur du 12/12/2026).
+
+    Jusqu'à la date limite, tout se déclare et se retire. Après, un agent peut encore se déclarer
+    disponible, même le jour même, pour une garde ou une plage qui n'est pas terminée : le chef la voit
+    aussitôt parmi les candidats. Retirer une disponibilité après la date limite reste réservé au chef.
+    """
+    if saisie_ouverte(cis, jour.replace(day=1), aujourd_hui):
+        return
+    if not disponible:
+        raise ErreurBloquante(
+            f"saisie close depuis le {date_limite_disponibilites(cis, jour.replace(day=1)):%d/%m/%Y} : "
+            "pour retirer une disponibilité, contactez votre chef de centre"
+        )
+    if fin <= timezone.now():
+        raise ErreurBloquante("cette garde est terminée")
+
+
 def basculer_disponibilite(
     agent, cis, modele: ModeleCreneau, jour: date, disponible: bool, aujourd_hui=None, nature="garde"
 ) -> bool:
@@ -477,13 +495,9 @@ def basculer_disponibilite(
 
     if modele.cis_id != cis.pk:
         raise ErreurBloquante("ce créneau n'appartient pas au centre")
-    if not saisie_ouverte(cis, jour.replace(day=1), aujourd_hui):
-        raise ErreurBloquante(
-            f"saisie close depuis le {date_limite_disponibilites(cis, jour.replace(day=1)):%d/%m/%Y} : "
-            "contactez votre chef de centre"
-        )
+    debut, fin = periode_creneau(jour, modele.heure_debut, timedelta(hours=modele.duree_heures))
+    controler_saisie(cis, jour, fin, disponible, aujourd_hui)
     if disponible:
-        debut, fin = periode_creneau(jour, modele.heure_debut, timedelta(hours=modele.duree_heures))
         Disponibilite.objects.update_or_create(
             agent=agent, modele=modele, jour=jour, nature=nature, defaults={"cis": cis, "debut": debut, "fin": fin}
         )
@@ -526,12 +540,8 @@ def ajouter_plage(
 
     if nature not in Disponibilite.Nature.values:
         raise ErreurBloquante("nature inconnue : garde postée ou astreinte")
-    if not saisie_ouverte(cis, jour.replace(day=1), aujourd_hui):
-        raise ErreurBloquante(
-            f"saisie close depuis le {date_limite_disponibilites(cis, jour.replace(day=1)):%d/%m/%Y} : "
-            "contactez votre chef de centre"
-        )
     debut, fin = bornes_plage(jour, type_plage, heure_releve(cis), heure_debut, heure_fin)
+    controler_saisie(cis, jour, fin, True, aujourd_hui)
     if fin - debut > DUREE_MAX_PLAGE:
         raise ErreurBloquante("une plage dure au plus 48 heures")
     existantes = Disponibilite.objects.select_for_update().filter(
@@ -548,8 +558,7 @@ def supprimer_plage(agent, pk: int, aujourd_hui=None) -> None:
     plage = Disponibilite.objects.filter(agent=agent, pk=pk, modele__isnull=True).first()
     if plage is None:
         raise ErreurBloquante("plage introuvable")
-    if not saisie_ouverte(plage.cis, plage.jour.replace(day=1), aujourd_hui):
-        raise ErreurBloquante("saisie close : contactez votre chef de centre")
+    controler_saisie(plage.cis, plage.jour, plage.fin, False, aujourd_hui)
     plage.delete()
 
 

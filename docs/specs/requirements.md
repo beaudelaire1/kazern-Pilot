@@ -267,6 +267,12 @@ Règle du porteur : le chef de garde peut modifier la garde du jour : ajouter qu
 - CA-35c : « présent mais indisponible » se pose et se lève avec un motif (occupé à la caserne, autre + précision) ; la feuille de garde et le kiosque l'affichent ; la couverture du jour le distingue des disponibles.
 - CA-35d : hors de la garde du jour (garde passée, autre jour), ou hors de son centre, le chef de garde reçoit un refus. Chaque action est journalisée et l'agent concerné est notifié comme pour une affectation.
 
+### RF-37 — Disponibilité déclarée après la date limite, même le jour même (P1)
+Demande du porteur (12/12, 10:26) : « même à la date du jour il faut que le sapeur arrive à mettre sa disponibilité pour la journée ». Après la date limite de saisie du mois, l'agent peut encore se déclarer disponible (créneau type ou plage) pour une garde qui n'est pas terminée, y compris la garde en cours. Il apparaît aussitôt « disponible » dans les candidats du chef.
+- CA-37a : après la date limite, se déclarer disponible sur une garde à venir ou en cours est accepté ; sur une garde terminée, refus « cette garde est terminée ».
+- CA-37b : après la date limite, retirer une disponibilité reste refusé avec « contactez votre chef de centre » (lecture retenue, à confirmer : la date limite protège le planning déjà construit).
+- CA-37c : l'écran des disponibilités l'indique et garde actifs les boutons utiles.
+
 ### RF-36 — Documents mis en page selon les modèles iteag et eebc (P1)
 Exigence du porteur, sans dérogation : les documents produits par l'application reprennent les modèles de mise en page des applications `iteag` (`src/apps/documents`) et `eebc_project` (`apps/documents`) : en-tête répété sur chaque page, gabarit par nature de document (note de service, lettre, compte rendu, rapport, attestation…), bloc de signature selon la nature, pied de page avec référence et pagination, même feuille de style à l'écran et en PDF. La charte du centre (intitulé, logos, couleur, adresse) alimente ces gabarits.
 - CA-36a : chaque type de document de Kazern est rattaché à un gabarit ; l'aperçu écran et le PDF sont identiques.
