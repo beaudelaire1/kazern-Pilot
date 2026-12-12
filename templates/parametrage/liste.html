@@ -1,0 +1,35 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}{{ ref.libelle }} — Paramétrage{% endblock %}
+{% block titre_page %}{{ ref.libelle }}{% endblock %}
+{% block contenu %}
+{% include "parametrage/_entete.html" %}
+<section class="verre carte carte--table" aria-labelledby="titre-liste">
+  <div class="carte-entete">
+    <h2 class="carte-titre" id="titre-liste">{% icone ref.icone %} {{ ref.libelle }}{% if cis %} · {{ cis.nom }}{% endif %}{% if archives %} · archivés{% endif %}</h2>
+    <div class="actions-page">
+      {% if ref.archivage %}
+        {% if archives %}<a class="bouton bouton--discret" href="{% url 'parametrage:liste' ref.cle %}{{ suffixe }}">Voir les actifs</a>
+        {% elif nb_archives %}<a class="bouton bouton--discret" href="{% url 'parametrage:liste' ref.cle %}{% if suffixe %}{{ suffixe }}&amp;{% else %}?{% endif %}archives=1">Archivés ({{ nb_archives }})</a>{% endif %}
+      {% endif %}
+      <a class="bouton bouton--principal" href="{% url 'parametrage:nouveau' ref.cle %}{{ suffixe }}">{% icone "plus" %}Ajouter</a>
+    </div>
+  </div>
+  <div class="table-defilante"><table class="table">
+    <thead><tr>{% for c in colonnes %}<th scope="col">{{ c }}</th>{% endfor %}<th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+      {% for l in lignes %}
+        <tr>
+          {% for v in l.valeurs %}<td>{% if forloop.first %}<a href="{% url 'parametrage:edition' ref.cle l.objet.pk %}{{ suffixe }}"><strong>{{ v }}</strong></a>{% else %}{{ v }}{% endif %}</td>{% endfor %}
+          <td class="cellule-actions">
+            {% if not l.actif %}{% etat "inactif" "Archivé" %}{% endif %}
+            <a class="bouton-icone" href="{% url 'parametrage:edition' ref.cle l.objet.pk %}{{ suffixe }}">{% icone "crayon" libelle="Modifier" %}</a>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="{{ colonnes|length|add:1 }}" class="vide">{% if archives %}Aucun élément archivé.{% else %}Aucun élément pour l'instant : utilisez « Ajouter ».{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

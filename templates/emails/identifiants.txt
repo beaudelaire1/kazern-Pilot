@@ -1,0 +1,11 @@
+Bonjour {{ utilisateur.first_name|default:utilisateur.username }},
+
+Un compte {{ nom_instance }} vient d'être créé pour vous ({{ cis.nom }}).
+
+Identifiant : {{ utilisateur.username }}
+Mot de passe provisoire : {{ mot_de_passe }}
+
+Connectez-vous ici : {{ lien }}
+À la première connexion, vous choisirez votre propre mot de passe : le mot de passe provisoire ne sert qu'une fois.
+
+Si vous n'attendiez pas ce message, prévenez votre centre.

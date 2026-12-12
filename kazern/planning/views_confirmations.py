@@ -65,7 +65,8 @@ def confirmer_lien(request, jeton):
     return render(request, "planning/lien_confirmer.html", {"oui": lien.action == "oui"})
 
 
-PERIODES_SUIVI = {"48": "48 prochaines heures", "168": "7 prochains jours", "336": "14 prochains jours"}
+# La confirmation se joue de J-5 à J-1 : on suit les gardes jour par jour, pas à la semaine.
+PERIODES_SUIVI = {"24": "Aujourd'hui et demain", "72": "3 prochains jours", "120": "5 prochains jours"}
 
 
 @login_required
@@ -74,9 +75,9 @@ def suivi(request):
         return redirect("planning:mes_gardes")  # un agent confirme depuis « Mes gardes »
     cis, centres = _cis(request, ROLES_VALIDATION_ECHANGE)
     _exiger(request, ROLES_VALIDATION_ECHANGE, cis.pk)
-    periode = request.GET.get("periode", "168")
+    periode = request.GET.get("periode", "120")
     if periode not in PERIODES_SUIVI:
-        periode = "168"
+        periode = "120"
     maintenant = timezone.now()
     debut = datetime.combine(timezone.localdate(), datetime.min.time(), tzinfo=fuseau())
     lignes = confirmations.suivi(cis, debut, maintenant + timedelta(hours=int(periode)))
@@ -95,9 +96,62 @@ def suivi(request):
             "remplacees": etats.count("remplacee"),
         },
         "maj": timezone.now(),
+        "libelle_a_venir": f"Envoi automatique à J-{confirmations.delai_jours(cis, '', timezone.localdate())}",
+        # Gardes ayant au moins un poste sans demande : bouton « Demander pour toute la garde ».
+        "gardes_a_demander": _gardes_a_demander(lignes, maintenant),
     }
     gabarit = "planning/_suivi_lignes.html" if request.headers.get("HX-Request") else "planning/suivi.html"
     return render(request, gabarit, contexte)
+
+
+def _gardes_a_demander(lignes, maintenant) -> list:
+    gardes = {}
+    for ligne in lignes:
+        if ligne["confirmation"] is None and ligne["affectation"] is not None and ligne["debut"] > maintenant:
+            gardes.setdefault(ligne["creneau"].pk, {"creneau": ligne["creneau"], "nombre": 0})["nombre"] += 1
+    return list(gardes.values())
+
+
+def _retour(request):
+    retour = request.POST.get("retour", "")
+    if not url_has_allowed_host_and_scheme(retour, {request.get_host()}):
+        retour = reverse("confirmations:suivi")
+    return redirect(retour)
+
+
+@login_required
+@require_POST
+def demander(request, pk):
+    """« Demander la confirmation » d'un poste pas encore demandé (chef de garde, chef de centre)."""
+    from .models import AffectationGarde
+
+    affectation = get_object_or_404(
+        AffectationGarde.objects.select_related("creneau__planning__cis", "agent__utilisateur"), pk=pk
+    )
+    _exiger(request, ROLES_VALIDATION_ECHANGE, affectation.creneau.planning.cis_id, affectation)
+    if confirmations.demander(affectation, request.user):
+        messages.success(request, f"Demande de confirmation envoyée à {affectation.agent}.")
+    else:
+        messages.info(request, "Rien à demander : la garde a commencé ou la demande existe déjà.")
+    return _retour(request)
+
+
+@login_required
+@require_POST
+def demander_garde(request, pk):
+    """Toutes les confirmations non demandées d'une garde, en une fois."""
+    from .models import Creneau
+
+    creneau = get_object_or_404(Creneau.objects.select_related("planning__cis", "modele"), pk=pk)
+    _exiger(request, ROLES_VALIDATION_ECHANGE, creneau.planning.cis_id, creneau)
+    nombre = confirmations.demander_pour_la_garde(creneau, request.user)
+    if nombre:
+        messages.success(
+            request, f"{nombre} demande{'s' if nombre > 1 else ''} de confirmation envoyée{'s' if nombre > 1 else ''}."
+        )
+    else:
+        messages.info(request, "Toutes les confirmations de cette garde sont déjà demandées.")
+    return _retour(request)
 
 
 @login_required

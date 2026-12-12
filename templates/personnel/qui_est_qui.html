@@ -1,0 +1,54 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Qui est qui — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Qui est qui{% endblock %}
+{% block contenu %}
+<div class="barre-outils">{% include "planning/_choix_cis.html" %}</div>
+<section class="verre carte entete-planning">
+  <div class="entete-planning-texte">
+    <p class="surtitre">{{ cis.nom }} · {{ effectif }} agent{{ effectif|pluralize }} affecté{{ effectif|pluralize }}</p>
+    <h2 class="titre-section">Organigramme et contacts</h2>
+    <p class="texte-doux">Les fonctions viennent des désignations du centre (Paramétrage › Chefs de garde et chefs d'agrès, Habilitations). {% infobulle "Le courriel affiché est celui du compte Kazern Pilot. Le téléphone personnel n'apparaît que pour les chefs de garde, le chef de centre et les RH." "Aide : contacts" %}</p>
+  </div>
+</section>
+
+<div class="grille-qui">
+{% for bloc in blocs %}
+<section class="verre carte" aria-labelledby="bloc-{{ forloop.counter }}">
+  <h3 class="carte-titre" id="bloc-{{ forloop.counter }}">{{ bloc.titre }}</h3>
+  <ul class="liste-personnes">
+    {% for p in bloc.personnes %}
+    <li class="personne">
+      {% if p.agent %}{% avatar p.agent %}{% else %}<span class="avatar" aria-hidden="true">{% icone "utilisateur" %}</span>{% endif %}
+      <div class="personne-texte">
+        <strong>{% if p.agent %}{% if p.agent.grade %}{{ p.agent.grade.code }} {% endif %}{{ p.agent.nom|upper }} {{ p.agent.prenom }}{% else %}{{ p.utilisateur.get_full_name|default:p.utilisateur.username }}{% endif %}</strong>
+        <span class="contacts">
+          {% if p.utilisateur.email %}<a class="lien-fort" href="mailto:{{ p.utilisateur.email }}">{{ p.utilisateur.email }}</a>{% endif %}
+          {% if voir_telephone and p.agent.telephone %}<a class="lien-fort chiffres" href="tel:{{ p.agent.telephone }}">{{ p.agent.telephone }}</a>{% endif %}
+        </span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% empty %}
+<p class="vide verre">Aucune fonction désignée pour {{ cis.nom }}.</p>
+{% endfor %}
+</div>
+
+{% if groupes %}
+<section class="verre carte" aria-labelledby="titre-groupes">
+  <h3 class="carte-titre" id="titre-groupes">Groupes de garde</h3>
+  <div class="table-defilante">
+    <table class="table">
+      <thead><tr><th scope="col">Groupe</th><th scope="col">Chef de garde</th><th scope="col">Adjoint</th><th scope="col" class="chiffres">Membres</th></tr></thead>
+      <tbody>
+      {% for g in groupes %}
+        <tr><td><strong>{{ g.nom }}</strong></td><td>{{ g.chef|default:"—" }}</td><td>{{ g.adjoint|default:"—" }}</td><td class="chiffres">{{ g.membres.all|length }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

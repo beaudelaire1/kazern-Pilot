@@ -18,6 +18,8 @@
   <div class="ecran-seulement">{% include "planning/_choix_cis.html" %}</div>
   <div class="actions-page ecran-seulement">
     <button class="bouton bouton--discret" type="button" data-imprimer>{% icone "imprimer" %}Imprimer</button>
+    <span class="champ-entete"><a class="bouton bouton--discret" href="{% url 'core:kiosque' %}?cis={{ cis.pk }}">{% icone "tableau" %}<span>Écran de remise</span></a>
+    {% infobulle "Plein écran pour la télévision du centre : garde en cours, engins indisponibles, vérifications, consignes et prochaines gardes. Lecture seule, rafraîchi chaque minute ; seuls les plannings publiés y figurent." "Aide : écran de remise" %}</span>
   </div>
 </section>
 <p class="etat etat--ok ecran-seulement hors-ligne-info">{% icone "hors-ligne" %}<span>Cette page reste consultable sans réseau une fois ouverte.</span></p>
@@ -37,7 +39,7 @@
               {% for l in e.lignes %}
                 <tr{% if not l.affectation and l.obligatoire %} class="ligne-vide"{% endif %}>
                   <th scope="row">{{ l.poste }}</th>
-                  <td>{% if l.affectation %}{{ l.affectation.agent.grade.code|default:"" }} <strong>{{ l.affectation.agent.nom|upper }}</strong> {{ l.affectation.agent.prenom }}{% else %}<span class="texte-alerte">Non pourvu</span>{% endif %}</td>
+                  <td>{% if l.affectation %}<span class="cellule-agent">{% avatar l.affectation.agent "mini" %}<span>{{ l.affectation.agent.grade.code|default:"" }} <strong>{{ l.affectation.agent.nom|upper }}</strong> {{ l.affectation.agent.prenom }}</span></span>{% else %}<span class="texte-alerte">Non pourvu</span>{% endif %}</td>
                 </tr>
               {% endfor %}
             </tbody>

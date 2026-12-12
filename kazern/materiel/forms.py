@@ -43,10 +43,13 @@ class FormulaireMouvement(forms.Form):
 
     def __init__(self, *args, cis=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["article"].queryset = Article.objects.filter(sdis_id=cis.groupement.sdis_id, serialise=False)
+        # Archivés : plus de nouvelle entrée, mais on peut encore vider leur stock (source).
+        self.fields["article"].queryset = Article.objects.filter(
+            sdis_id=cis.groupement.sdis_id, serialise=False, actif=True
+        )
         emplacements = Emplacement.objects.filter(cis=cis).select_related("engin")
         self.fields["source"].queryset = emplacements
-        self.fields["destination"].queryset = emplacements
+        self.fields["destination"].queryset = emplacements.filter(actif=True)
 
     def clean(self):
         donnees = super().clean()

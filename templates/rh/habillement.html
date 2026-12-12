@@ -1,0 +1,25 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Habillement — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Ressources humaines{% endblock %}
+{% block contenu %}
+{% include "rh/_onglets.html" %}
+{% include "rh/_sous_onglets_habillement.html" %}
+<section class="verre carte carte--table" aria-labelledby="t-etats">
+  <div class="carte-entete"><h2 class="carte-titre" id="t-etats">{% icone "personnes" %} État de la dotation</h2><span class="texte-doux">{{ incomplets }} incomplet(s) · {{ en_attente }} demande(s) en attente</span></div>
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Agent</th><th scope="col">État</th><th scope="col">Ce qui manque</th><th scope="col">Tailles à renseigner</th><th scope="col"></th></tr></thead>
+    <tbody>
+      {% for e in etats %}
+      <tr>
+        <td><strong>{{ e.agent.nom|upper }}</strong> {{ e.agent.prenom }}<br><span class="texte-doux">{{ e.agent.get_statut_display }}{% if e.agent.grade %} · {{ e.agent.grade }}{% endif %}</span></td>
+        <td>{% if e.complet %}{% etat "ok" "Complet" %}{% else %}{% etat "alerte" "Incomplet" %}{% endif %}</td>
+        <td>{% for article, quantite, taille in e.manques %}<div>{{ quantite }} × {{ article.libelle }}{% if taille %} <span class="texte-doux">({{ taille }})</span>{% endif %}</div>{% empty %}—{% endfor %}</td>
+        <td>{{ e.tailles_manquantes|join:", "|default:"—" }}</td>
+        <td><div class="actions-page"><a class="bouton bouton--discret bouton--petit" href="{% url 'rh:demande_pour' e.agent.uid %}">{% icone "plus" %}Demande</a><a class="bouton bouton--discret bouton--petit" href="{% url 'rh:tailles' e.agent.uid %}">Tailles</a></div></td>
+      </tr>
+      {% empty %}<tr><td colspan="5"><p class="texte-doux">Aucun agent.</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

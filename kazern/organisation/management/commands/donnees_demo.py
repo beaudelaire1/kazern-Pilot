@@ -5,9 +5,11 @@ import uuid
 from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 
 from kazern.competences.models import Competence, CompetenceAgent
@@ -74,7 +76,7 @@ PROFILS = [
 
 
 class Command(BaseCommand):
-    help = "Crée un jeu de données fictif complet (2 CIS, agents, compétences, comptes de démonstration)."
+    help = "Crée un jeu de données fictif complet (CIS de Matoury, agents, compétences, comptes de démonstration)."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -89,7 +91,6 @@ class Command(BaseCommand):
         sdis = SDIS.objects.order_by("pk").first()
         groupement, _ = Groupement.objects.get_or_create(sdis=sdis, nom="Groupement Centre")
         principal, _ = CIS.objects.get_or_create(groupement=groupement, code="MAT", defaults={"nom": "Matoury"})
-        secondaire, _ = CIS.objects.get_or_create(groupement=groupement, code="CAY", defaults={"nom": "Cayenne"})
         competences = {c.code: c for c in Competence.objects.filter(sdis=sdis)}
         titres = {t.code: t for t in TypeTitre.objects.filter(sdis=sdis)}
         grades = {g.code: g for g in Grade.objects.filter(sdis=sdis)}
@@ -100,11 +101,18 @@ class Command(BaseCommand):
         referent.set_password(mot_de_passe)
         referent.save()
         Habilitation.objects.get_or_create(utilisateur=referent, role=Role.REFERENT_APTITUDE, sdis=sdis)
+        # Administrateur fonctionnel : tout le paramétrage (types d'engins, postes, comptes, centres).
+        administrateur, _ = Utilisateur.objects.get_or_create(
+            username="admin", defaults={"first_name": "Administrateur", "last_name": "fonctionnel"}
+        )
+        administrateur.set_password(mot_de_passe)
+        administrateur.save()
+        Habilitation.objects.get_or_create(utilisateur=administrateur, role=Role.ADMINISTRATEUR, sdis=sdis)
         aujourd_hui = timezone.localdate()
 
         for i in range(agents):
             statut, grade, codes, codes_titres = PROFILS[i % len(PROFILS)]
-            cis = principal if i % 4 else secondaire
+            cis = principal  # Pilote sur Matoury seul ; d'autres centres s'ajoutent par le Paramétrage.
             agent, cree = Agent.objects.get_or_create(
                 sdis=sdis,
                 matricule=f"973{i:04d}",
@@ -120,13 +128,6 @@ class Command(BaseCommand):
             if not cree:
                 continue
             AffectationCIS.objects.create(agent=agent, cis=cis, principale=True, debut=agent.date_entree)
-            if statut == "spv" and i % 3 == 0:
-                AffectationCIS.objects.create(
-                    agent=agent,
-                    cis=secondaire if cis == principal else principal,
-                    principale=False,
-                    debut=agent.date_entree,
-                )
             if statut == "spv":
                 fin = aujourd_hui + timedelta(days=aleatoire.choice([25, 70, 400, 900]))
                 Engagement.objects.create(agent=agent, debut=fin - timedelta(days=5 * 365), fin=fin)
@@ -178,16 +179,25 @@ class Command(BaseCommand):
                 Agent.objects.filter(matricule=f"973{indice:04d}", utilisateur__isnull=True).update(
                     utilisateur=utilisateur
                 )
-        self._planning(sdis, principal, secondaire, aleatoire)
+        self._planning(sdis, principal, aleatoire)
+        self._poj(sdis, principal)
+        self._comptes_de_garde(principal, mot_de_passe)
         self._materiel(sdis, principal)
+        # Armement type réel de Matoury (fiches d'armement) : rejouable, n'ajoute que ce qui manque.
+        call_command("charger_armement_type", sdis=sdis.code, generer=True, stdout=self.stdout)
         self._registre(principal)
+        self._documents(principal)
+        self._rh(sdis, principal)
+        self._calendrier_formations(sdis, principal)
+        self._aptitudes_sssm(principal)
         self.stdout.write(
             self.style.SUCCESS(
-                f"Démo prête : comptes chef, garde, materiel, rh, agent, aptitude (mot de passe : {mot_de_passe})."
+                "Démo prête : comptes chef, garde, materiel, rh, agent, aptitude, conducteur, equipier, admin "
+                f"(mot de passe : {mot_de_passe})."
             )
         )
 
-    def _planning(self, sdis, principal, secondaire, aleatoire):
+    def _planning(self, sdis, principal, aleatoire):
         """Engins, créneaux, équipes SPP en 24/48, disponibilités SPV, planning du mois généré et publié."""
         from datetime import time
 
@@ -198,10 +208,10 @@ class Command(BaseCommand):
         from kazern.planning import services
         from kazern.planning.models import Cycle, Disponibilite, Equipe, ModeleCreneau, Planning
 
-        if ModeleCreneau.objects.filter(cis__in=[principal, secondaire]).exists():
+        if ModeleCreneau.objects.filter(cis=principal).exists():
             return
         types = {t.code: t for t in TypeEngin.objects.filter(sdis=sdis)}
-        for cis, engins in ((principal, ["VSAV", "FPT", "VL"]), (secondaire, ["VSAV", "CCF"])):
+        for cis, engins in ((principal, ["VSAV", "FPT", "CCF", "VL"]),):
             for ordre, code in enumerate(engins):
                 Engin.objects.create(
                     cis=cis,
@@ -212,12 +222,6 @@ class Command(BaseCommand):
                 )
         garde = ModeleCreneau.objects.create(
             cis=principal, libelle="Garde 24 h", code="24H", heure_debut=time(7, 30), duree_heures=24
-        )
-        ModeleCreneau.objects.create(
-            cis=secondaire, libelle="Jour", code="J", heure_debut=time(7), duree_heures=12, ordre=0
-        )
-        nuit = ModeleCreneau.objects.create(
-            cis=secondaire, libelle="Nuit", code="N", heure_debut=time(19), duree_heures=12, nuit=True, ordre=1
         )
         spp = list(
             Agent.objects.filter(affectations__cis=principal, affectations__principale=True, statut="spp").order_by(
@@ -233,27 +237,76 @@ class Command(BaseCommand):
         mois = aujourd_hui.replace(day=1)
         Cycle.objects.create(cis=principal, libelle="SPP 24/48", modele=garde, date_reference=mois, sequence=equipes)
         # Disponibilités prévisionnelles des SPV : environ un créneau sur trois.
-        for cis, modeles in ((principal, [garde]), (secondaire, list(ModeleCreneau.objects.filter(cis=secondaire)))):
+        for cis, modeles in ((principal, [garde]),):
             spv = Agent.objects.filter(affectations__cis=cis, statut="spv").distinct()
             for agent in spv:
                 jour = mois
                 while jour < mois + relativedelta(months=2):
                     for modele in modeles:
-                        if aleatoire.random() < (0.45 if modele == nuit else 0.33):
+                        if aleatoire.random() < 0.33:
                             debut, fin = periode_creneau(jour, modele.heure_debut, timedelta(hours=modele.duree_heures))
                             Disponibilite.objects.get_or_create(
                                 agent=agent, modele=modele, jour=jour, defaults={"cis": cis, "debut": debut, "fin": fin}
                             )
                     jour += timedelta(days=1)
         chef = get_user_model().objects.get(username="chef")
-        for cis in (principal, secondaire):
-            planning = services.creer_planning(cis, mois)
-            services.appliquer_proposition(planning, chef)
-            if cis == principal:
-                services.publier(planning, chef)
-            services.creer_planning(cis, mois + relativedelta(months=1))
+        planning = services.creer_planning(principal, mois)
+        services.appliquer_proposition(planning, chef)
+        services.publier(planning, chef)
+        services.creer_planning(principal, mois + relativedelta(months=1))
         self.stdout.write(f"Plannings créés : {Planning.objects.count()}")
         self._confirmations(principal)
+
+    def _poj(self, sdis, principal):
+        """Objectifs POJ par type d'engin (décision H3) : ajoutés seulement s'ils manquent, rien n'est écrasé."""
+        from kazern.materiel.models import TypeEngin
+        from kazern.planning.models import ObjectifPOJ
+
+        types = {t.code: t for t in TypeEngin.objects.filter(sdis=sdis, code__in=["VSAV", "FPT", "CCF"])}
+        # Code du type, effectif minimal par engin, jours (lundi → dimanche) : le CCF n'est armé que le week-end.
+        for code, effectif, jours in (("VSAV", 3, "1111111"), ("FPT", 4, "1111111"), ("CCF", 3, "0000011")):
+            if code in types:
+                ObjectifPOJ.objects.get_or_create(
+                    cis=principal,
+                    type_engin=types[code],
+                    modele=None,
+                    defaults={"effectif_min": effectif, "jours": jours},
+                )
+
+    def _comptes_de_garde(self, principal, mot_de_passe):
+        """Comptes « conducteur » et « equipier » : les agents qui tiennent ces postes du VSAV sur la garde en cours."""
+        from kazern.planning.models import AffectationGarde
+        from kazern.verifications.services import creneau_en_cours
+
+        creneau = creneau_en_cours(principal, timezone.now())
+        if creneau is None:
+            return
+        Utilisateur = get_user_model()
+        for identifiant, prenom, fonction in (
+            ("conducteur", "Conducteur", "conducteur"),
+            ("equipier", "Équipier", "equipier"),
+        ):
+            if Utilisateur.objects.filter(username=identifiant).exists():
+                continue
+            affectation = (
+                AffectationGarde.objects.filter(
+                    creneau=creneau,
+                    engin__type__code="VSAV",
+                    poste__fonction=fonction,
+                    agent__utilisateur__isnull=True,
+                )
+                .select_related("agent")
+                .order_by("poste__ordre")
+                .first()
+            )
+            if affectation is None:
+                continue
+            utilisateur = Utilisateur.objects.create_user(
+                identifiant, password=mot_de_passe, first_name=prenom, last_name="VSAV"
+            )
+            Habilitation.objects.create(utilisateur=utilisateur, role=Role.AGENT, cis=principal)
+            affectation.agent.utilisateur = utilisateur
+            affectation.agent.save(update_fields=["utilisateur"])
 
     def _confirmations(self, principal):
         """Demandes de confirmation des prochains jours, avec quelques réponses déjà reçues."""
@@ -432,81 +485,136 @@ class Command(BaseCommand):
         def section(titre, elements):
             return {"id": verifs.nouvel_identifiant(), "titre": titre, "elements": elements}
 
-        structure_vsav = {
-            "sections": [
-                section(
-                    "Extérieur et signalisation",
-                    [
-                        element("Gyrophares et deux-tons", "etat", critique=True),
-                        element("Éclairage et clignotants", "etat"),
-                        element("Pneumatiques (état, pression)", "etat"),
-                        element("Carburant", "valeur", min=50, unite="%", aide="Faire le plein sous la moitié"),
-                    ],
-                ),
-                section(
-                    "Cellule sanitaire",
-                    [
-                        element("Pression oxygène principal", "valeur", min=150, unite="bar", critique=True),
-                        element("Bouteilles d'oxygène portables", "quantite", article=a["o2"].pk, attendu=2),
-                        element("Défibrillateur : voyant vert, électrodes", "etat", critique=True),
-                        element("Aspirateur de mucosités", "etat", critique=True),
-                        element("Couvertures de survie", "quantite", article=a["couvertures"].pk, attendu=4),
-                        element("Gants nitrile", "quantite", article=a["gants"].pk, attendu=2),
-                    ],
-                ),
-                section(
-                    "Sac de premiers secours",
-                    [
-                        element("Compresses stériles", "quantite", article=a["compresses"].pk, attendu=20),
-                        element("Pansements compressifs", "quantite", article=a["pansements"].pk, attendu=6),
-                        element("Sérum physiologique", "quantite", article=a["serum"].pk, attendu=10),
-                        element("Dates de péremption contrôlées", "etat"),
-                    ],
-                ),
-                section("Pour finir", [element("Remarques", "texte"), element("Photo du tableau de bord", "photo")]),
-            ]
-        }
-        structure_fpt = {
-            "sections": [
-                section(
-                    "Moteur et pompe",
-                    [
-                        element("Niveau d'huile moteur", "etat"),
-                        element("Pompe : amorçage et mise en pression", "etat", critique=True),
-                        element("Niveau de la citerne", "valeur", min=90, max=100, unite="%"),
-                    ],
-                ),
-                section(
-                    "Armement",
-                    [
-                        element("Tuyaux DN 70", "quantite", article=a["tuyaux"].pk, attendu=8),
-                        element("Lances à débit variable", "quantite", article=a["lances"].pk, attendu=4),
-                        element("ARI : pression des bouteilles", "valeur", min=270, unite="bar", critique=True),
-                        element("Signalisation et balisage", "etat"),
-                    ],
-                ),
-            ]
-        }
-        g_vsav = verifs.creer_gabarit(
-            sdis,
-            "Prise de garde VSAV",
-            type_engin=types["VSAV"],
-            structure=structure_vsav,
-            description="Contrôle complet à chaque relève",
-        )
-        g_fpt = verifs.creer_gabarit(sdis, "Vérification FPT", type_engin=types["FPT"], structure=structure_fpt)
-        for g in (g_vsav, g_fpt):
+        # Chaque engin a plusieurs parties, chacune confiée à un poste de la garde.
+        parties = [
+            (
+                "VSAV — partie conducteur",
+                "VSAV",
+                "conducteur",
+                "Cabine, niveaux, pneus, éclairage, carburant, radio",
+                [
+                    section(
+                        "Extérieur et signalisation",
+                        [
+                            element("Gyrophares et deux-tons", "etat", critique=True),
+                            element("Éclairage et clignotants", "etat"),
+                            element("Pneumatiques (état, pression)", "etat"),
+                        ],
+                    ),
+                    section(
+                        "Cabine et niveaux",
+                        [
+                            element("Niveau d'huile moteur", "etat"),
+                            element("Carburant", "valeur", min=50, unite="%", aide="Faire le plein sous la moitié"),
+                            element("Radio : essai avec le CTA", "etat", critique=True),
+                            element("Photo du tableau de bord", "photo"),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                "VSAV — cellule sanitaire",
+                "VSAV",
+                "equipier",
+                "Oxygène, DSA, sacs et consommables",
+                [
+                    section(
+                        "Cellule sanitaire",
+                        [
+                            element("Pression oxygène principal", "valeur", min=150, unite="bar", critique=True),
+                            element("Bouteilles d'oxygène portables", "quantite", article=a["o2"].pk, attendu=2),
+                            element("Défibrillateur : voyant vert, électrodes", "etat", critique=True),
+                            element("Aspirateur de mucosités", "etat", critique=True),
+                            element("Couvertures de survie", "quantite", article=a["couvertures"].pk, attendu=4),
+                            element("Gants nitrile", "quantite", article=a["gants"].pk, attendu=2),
+                        ],
+                    ),
+                    section(
+                        "Sac de premiers secours",
+                        [
+                            element("Compresses stériles", "quantite", article=a["compresses"].pk, attendu=20),
+                            element("Pansements compressifs", "quantite", article=a["pansements"].pk, attendu=6),
+                            element("Sérum physiologique", "quantite", article=a["serum"].pk, attendu=10),
+                            element("Dates de péremption contrôlées", "etat"),
+                            element("Remarques", "texte"),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                "FPT — partie conducteur",
+                "FPT",
+                "conducteur",
+                "Moteur, pompe, citerne, pneus, éclairage",
+                [
+                    section(
+                        "Moteur et pompe",
+                        [
+                            element("Niveau d'huile moteur", "etat"),
+                            element("Pompe : amorçage et mise en pression", "etat", critique=True),
+                            element("Niveau de la citerne", "valeur", min=90, max=100, unite="%"),
+                        ],
+                    ),
+                    section(
+                        "Extérieur",
+                        [
+                            element("Gyrophares et deux-tons", "etat", critique=True),
+                            element("Pneumatiques (état, pression)", "etat"),
+                            element("Radio : essai avec le CTA", "etat", critique=True),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                "FPT — matériel et ARI",
+                "FPT",
+                "equipier",
+                "ARI, tuyaux, lances, balisage",
+                [
+                    section(
+                        "Armement",
+                        [
+                            element("Tuyaux DN 70", "quantite", article=a["tuyaux"].pk, attendu=8),
+                            element("Lances à débit variable", "quantite", article=a["lances"].pk, attendu=4),
+                            element("ARI : pression des bouteilles", "valeur", min=270, unite="bar", critique=True),
+                            element("Signalisation et balisage", "etat"),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                "CCF — matériel feux de forêts",
+                "CCF",
+                "equipier",
+                "Réserve d'eau, autoprotection, outils FDF : équipiers formés feux de forêts",
+                [
+                    section(
+                        "Autoprotection et matériel",
+                        [
+                            element("Rampes d'autoprotection : essai", "etat", critique=True),
+                            element("Niveau de la citerne", "valeur", min=90, max=100, unite="%"),
+                            element("Outils FDF (battes, pelles, haches)", "etat"),
+                            element("Rideaux et couvertures ignifugés", "etat", critique=True),
+                        ],
+                    ),
+                ],
+            ),
+        ]
+        gabarits = {}
+        for nom, type_code, fonction, description, sections in parties:
+            g = verifs.creer_gabarit(
+                sdis,
+                nom,
+                type_engin=types[type_code],
+                structure={"sections": sections},
+                description=description,
+                fonction=fonction,
+            )
             verifs.publier(g.brouillon(), chef)
-        Planification.objects.create(gabarit=g_vsav, cis=principal, periodicite=Periodicite.PRISE_DE_GARDE)
-        Planification.objects.create(gabarit=g_fpt, cis=principal, periodicite=Periodicite.PRISE_DE_GARDE)
-        Planification.objects.create(
-            gabarit=g_fpt,
-            cis=principal,
-            periodicite=Periodicite.HEBDOMADAIRE,
-            jour_semaine=0,
-            fonction="conducteur",
-            delai_heures=8,
-        )
+            Planification.objects.create(
+                gabarit=g, cis=principal, periodicite=Periodicite.PRISE_DE_GARDE, fonction=fonction
+            )
+            gabarits[nom] = g
         hier = aujourd_hui - timedelta(days=1)
         verifs.planifier(hier, principal)
         verifs.planifier(aujourd_hui, principal)
@@ -520,8 +628,10 @@ class Command(BaseCommand):
                     reponses[e["id"]] = {"valeur": str(fiche.attendus.get(e["id"], e.get("attendu", 0)))}
                 elif e["type"] == "valeur":
                     reponses[e["id"]] = {"valeur": str(e.get("max") or (e.get("min", 0) + 20))}
+            par_libelle = {e["libelle"]: e["id"] for e in fiche.version.elements()}
             for libelle, reponse in ecarts:
-                reponses[next(e["id"] for e in fiche.version.elements() if e["libelle"] == libelle)] = reponse
+                if libelle in par_libelle:  # chaque partie ne porte que ses propres points
+                    reponses[par_libelle[libelle]] = reponse
             if auteur is None:
                 agent = fiche.assignee_a
                 auteur = agent.utilisateur if agent and agent.utilisateur else chef
@@ -543,17 +653,22 @@ class Command(BaseCommand):
             remplir(fiche, [("Éclairage et clignotants", {"etat": "nok", "commentaire": "Feu arrière droit grillé"})])
         for fiche in Fiche.objects.filter(cis=principal, prevue_le=hier, engin=fpt):
             remplir(fiche)
-        apres = verifs.fiche_ponctuelle(fpt, gabarit=g_fpt, par=chef)
+        # Retour d'intervention : le conducteur et l'équipier du FPT vérifient chacun leur partie.
+        garde = get_user_model().objects.get(username="garde")
         remplir(
-            apres,
+            verifs.fiche_ponctuelle(fpt, gabarit=gabarits["FPT — partie conducteur"], par=chef),
             [
                 (
                     "Pompe : amorçage et mise en pression",
                     {"etat": "nok", "commentaire": "Désamorçage après 2 min, fuite au presse-étoupe"},
-                ),
-                ("Tuyaux DN 70", {"valeur": "6", "commentaire": "2 tuyaux restés sur intervention"}),
+                )
             ],
-            auteur=get_user_model().objects.get(username="garde"),
+            auteur=garde,
+        )
+        remplir(
+            verifs.fiche_ponctuelle(fpt, gabarit=gabarits["FPT — matériel et ARI"], par=chef),
+            [("Tuyaux DN 70", {"valeur": "6", "commentaire": "2 tuyaux restés sur intervention"})],
+            auteur=garde,
         )
         clim = materiel.creer_anomalie(
             principal,
@@ -755,6 +870,394 @@ class Command(BaseCommand):
         )
         type(passation).objects.filter(pk=passation.pk).update(horodatage=hier.replace(hour=7, minute=25))
         self.stdout.write(f"Interventions enregistrées : {Intervention.objects.filter(cis=principal).count()}")
+
+    def _aptitudes_sssm(self, principal):
+        """Inaptitudes pour le tableau du référent SSSM (P8). Ajoutées seulement si le centre n'en a aucune."""
+        from kazern.personnel.models import StatutAptitude
+        from kazern.personnel.selectors import agents_du_cis
+
+        agents = list(agents_du_cis([principal.pk]).order_by("nom", "prenom"))
+        # Le statut est chiffré : impossible de filtrer en base, la vérification se fait en Python.
+        if len(agents) < 6 or any(
+            a.statut == StatutAptitude.INAPTE_TEMPORAIRE for a in Aptitude.objects.filter(agent__in=agents)
+        ):
+            return
+        referent = get_user_model().objects.get(username="aptitude")
+        aujourd_hui = timezone.localdate()
+        for agent, jours in ((agents[2], 35), (agents[5], 12)):
+            Aptitude.objects.create(
+                agent=agent,
+                statut=StatutAptitude.INAPTE_TEMPORAIRE,
+                decide_le=aujourd_hui - timedelta(days=20),
+                valide_jusqu_au=aujourd_hui + timedelta(days=jours),
+                saisi_par=referent,
+            )
+        self.stdout.write("Aptitude : 2 inaptitudes temporaires ajoutées.")
+
+    def _documents(self, principal):
+        """Charte du centre (sans logo : le centre dépose les siens) et documents à chaque étape."""
+        from kazern.documents import services as documents
+        from kazern.documents.models import Charte, DocumentCIS
+
+        Charte.objects.get_or_create(
+            cis=principal,
+            defaults={
+                "intitule": f"Service départemental d'incendie et de secours — {principal.groupement.sdis.nom}",
+                "adresse": "Adresse du centre à compléter\n97351 Matoury",
+                "telephone": "0594 00 00 00",
+                "ville": "Matoury",
+                "pied_de_page": "Document interne au centre — ne pas diffuser à l'extérieur",
+            },
+        )
+        if DocumentCIS.objects.filter(cis=principal).exists():
+            return
+        Utilisateur = get_user_model()
+        chef, garde = Utilisateur.objects.get(username="chef"), Utilisateur.objects.get(username="garde")
+        sapeur = Utilisateur.objects.filter(username="agent").first()
+        agent_sapeur = getattr(sapeur, "agent", None)
+        jour = timezone.localdate()
+        personnes = documents.personnes_du_cis(principal)
+
+        def rediger(type_, auteur, objet, corps, **champs):
+            return documents.enregistrer_brouillon(
+                DocumentCIS(
+                    cis=principal,
+                    type=type_,
+                    objet=objet,
+                    date_document=champs.pop("date_document", jour),
+                    corps=corps,
+                    signataire=documents.nom_affiche(auteur),
+                    qualite_signataire=champs.pop("qualite", ""),
+                    **champs,
+                ),
+                auteur,
+            )
+
+        note = rediger(
+            "note_service",
+            chef,
+            "Tenue et propreté de la remise",
+            "À compter du lundi, la remise est balayée et les engins lavés à chaque relève.\n\n"
+            "- Chef de garde montant : contrôle visuel\n- Équipe descendante : nettoyage\n\n"
+            "Les chefs de garde veillent à l'application de la présente note.",
+            date_document=jour - timedelta(days=6),
+            qualite="Chef de centre",
+            champs={"application": (jour - timedelta(days=3)).isoformat()},
+            roles_lecteurs=["agent"],
+        )
+        note = documents.diffuser(note, personnes, chef)
+        for destinataire in note.destinataires.select_related("utilisateur")[: max(1, len(personnes) // 2)]:
+            documents.accuser_lecture(note, destinataire.utilisateur)
+        compte_rendu = rediger(
+            "compte_rendu",
+            garde,
+            "Manœuvre secours routier",
+            "Points abordés\n- Calage et stabilisation\n- Découpe de pavillon\n\n"
+            "Décisions\n- Refaire la manœuvre de nuit le mois prochain",
+            qualite="Chef de garde",
+            champs={"date_reunion": f"{(jour - timedelta(days=2)).isoformat()}T19:00", "lieu": "Cour du centre"},
+            roles_lecteurs=["chef_agres"],
+        )
+        # Circuit (P7.2) : le chef de garde soumet, le chef de centre signe, puis le chef de garde diffuse.
+        compte_rendu = documents.soumettre(compte_rendu, garde)
+        compte_rendu = documents.valider(compte_rendu, chef, qualite="Chef de centre")
+        documents.diffuser(compte_rendu, [chef], garde)
+        if agent_sapeur is not None:
+            convocation = rediger(
+                "convocation",
+                chef,
+                "Visite médicale d'aptitude",
+                "Vous êtes prié(e) de vous présenter à la date, à l'heure et au lieu indiqués ci-dessus.\n\n"
+                "En cas d'empêchement, prévenez votre chef de centre au plus tôt.",
+                qualite="Chef de centre",
+                agent_concerne=agent_sapeur,
+                champs={
+                    "rendez_vous": f"{(jour + timedelta(days=12)).isoformat()}T08:30",
+                    "lieu": "Pôle santé du SDIS",
+                    "motif": "Visite médicale périodique",
+                    "a_prevoir": "Carnet de vaccination, lunettes de vue",
+                },
+            )
+            documents.diffuser(convocation, [], chef)
+        rediger(
+            "rapport",
+            garde,
+            "Panne de la pompe du FPT",
+            "Faits :\nLa pompe n'a pas amorcé lors de la vérification du matin.\n\n"
+            "Propositions :\nPasser l'engin en maintenance.",
+            qualite="Chef de garde",
+            champs={"a_l_attention": "Monsieur le chef de centre", "evenement": "Vérification du matin"},
+        )
+        self.stdout.write(f"Documents du centre : {DocumentCIS.objects.filter(cis=principal).count()}")
+
+    def _calendrier_formations(self, sdis, principal):
+        """Calendrier annuel (P9.2) : une formation par week-ends, une en soirée, un bloc. Ajout seul."""
+        from datetime import datetime, time
+
+        from kazern.competences.models import Competence
+        from kazern.personnel.selectors import agents_du_cis
+        from kazern.rh import formations
+        from kazern.rh.models import SessionFormation
+
+        if SessionFormation.objects.filter(cis=principal).exclude(modalite="unique").exists():
+            return
+        chef = get_user_model().objects.get(username="chef")
+        competences = list(Competence.objects.filter(sdis=sdis, active=True).order_by("code")[:3])
+        if not competences:
+            return
+        tz = timezone.get_current_timezone()
+        aujourd_hui = timezone.localdate()
+        samedi = aujourd_hui + timedelta(days=(5 - aujourd_hui.weekday()) % 7 or 7)
+        lundi = aujourd_hui + timedelta(days=7 - aujourd_hui.weekday())
+        agents = list(agents_du_cis([principal.pk]).order_by("nom", "prenom"))
+        plan = [
+            (
+                "initiale",
+                "week_ends",
+                "Formation initiale équipier — modules week-end",
+                samedi,
+                samedi + timedelta(days=22),
+                time(8),
+                time(17),
+                "1111100",
+                10,
+                agents[:6],
+            ),
+            (
+                "fmpa",
+                "soirees",
+                "FMPA en soirée — mardi et jeudi",
+                lundi,
+                lundi + timedelta(days=25),
+                time(18, 30),
+                time(21, 30),
+                "0101000",
+                None,
+                agents[6:12],
+            ),
+            (
+                "recyclage",
+                "bloc",
+                "Stage de recyclage sur trois jours",
+                lundi + timedelta(days=35),
+                lundi + timedelta(days=37),
+                time(8),
+                time(17),
+                "1111100",
+                8,
+                agents[:10],
+            ),
+        ]
+        for i, (nature, modalite, intitule, d0, d1, h0, h1, jours, places, inscrits) in enumerate(plan):
+            session = formations.enregistrer_session(
+                SessionFormation(
+                    cis=principal,
+                    nature=nature,
+                    competence=competences[i % len(competences)],
+                    intitule=intitule,
+                    modalite=modalite,
+                    jours=jours,
+                    debut=datetime.combine(d0, h0, tzinfo=tz),
+                    fin=datetime.combine(d1, h1, tzinfo=tz),
+                    lieu="Plateau technique de Matoury",
+                    formateurs="Cne Formateur, Sgt Moniteur",
+                    places=places,
+                    heures=12 if nature == "fmpa" else 0,
+                ),
+                chef,
+            )
+            formations.inscrire(session, inscrits, chef)
+
+    def _rh(self, sdis, principal):
+        """Habillement (articles, dotations, tailles, stock, demandes), visites, formations, dossiers."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from kazern.competences.models import Competence
+        from kazern.personnel import services as personnel
+        from kazern.personnel.models import Document
+        from kazern.personnel.selectors import agents_du_cis
+        from kazern.rh import formations, habillement, visites
+        from kazern.rh.models import (
+            ArticleTenue,
+            DemandeTenue,
+            DetentionTenue,
+            DotationTenue,
+            SessionFormation,
+            TaillesAgent,
+            VisiteMedicale,
+        )
+
+        if ArticleTenue.objects.filter(sdis=sdis).exists():
+            return
+        Utilisateur = get_user_model()
+        rh = Utilisateur.objects.get(username="rh")
+        chef = Utilisateur.objects.get(username="chef")
+        agents = list(agents_du_cis([principal.pk]).filter(actif=True).order_by("matricule"))
+        articles = {}
+        for code, libelle, taille in [
+            ("VESTE-F1", "Veste de protection F1", "veste"),
+            ("PANT-F1", "Pantalon F1", "pantalon"),
+            ("POLO", "Polo manches courtes", "haut"),
+            ("TSHIRT", "Tee-shirt", "haut"),
+            ("RANGERS", "Rangers d'intervention", "chaussures"),
+            ("CASQ", "Casquette", "tete"),
+            ("GANTS", "Gants d'intervention", "gants"),
+            ("CEINT", "Ceinturon", "unique"),
+        ]:
+            articles[code] = ArticleTenue.objects.create(sdis=sdis, code=code, libelle=libelle, type_taille=taille)
+        for code, quantite, statut in [
+            ("VESTE-F1", 1, ""),
+            ("PANT-F1", 2, ""),
+            ("POLO", 3, ""),
+            ("TSHIRT", 3, ""),
+            ("RANGERS", 1, ""),
+            ("CASQ", 1, ""),
+            ("GANTS", 1, ""),
+            ("CEINT", 1, ""),
+            ("PANT-F1", 3, "spp"),
+            ("POLO", 4, "spp"),
+        ]:
+            DotationTenue.objects.create(sdis=sdis, article=articles[code], quantite=quantite, statut=statut)
+        tailles_possibles = ["S", "M", "L", "XL"]
+        for i, agent in enumerate(agents):
+            if i % 7 == 6:
+                continue  # quelques agents sans tailles : à renseigner
+            taille = tailles_possibles[i % 4]
+            TaillesAgent.objects.create(
+                agent=agent,
+                veste=taille,
+                pantalon=str(38 + 2 * (i % 5)),
+                chaussures=str(39 + i % 7),
+                haut=taille,
+                tete=str(55 + i % 5),
+                gants=str(8 + i % 3),
+            )
+            mesures = TaillesAgent.objects.get(agent=agent)
+            for article, quantite in habillement.dotation_requise(
+                agent, DotationTenue.objects.filter(sdis=sdis)
+            ).items():
+                manque = 1 if i % 4 == 1 and article.code in ("POLO", "RANGERS") else 0
+                if quantite - manque > 0:
+                    DetentionTenue.objects.create(
+                        agent=agent,
+                        article=article,
+                        taille=mesures.taille_pour(article.type_taille),
+                        quantite=quantite - manque,
+                    )
+        for code, taille, quantite in [
+            ("POLO", "M", 6),
+            ("POLO", "L", 4),
+            ("TSHIRT", "M", 10),
+            ("CEINT", "", 3),
+            ("RANGERS", "42", 1),
+            ("GANTS", "9", 2),
+        ]:
+            habillement.mouvement(
+                principal, articles[code], taille, quantite, "entree", rh, commentaire="Stock initial"
+            )
+        suite = [
+            ("POLO", "usure", [DemandeTenue.Etat.DISPONIBLE]),
+            ("RANGERS", "usure", [DemandeTenue.Etat.COMMANDEE]),
+            ("TSHIRT", "taille", [DemandeTenue.Etat.DISPONIBLE, DemandeTenue.Etat.DISTRIBUEE]),
+            ("GANTS", "perte", []),
+        ]
+        for i, (code, motif, etapes) in enumerate(suite):
+            agent = agents[1 + 4 * i] if len(agents) > 1 + 4 * i else agents[0]
+            mesures = TaillesAgent.objects.filter(agent=agent).first() or TaillesAgent(agent=agent)
+            article = articles[code]
+            demande = habillement.demander(
+                DemandeTenue(
+                    agent=agent,
+                    cis=principal,
+                    article=article,
+                    motif=motif,
+                    quantite=1,
+                    taille=mesures.taille_pour(article.type_taille) or "M",
+                ),
+                agent.utilisateur or rh,
+            )
+            for etape in etapes:
+                try:
+                    habillement.avancer(demande, etape, rh)
+                except ValidationError:
+                    break
+
+        # Visites : rendez-vous pour les échues, convocation préparée pour la première.
+        suivi = [s for s in visites.suivi(agents) if s.categorie != visites.A_JOUR][:3]
+        for n, ligne in enumerate(suivi):
+            visite = visites.planifier(
+                VisiteMedicale(
+                    agent=ligne.agent,
+                    cis=principal,
+                    nature=VisiteMedicale.Nature.PERIODIQUE,
+                    rendez_vous=timezone.now().replace(hour=12, minute=0, second=0, microsecond=0)
+                    + timedelta(days=7 + n),
+                    lieu="Pôle santé du SDIS, Cayenne",
+                ),
+                rh,
+            )
+            if n == 0:
+                visites.generer_convocation(visite, rh)
+
+        # Formations : un recyclage à venir avec les concernés, une FMPA passée avec un absent.
+        competence = (
+            Competence.objects.filter(sdis=sdis, duree_validite_mois__isnull=False)
+            .annotate(titulaires=Count("detenteurs"))
+            .order_by("-titulaires", "code")
+            .first()
+        )
+        if competence:
+            debut = timezone.now().replace(hour=11, minute=0, second=0, microsecond=0) + timedelta(days=14)
+            session = formations.enregistrer_session(
+                SessionFormation(
+                    cis=principal,
+                    nature="recyclage",
+                    competence=competence,
+                    intitule=f"Recyclage {competence.libelle}",
+                    debut=debut,
+                    fin=debut + timedelta(hours=7),
+                    lieu="Plateau technique",
+                    places=12,
+                ),
+                chef,
+            )
+            concernes = [a for a, _ in formations.concernes(session, agents)]
+            if not concernes:  # tous à jour : on inscrit les titulaires, comme un recyclage anticipé
+                titulaires = set(competence.detenteurs.values_list("agent_id", flat=True))
+                concernes = [a for a in agents if a.id in titulaires]
+            formations.inscrire(session, concernes[:8], chef)
+            passee = SessionFormation.objects.create(
+                cis=principal,
+                nature="fmpa",
+                competence=competence,
+                intitule=f"FMPA {competence.libelle}",
+                debut=timezone.now() - timedelta(days=20),
+                fin=timezone.now() - timedelta(days=20) + timedelta(hours=4),
+                lieu="CIS Matoury",
+                heures=4,
+                cree_par=chef,
+            )
+            formations.inscrire(passee, agents[:5], chef)
+            formations.cloturer(passee, {a.id for a in agents[:4]}, chef)
+
+        # Dossiers : arrêtés d'engagement et de nomination, une pièce expirée.
+        pdf = b"%PDF-1.4\n% Document de demonstration Kazern Pilot\n"
+        for i, agent in enumerate(agents[:6]):
+            for type_, titre, jour, echeance in [
+                ("arrete_engagement", "Arrêté d'engagement", date(2021, 3, 1), date(2026, 3, 1) if i == 2 else None),
+                ("arrete_nomination", f"Arrêté de nomination — {agent.grade or 'grade'}", date(2023, 9, 1), None),
+            ]:
+                if not Document.objects.filter(agent=agent, type=type_).exists():
+                    personnel.deposer_document(
+                        agent,
+                        rh,
+                        SimpleUploadedFile(f"{type_}.pdf", pdf, content_type="application/pdf"),
+                        type=type_,
+                        titre=titre,
+                        date_document=jour,
+                        echeance=echeance,
+                    )
+        self.stdout.write(f"RH : {len(articles)} articles de tenue, {DemandeTenue.objects.count()} demandes.")
 
 
 # PNG 1×1 transparent : signature fictive des fiches de démonstration.

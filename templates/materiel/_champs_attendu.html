@@ -1,0 +1,15 @@
+{% load kazern %}<div class="champs-attendu">
+  <label for="{{ prefixe }}{{ num }}-nature">Nature {% infobulle "Matériel : présence et quantité à compter. Point de contrôle : un état jugé OK ou anomalie (feux, niveaux, pneus), sans quantité ni seuil." "Aide : nature" %}</label>
+  <select id="{{ prefixe }}{{ num }}-nature" name="nature">{% for valeur, libelle in natures %}<option value="{{ valeur }}"{% if a and a.nature == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select>
+  <label for="{{ prefixe }}{{ num }}-article">Article du stock</label>
+  <select id="{{ prefixe }}{{ num }}-article" name="article"><option value="">— Aucun (nommer ci-contre) —</option>{% for art in articles %}<option value="{{ art.pk }}"{% if a and a.article_id == art.pk %} selected{% endif %}>{{ art.libelle }} ({{ art.code }})</option>{% endfor %}</select>
+  <label for="{{ prefixe }}{{ num }}-libelle">Nom affiché</label>
+  <input id="{{ prefixe }}{{ num }}-libelle" name="libelle" maxlength="150" value="{{ a.libelle|default:'' }}" placeholder="Ex. Bouteille d'oxygène 5 L">
+  <label for="{{ prefixe }}{{ num }}-quantite">Quantité {% infobulle "0 : non doté. La ligne reste visible mais n'entre pas dans la fiche de vérification. Ignorée pour un point de contrôle." "Aide : quantité" %}</label>
+  <input id="{{ prefixe }}{{ num }}-quantite" name="quantite" type="number" min="0" inputmode="numeric" value="{% if a %}{{ a.quantite }}{% else %}1{% endif %}" required>
+  <label for="{{ prefixe }}{{ num }}-pression">Pression min. (bar) {% infobulle "Laisser vide si le matériel n'a pas de pression à relever (bouteille, extincteur, ARI)." "Aide : pression minimale" %}</label>
+  <input id="{{ prefixe }}{{ num }}-pression" name="pression_min" inputmode="decimal" value="{{ a.pression_min|default_if_none:'' }}" placeholder="Ex. 150">
+  <label for="{{ prefixe }}{{ num }}-carburant">Carburant min. (%) {% infobulle "Pour un groupe électrogène, une tronçonneuse ou une motopompe : niveau à vérifier à chaque contrôle." "Aide : carburant minimal" %}</label>
+  <input id="{{ prefixe }}{{ num }}-carburant" name="carburant_min" type="number" min="0" max="100" inputmode="numeric" value="{{ a.carburant_min|default_if_none:'' }}">
+  <label class="case"><input type="checkbox" name="peremption" value="1"{% if a.peremption %} checked{% endif %}> Contrôler la péremption</label>
+</div>

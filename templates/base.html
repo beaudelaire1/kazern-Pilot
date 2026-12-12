@@ -6,6 +6,7 @@
   <title>{% block titre %}{{ nom_instance }}{% endblock %} · Kazern Pilot</title>
   <meta name="theme-color" content="#0F1623">
   <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
   {# htmx : aucun style en ligne injecté, pour respecter la CSP stricte. #}
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "selfRequestsOnly": true}'>
   <link rel="manifest" href="{% url 'manifeste' %}">
@@ -14,13 +15,15 @@
   <link rel="stylesheet" href="{% static 'css/kazern.css' %}">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   <script src="{% static 'js/kazern.js' %}" defer></script>
+  {% if user.is_authenticated %}<script src="{% static 'js/session.js' %}" defer></script>{% endif %}
   {% block scripts %}{% endblock %}
 </head>
-<body class="{% block classe_corps %}{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+<body class="{% block classe_corps %}{% endblock %}"{% if user.is_authenticated %} data-inactivite-secondes="{{ inactivite_secondes }}" data-inactivite-prolonger="{% url 'comptes:prolonger' %}"{% endif %} hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   {% include "partials/icones.html" %}
   <div class="decor" aria-hidden="true"></div>
   <a class="lien-evitement" href="#contenu">Aller au contenu</a>
   {% include "partials/bandeau_hors_ligne.html" %}
   {% block corps %}{% endblock %}
+  {% include "partials/modale_confirmation.html" %}
 </body>
 </html>

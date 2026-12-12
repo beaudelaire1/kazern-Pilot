@@ -7,8 +7,11 @@
 <div class="barre-outils">
   {% include "planning/_choix_cis.html" %}
   <div class="actions-page">
-    <a class="bouton bouton--discret" href="{% url 'materiel:nouvelle_anomalie' %}?cis={{ cis.pk }}">{% icone "alerte" %}Signaler une anomalie</a>
-    <a class="bouton bouton--principal" href="{% url 'verifications:a_faire' %}?cis={{ cis.pk }}">{% icone "liste" %}Vérifications du jour</a>
+    {% if not pilote_centre %}<a class="bouton bouton--discret" href="{% url 'materiel:nouvelle_anomalie' %}?cis={{ cis.pk }}">{% icone "alerte" %}Signaler une anomalie</a>{% endif %}
+    {% if acces_verifications %}
+    <a class="bouton bouton--discret" href="{% url 'verifications:a_faire' %}?cis={{ cis.pk }}">{% icone "liste" %}Vérifications du jour</a>
+    {% if user.agent %}<a class="bouton bouton--principal" href="{% url 'verifications:choisir_engin' %}?cis={{ cis.pk }}">{% icone "verification" %}Faire une vérification</a>{% endif %}
+    {% endif %}
   </div>
 </div>
 
@@ -18,6 +21,13 @@
   <li class="tuile verre"><p class="tuile-aide">Anomalies ouvertes</p><p class="tuile-valeur">{{ compte.anomalies }}</p>{% if compte.anomalies %}{% etat "attente" "En cours de traitement" %}{% else %}{% etat "ok" "Aucune" %}{% endif %}</li>
   <li class="tuile verre"><p class="tuile-aide">Lots périmant sous 30 jours</p><p class="tuile-valeur">{{ compte.peremptions }}</p>{% if compte.peremptions %}{% etat "attente" "À remplacer" %}{% else %}{% etat "ok" "Aucun" %}{% endif %}</li>
 </ul>
+
+{% if types_armement %}
+<section class="verre carte armement-types" id="armement-types" aria-labelledby="titre-armement-types">
+  <div class="carte-entete"><h3 class="carte-titre" id="titre-armement-types">{% icone "boite" %} Armement par type d'engin</h3>{% infobulle "L'armement type fixe le matériel attendu (emplacements, quantités, contrôles) pour tous les engins du type. Modifiez une quantité, puis appliquez la modification aux engins après revue du différentiel." "Aide : armement par type" %}</div>
+  <ul class="liste-types-armement">{% for t in types_armement %}<li><a class="bouton bouton--discret" href="{% url 'materiel:arborescence' 'type' t.pk %}">{% icone "crayon" %}<span><strong>{{ t.code }}</strong> · {{ t.libelle }}</span></a></li>{% endfor %}</ul>
+</section>
+{% endif %}
 
 <div class="grille-engins">
   {% for c in cartes %}

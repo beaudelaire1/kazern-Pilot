@@ -1,41 +1,100 @@
 {% extends "base_app.html" %}
 {% load kazern %}
-{% block titre %}Tableau de bord{% endblock %}
-{% block titre_page %}Tableau de bord{% endblock %}
+{% block titre %}{% if pilote_centre %}Pilotage{% else %}Tableau de bord{% endif %}{% endblock %}
+{% block titre_page %}{% if pilote_centre %}Pilotage du centre{% else %}Tableau de bord{% endif %}{% endblock %}
 {% block contenu %}
-<section class="entete-section">
-  <p class="surtitre">Chef de centre</p>
-  <h2 class="titre-section">Bonjour {{ user.first_name|default:user.username }}</h2>
-  <p class="texte-doux">Le socle de Kazern Pilot est en place. Les indicateurs ci-dessous s'activeront au fil des incréments du cahier des charges.</p>
+{% if tableau.pilotage %}{% include "core/_cockpit.html" %}{% else %}
+<section class="entete-section entete-accueil">
+  {% if tableau.agent %}<a href="{% url 'personnel:mes_donnees' %}" aria-label="Mes données et ma photo">{% avatar tableau.agent %}</a>{% endif %}
+  <div>
+    <p class="surtitre">{{ tableau.profil }}</p>
+    <h2 class="titre-section">Bonjour {{ user.first_name|default:user.username }}</h2>
+    {% if tableau.sous_titre %}<p class="texte-doux">{{ tableau.sous_titre }}</p>{% endif %}
+  </div>
 </section>
 
+{% if tableau.actions %}
+<nav class="actions-rapides" aria-labelledby="titre-actions">
+  <h2 id="titre-actions" class="sr-only">Actions rapides</h2>
+  <ul class="actions-rapides-liste">
+    {% for a in tableau.actions %}
+    <li>
+      <a class="action-rapide verre" href="{{ a.url }}">
+        <span class="action-rapide-icone" aria-hidden="true">{% icone a.icone %}</span>
+        <strong class="action-rapide-titre">{{ a.libelle }}</strong>
+        {% if a.aide %}<span class="action-rapide-aide">{{ a.aide }}</span>{% endif %}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</nav>
+{% endif %}
+
+{% if tableau.tuiles %}
 <section aria-labelledby="titre-indicateurs">
   <h2 id="titre-indicateurs" class="sr-only">Indicateurs</h2>
-  <ul class="grille-tuiles">
-    {% for libelle, pictogramme, aide in indicateurs %}
-      <li class="tuile verre">
-        <div class="tuile-entete">
-          <span class="tuile-icone">{% icone pictogramme %}</span>
-          <h3 class="tuile-titre">{{ libelle }}</h3>
-        </div>
-        <p class="tuile-valeur" aria-label="Pas encore disponible">—</p>
-        <p class="etat etat--inactif">{% icone "barre" %}<span>Pas encore disponible</span></p>
-        <p class="tuile-aide">{{ aide }}</p>
+  <ul class="grille-tuiles grille-tuiles--compacte">
+    {% for t in tableau.tuiles %}
+      <li>
+        {% if t.url %}<a class="tuile tuile--lien verre" href="{{ t.url }}">{% else %}<div class="tuile verre">{% endif %}
+          <div class="tuile-entete"><span class="tuile-icone">{% icone t.icone %}</span><h3 class="tuile-titre">{{ t.libelle }}</h3></div>
+          <p class="tuile-valeur">{{ t.valeur }}</p>
+          {% etat t.etat t.etat_libelle %}
+          {% if t.tendance %}<span class="tendance tendance--{{ t.sens }} texte-doux">{{ t.tendance }}</span>{% endif %}
+        {% if t.url %}</a>{% else %}</div>{% endif %}
       </li>
     {% endfor %}
   </ul>
 </section>
+{% endif %}
 
-<section class="verre carte" aria-labelledby="titre-etats">
-  <h2 id="titre-etats" class="carte-titre">Codes d'état de la charte</h2>
-  <p class="texte-doux">Toujours couleur + pictogramme + libellé : jamais l'information par la seule couleur.</p>
-  <ul class="liste-etats">
-    <li class="etat etat--ok">{% icone "coche" %}<span>Conforme</span></li>
-    <li class="etat etat--maintenance">{% icone "cle" %}<span>En maintenance</span></li>
-    <li class="etat etat--attente">{% icone "horloge" %}<span>En attente</span></li>
-    <li class="etat etat--alerte">{% icone "alerte" %}<span>Sous POJ</span></li>
-    <li class="etat etat--inactif">{% icone "barre" %}<span>Réformé</span></li>
-    <li class="etat etat--a-faire">{% icone "liste" %}<span>À faire</span></li>
-  </ul>
+{% if tableau.pilotage %}
+<section class="verre carte" id="poj" aria-labelledby="titre-poj">
+  <div class="carte-entete">
+    <h3 class="carte-titre" id="titre-poj">{% icone "poj" %} POJ : aujourd'hui et 7 jours {% infobulle "Potentiel opérationnel journalier : pour chaque garde, les types d'engins dont l'effectif affecté est sous le minimum fixé dans Paramétrage › POJ (par type d'engin)." "Aide : POJ" %}</h3>
+    <a class="bouton bouton--discret bouton--petit" href="{% url 'parametrage:liste' 'poj' %}">Effectifs minimaux{% icone "fleche-droite" %}</a>
+  </div>
+  {% if not tableau.poj_configure %}
+  <p class="vide">Aucun effectif minimal n'est saisi : le POJ ne peut pas être calculé. <a class="lien-fort" href="{% url 'parametrage:nouveau' 'poj' %}">Saisir le premier objectif</a></p>
+  {% else %}
+  <ol class="poj-jours">
+    {% for j in tableau.poj %}
+    <li class="poj-jour{% if j.manque %} poj-jour--trou{% endif %}">
+      <span class="poj-date"><strong>{{ j.jour|date:"D j" }}</strong>{% if forloop.first %} <span class="texte-doux">aujourd'hui</span>{% endif %}</span>
+      {% for c in j.cases %}
+        <span class="poj-case poj-case--{{ c.etat }}">{{ c.code }}<span class="sr-only"> ({{ c.libelle }})</span> {% if c.etat == "alerte" %}<span aria-hidden="true">−{{ c.manque }}</span><span class="sr-only">: {{ c.manque }} manquant{{ c.manque|pluralize }}</span>{% elif c.etat == "ok" %}<span aria-hidden="true">✓</span><span class="sr-only">: tenu</span>{% endif %}</span>
+        {% if c.details %}<span class="texte-doux poj-detail">{{ c.details|join:", " }}</span>{% endif %}
+      {% empty %}
+        <span class="texte-doux">Pas de garde au planning</span>
+      {% endfor %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
 </section>
+{% endif %}
+
+<div class="grille-blocs">
+  {% for b in tableau.blocs %}
+  <section class="verre carte" aria-labelledby="bloc-{{ forloop.counter }}">
+    <div class="carte-entete">
+      <h3 class="carte-titre" id="bloc-{{ forloop.counter }}">{% icone b.icone %} {{ b.titre }}</h3>
+      {% if b.lien %}<a class="bouton bouton--discret bouton--petit" href="{{ b.lien }}">{{ b.lien_libelle }}{% icone "fleche-droite" %}</a>{% endif %}
+    </div>
+    <ul class="liste-lignes">
+      {% for l in b.lignes %}
+        <li class="ligne">
+          {% if l.url %}<a class="ligne-texte" href="{{ l.url }}">{% else %}<span class="ligne-texte">{% endif %}
+            <strong>{{ l.texte }}</strong>{% if l.detail %}<span class="texte-doux">{{ l.detail }}</span>{% endif %}
+          {% if l.url %}</a>{% else %}</span>{% endif %}
+          {% if l.etat %}{% etat l.etat l.etat_libelle %}{% endif %}
+        </li>
+      {% empty %}
+        <li class="vide">{{ b.vide }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
 {% endblock %}

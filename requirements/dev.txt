@@ -3,3 +3,6 @@ pytest==9.2.0
 pytest-django==4.14.0
 hypothesis==6.170.35      # 22.1 : tests de propriétés
 ruff==0.17.6
+pytest-cov==7.1.0         # couverture des tests (plan.md, notation)
+pip-audit==2.10.1         # audit des dépendances Python
+playwright==1.65.3         # contrôle à l'écran (Chrome installé, sans téléchargement de navigateur)

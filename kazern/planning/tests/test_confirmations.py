@@ -9,7 +9,7 @@ from conftest import connecter
 from kazern.comptes.models import Role
 from kazern.notifications.models import Notification
 from kazern.planning import confirmations, services
-from kazern.planning.models import AffectationGarde, Confirmation, JetonConfirmation
+from kazern.planning.models import AffectationGarde, Confirmation, Disponibilite, JetonConfirmation
 
 from .conftest import _planning
 
@@ -31,8 +31,64 @@ def _demander(garde, heures_avant=48):
 
 
 def test_pas_de_demande_avant_j_moins_x(garde):
-    bilan = confirmations.traiter_confirmations(garde["creneau"].debut - timedelta(days=4))
+    # Fenêtre par défaut : J-5. À J-5 et une heure, rien n'est encore envoyé.
+    bilan = confirmations.traiter_confirmations(garde["creneau"].debut - timedelta(days=5, hours=1))
     assert bilan["demandes"] == 0 and not Confirmation.objects.exists()
+
+
+def test_demande_des_j_moins_5(garde):
+    bilan = confirmations.traiter_confirmations(garde["creneau"].debut - timedelta(days=5))
+    assert bilan["demandes"] == 1
+
+
+@pytest.mark.parametrize("parametre, attendu", [(14, 5), (7, 5), (3, 3), (0, 1), (-2, 1)])
+def test_delai_borne_de_j_moins_5_a_j_moins_1(garde, parametre, attendu):
+    from datetime import date
+
+    from kazern.organisation.models import Parametre
+
+    cis = garde["cis"]
+    Parametre.objects.create(
+        sdis_id=cis.groupement.sdis_id,
+        cis=cis,
+        cle="confirmation.delai_jours",
+        valeur=parametre,
+        date_effet=date(2020, 1, 1),
+    )
+    assert confirmations.delai_jours(cis, "", date.today()) == attendu
+
+
+def test_chef_de_garde_demande_une_confirmation_pas_encore_demandee(client, garde, django_capture_on_commit_callbacks):
+    from django.utils import timezone
+
+    connecter(client, garde["chef_garde"])
+    page = client.get(reverse("confirmations:suivi"), {"periode": "120"}).content.decode()
+    action = reverse("confirmations:demander", args=[garde["affectation"].pk])
+    if garde["creneau"].debut <= timezone.now() + timedelta(hours=120):
+        assert action in page and "Demander la confirmation" in page
+    with django_capture_on_commit_callbacks(execute=True):
+        reponse = client.post(action)
+    assert reponse.status_code == 302
+    c = Confirmation.objects.get(agent=garde["agents"][0])
+    assert c.etat == Confirmation.Etat.ATTENTE
+    assert Notification.objects.filter(destinataire=garde["agents"][0].utilisateur, categorie="confirmation").exists()
+    # Une seconde demande ne crée pas de doublon.
+    client.post(action)
+    assert Confirmation.objects.count() == 1
+
+
+def test_demande_groupee_pour_toute_la_garde(client, garde):
+    second = services.affecter(garde["creneau"], garde["engin"], garde["postes"][1], garde["agents"][1], garde["chef"])
+    connecter(client, garde["chef_garde"])
+    client.post(reverse("confirmations:demander_garde", args=[garde["creneau"].pk]))
+    assert set(Confirmation.objects.values_list("agent_id", flat=True)) == {garde["agents"][0].pk, second.agent_id}
+
+
+def test_un_agent_ne_peut_pas_demander_de_confirmation(client, garde):
+    connecter(client, garde["agents"][2].utilisateur)
+    reponse = client.post(reverse("confirmations:demander", args=[garde["affectation"].pk]))
+    assert reponse.status_code in (302, 403)
+    assert not Confirmation.objects.exists()
 
 
 def test_demande_a_j_moins_x_avec_notification_et_liens(garde):
@@ -89,6 +145,11 @@ def test_lien_altere_ou_expire(client, garde):
 
 
 def test_refus_libere_le_poste_et_propose_des_remplacants(client, garde):
+    # Seul l'agent 1 s'est déclaré disponible sur cette garde : lui seul est proposé (P3.3).
+    plage = garde["creneau"]
+    Disponibilite.objects.create(
+        agent=garde["agents"][1], cis=garde["cis"], jour=plage.debut.date(), debut=plage.debut, fin=plage.fin
+    )
     c = _demander(garde)
     jeton = _jeton(c, "non")
     reponse = client.post(reverse("confirmer_lien", args=[jeton]), {"motif": "Travail"})
@@ -98,7 +159,9 @@ def test_refus_libere_le_poste_et_propose_des_remplacants(client, garde):
     assert not AffectationGarde.objects.filter(pk=garde["affectation"].pk).exists()
     alerte = Notification.objects.get(destinataire=garde["chef_garde"], titre="Garde refusée : poste libéré")
     assert "Remplaçants possibles" in alerte.message and garde["agents"][1].nom.upper() in alerte.message
-    assert garde["agents"][0].nom.upper() not in alerte.message.split("Remplaçants possibles")[1]
+    proposes = alerte.message.split("Remplaçants possibles")[1]
+    assert garde["agents"][0].nom.upper() not in proposes
+    assert garde["agents"][2].nom.upper() not in proposes  # éligible mais pas disponible
     # Le chef affecte un remplaçant : la confirmation passe à « remplacée ».
     services.affecter(garde["creneau"], garde["engin"], garde["postes"][0], garde["agents"][1], garde["chef"])
     c.refresh_from_db()

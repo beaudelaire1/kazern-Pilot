@@ -17,7 +17,7 @@ POLITIQUE_CSP = "; ".join(
         "default-src 'self'",
         "script-src 'self'",
         "style-src 'self'",
-        "img-src 'self' data:",
+        "img-src 'self' data: blob:",
         "font-src 'self'",
         "connect-src 'self'",
         "manifest-src 'self'",
@@ -83,6 +83,8 @@ class PolitiqueSecuriteContenuMiddleware:
         response = self.get_response(request)
         response.setdefault("Content-Security-Policy", POLITIQUE_CSP)
         response.setdefault("Permissions-Policy", "camera=(self), geolocation=(self), microphone=()")
+        # Application authentifiée : aucune page, même publique (connexion, invitation), n'est à indexer.
+        response.setdefault("X-Robots-Tag", "noindex, nofollow")
         return response
 
 

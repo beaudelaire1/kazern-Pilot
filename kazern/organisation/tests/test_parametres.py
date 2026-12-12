@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.extra.django import TestCase
 
@@ -44,6 +44,8 @@ def test_parametre_absent():
 class ProprieteCalculsPasses(TestCase):
     """Spec 21.6 : tout calcul passé utilise les paramètres en vigueur à sa date."""
 
+    # Chaque exemple écrit en base : sans délai imposé, la propriété ne dépend pas de la charge du poste.
+    @settings(deadline=None)
     @given(
         st.lists(st.integers(min_value=0, max_value=3650), min_size=1, max_size=8, unique=True),
         st.integers(min_value=0, max_value=3700),

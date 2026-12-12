@@ -7,7 +7,7 @@
 <section class="verre carte entete-fiche">
   <div class="avatar avatar--engin" aria-hidden="true">{% icone "liste" %}</div>
   <div class="entete-fiche-texte">
-    <p class="surtitre">{{ fiche.version.gabarit.nom }} · version {{ fiche.version.numero }}</p>
+    <p class="surtitre">{{ fiche.version.gabarit.nom }} · {{ fiche.poste_libelle }} · version {{ fiche.version.numero }}</p>
     <h2 class="titre-section">{{ fiche.engin|default:fiche.cis }} · {{ fiche.prevue_le|date:"l d/m/Y" }}</h2>
     {% if fiche.statut == "signee" %}
       <p class="texte-doux">Signée le {{ fiche.signee_le|date:"d/m/Y à H:i" }}{% if fiche.auteur %} par {{ fiche.auteur }}{% endif %}{% if fiche.duree_minutes is not None %} · {{ fiche.duree_minutes }} min{% endif %}{% if fiche.hors_ligne %} · saisie hors ligne{% endif %}{% if fiche.latitude %} · <span class="chiffres">{{ fiche.latitude|floatformat:4 }}, {{ fiche.longitude|floatformat:4 }}</span>{% endif %}</p>
@@ -19,6 +19,14 @@
   </div>
   <div class="actions-page"><button class="bouton bouton--discret" type="button" data-imprimer>{% icone "imprimer" %}Imprimer</button></div>
 </section>
+
+{% if autorisation is not None and not autorisation %}
+<section class="verre carte note-lecture-seule" role="status">
+  <h3 class="carte-titre">{% icone "cadenas" %} Fiche en lecture seule</h3>
+  <p>{{ autorisation.motif }}</p>
+  <p class="texte-doux">La vérification est faite par les agents de garde, chacun selon sa formation : il faut être qualifié à un poste de cet engin qui correspond à la partie ({{ fiche.poste_libelle|lower }}).{% if fiche.assignee_a %} D'après la feuille de garde, elle revient d'abord à {{ fiche.assignee_a }}.{% endif %}</p>
+</section>
+{% endif %}
 
 {% if anomalies %}
 <section class="verre carte">

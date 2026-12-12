@@ -3,21 +3,28 @@ from django import forms
 from kazern.core.formulaires import DateInput
 from kazern.materiel.models import Article, Engin, Fonction, TypeEngin
 
-from .models import Gabarit, Periodicite, Planification, TypeElement
+from .models import TOUS_POSTES, Gabarit, Periodicite, Planification, TypeElement
 
 JOURS = [(0, "Lundi"), (1, "Mardi"), (2, "Mercredi"), (3, "Jeudi"), (4, "Vendredi"), (5, "Samedi"), (6, "Dimanche")]
+CHOIX_POSTES = [("", TOUS_POSTES), *Fonction.choices]
 TYPES_CONCEPTEUR = [(v, libelle) for v, libelle in TypeElement.choices if v != TypeElement.SIGNATURE]
 
 
 class FormulaireGabarit(forms.ModelForm):
     class Meta:
         model = Gabarit
-        fields = ["nom", "type_engin", "description"]
-        labels = {"nom": "Nom de la fiche", "type_engin": "Type d'engin vérifié"}
+        fields = ["nom", "type_engin", "fonction", "description"]
+        labels = {
+            "nom": "Nom de la partie",
+            "type_engin": "Type d'engin vérifié",
+            "fonction": "Poste chargé de cette partie",
+        }
+        help_texts = {"nom": "Ex. « VSAV — partie conducteur », « VSAV — cellule sanitaire »."}
 
     def __init__(self, *args, sdis=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["type_engin"].queryset = TypeEngin.objects.filter(sdis=sdis)
+        self.fields["type_engin"].queryset = TypeEngin.objects.filter(sdis=sdis, actif=True)
+        self.fields["fonction"].choices = CHOIX_POSTES
 
 
 class FormulaireSection(forms.Form):
@@ -44,7 +51,7 @@ class FormulaireElement(forms.Form):
 
     def __init__(self, *args, sdis=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["article"].queryset = Article.objects.filter(sdis=sdis)
+        self.fields["article"].queryset = Article.objects.filter(sdis=sdis, actif=True)
 
     def clean(self):
         d = super().clean()
@@ -69,7 +76,7 @@ class FormulaireElement(forms.Form):
 
 
 class FormulairePlanification(forms.ModelForm):
-    fonction = forms.ChoiceField(label="Assignée au", choices=Fonction.choices, initial=Fonction.CHEF_AGRES)
+    fonction = forms.ChoiceField(label="Assignée au", choices=CHOIX_POSTES, required=False)
     jour_semaine = forms.TypedChoiceField(label="Jour (hebdomadaire)", choices=JOURS, coerce=int, initial=0)
 
     class Meta:
@@ -92,6 +99,9 @@ class FormulairePlanification(forms.ModelForm):
         self.fields["engin"].queryset = engins
         self.fields["engin"].empty_label = "Tous les engins du type"
         self.fields["periodicite"].choices = Periodicite.choices
+        if not self.is_bound:
+            # Le poste de la partie sert de valeur par défaut.
+            self.fields["fonction"].initial = gabarit.fonction
 
     def clean(self):
         d = super().clean()

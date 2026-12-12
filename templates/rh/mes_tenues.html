@@ -1,0 +1,32 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Mes tenues{% endblock %}
+{% block titre_page %}Mes tenues{% endblock %}
+{% block contenu %}
+<div class="grille-fiche grille-fiche--large">
+  <section class="verre carte" aria-labelledby="t-dotation">
+    <div class="carte-entete"><h2 class="carte-titre" id="t-dotation">{% icone "boite" %} Ma dotation</h2>{% if etat.complet %}{% etat "ok" "Complète" %}{% else %}{% etat "alerte" "Incomplète" %}{% endif %}</div>
+    {% if etat.manques %}<p>Il vous manque :</p><ul class="liste-simple">{% for article, quantite, taille in etat.manques %}<li>{{ quantite }} × {{ article.libelle }}{% if taille %} ({{ taille }}){% endif %}</li>{% endfor %}</ul>{% endif %}
+    <h3 class="titre-section">Ce que je détiens</h3>
+    <ul class="liste-lignes">{% for d in detentions %}<li class="ligne"><div class="ligne-texte"><strong>{{ d.quantite }} × {{ d.article.libelle }}</strong><span class="texte-doux">Taille {{ d.taille|default:"unique" }}</span></div></li>{% empty %}<li class="etat-vide"><p class="texte-doux">Aucune pièce enregistrée.</p></li>{% endfor %}</ul>
+  </section>
+  <section class="verre carte" aria-labelledby="t-tailles">
+    <div class="carte-entete"><h2 class="carte-titre" id="t-tailles">{% icone "utilisateur" %} Mes tailles</h2><a class="bouton bouton--discret bouton--petit" href="{% url 'rh:tailles' agent.uid %}?retour=mes_tenues">{% icone "crayon" %}Modifier</a></div>
+    {% if tailles %}
+    <dl class="definitions"><dt>Veste</dt><dd>{{ tailles.veste|default:"—" }}</dd><dt>Pantalon</dt><dd>{{ tailles.pantalon|default:"—" }}</dd><dt>Pointure</dt><dd>{{ tailles.chaussures|default:"—" }}</dd><dt>Polo, tee-shirt</dt><dd>{{ tailles.haut|default:"—" }}</dd><dt>Tour de tête</dt><dd>{{ tailles.tete|default:"—" }}</dd><dt>Gants</dt><dd>{{ tailles.gants|default:"—" }}</dd></dl>
+    {% else %}<p class="texte-doux">Renseignez vos tailles : elles seront reprises dans vos demandes.</p>{% endif %}
+    {% if etat.tailles_manquantes %}<p class="texte-doux">À renseigner : {{ etat.tailles_manquantes|join:", " }}.</p>{% endif %}
+  </section>
+</div>
+<section class="verre carte" aria-labelledby="t-demander">
+  <h2 class="carte-titre" id="t-demander">{% icone "plus" %} Demander une tenue</h2>
+  <form class="formulaire formulaire--grille" method="post" novalidate>{% csrf_token %}
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Envoyer la demande</button></div>
+  </form>
+</section>
+<section class="verre carte" aria-labelledby="t-mes-demandes">
+  <h2 class="carte-titre" id="t-mes-demandes">{% icone "liste" %} Mes demandes</h2>
+  <ul class="liste-lignes">{% for d in demandes %}<li class="ligne"><a class="ligne-texte" href="{% url 'rh:demande' d.uid %}"><strong>{{ d.quantite }} × {{ d.article }}{% if d.taille %} ({{ d.taille }}){% endif %}</strong><span class="texte-doux">{{ d.get_motif_display }} · {{ d.cree_le|date:"d/m/Y" }}</span></a>{% if d.etat == "disponible" %}{% etat "a_faire" "À retirer" %}{% elif d.etat == "distribuee" or d.etat == "recuperee" %}{% etat "ok" d.get_etat_display %}{% elif d.etat == "annulee" %}{% etat "inactif" "Annulée" %}{% else %}{% etat "attente" d.get_etat_display %}{% endif %}</li>{% empty %}<li class="etat-vide"><p class="texte-doux">Aucune demande.</p></li>{% endfor %}</ul>
+</section>
+{% endblock %}

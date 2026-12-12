@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, views_arborescence
 
 app_name = "materiel"
 urlpatterns = [
@@ -15,4 +15,8 @@ urlpatterns = [
     path("anomalies/", views.anomalies, name="anomalies"),
     path("anomalies/nouvelle/", views.nouvelle_anomalie, name="nouvelle_anomalie"),
     path("anomalies/<int:pk>/", views.anomalie, name="anomalie"),
+    path("arborescence/<str:genre>/<int:pk>/", views_arborescence.arborescence, name="arborescence"),
+    path("arborescence/<str:genre>/<int:pk>/action/", views_arborescence.action, name="arborescence_action"),
+    path("armement/<int:pk>/appliquer/", views_arborescence.appliquer, name="armement_appliquer"),
+    path("photo/<int:pk>/", views_arborescence.photo, name="photo"),
 ]

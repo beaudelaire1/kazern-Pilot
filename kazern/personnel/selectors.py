@@ -3,11 +3,11 @@
 from datetime import date
 
 from dateutil.relativedelta import relativedelta
-from django.db.models import Q, QuerySet
+from django.db.models import BooleanField, Case, Exists, OuterRef, Q, QuerySet, Value, When
 from django.utils import timezone
 
 from kazern.comptes.models import Role
-from kazern.comptes.perimetre import a_role, cis_accessibles
+from kazern.comptes.perimetre import cis_accessibles
 
 from .models import AffectationCIS, Agent, Aptitude
 
@@ -18,7 +18,9 @@ ROLES_VOIR_APTITUDE = (Role.REFERENT_APTITUDE, Role.GESTIONNAIRE_RH, Role.CHEF_C
 
 def affectations_en_cours(a_la_date: date | None = None) -> Q:
     jour = a_la_date or timezone.localdate()
-    return Q(affectations__debut__lte=jour) & (Q(affectations__fin__isnull=True) | Q(affectations__fin__gte=jour))
+    return Q(affectations__debut__lte=jour, affectations__cis__actif=True, affectations__cis__groupement__actif=True) & (
+        Q(affectations__fin__isnull=True) | Q(affectations__fin__gte=jour)
+    )
 
 
 def agents_du_cis(cis_ids, a_la_date: date | None = None) -> QuerySet[Agent]:
@@ -31,34 +33,62 @@ def agents_du_cis(cis_ids, a_la_date: date | None = None) -> QuerySet[Agent]:
 
 def agents_visibles(utilisateur, roles=None) -> QuerySet[Agent]:
     """Agents affectés à un CIS du périmètre, plus soi-même."""
+    if not _compte_actif(utilisateur):
+        return Agent.objects.none()
     cis_ids = cis_accessibles(utilisateur, roles)
-    qs = Agent.objects.filter(affectations__cis_id__in=cis_ids)
+    visibles = affectations_en_cours() & Q(affectations__cis_id__in=cis_ids)
     if roles is None or Role.AGENT in roles:
-        qs = Agent.objects.filter(Q(affectations__cis_id__in=cis_ids) | Q(utilisateur=utilisateur))
-    return qs.distinct().select_related("grade")
+        visibles |= Q(utilisateur=utilisateur)
+    return Agent.objects.filter(visibles).distinct().select_related("grade")
 
 
 def cis_de_l_agent(agent: Agent, a_la_date: date | None = None) -> set[int]:
     jour = a_la_date or timezone.localdate()
     return set(
-        AffectationCIS.objects.filter(agent=agent, debut__lte=jour)
+        AffectationCIS.objects.filter(agent=agent, debut__lte=jour, cis__actif=True, cis__groupement__actif=True)
         .filter(Q(fin__isnull=True) | Q(fin__gte=jour))
         .values_list("cis_id", flat=True)
     )
 
 
+def _compte_actif(utilisateur) -> bool:
+    return bool(getattr(utilisateur, "is_authenticated", False) and utilisateur.is_active)
+
+
+def peut_agir_sur_agent(utilisateur, agent: Agent, roles) -> bool:
+    """Habilitation datée sur un CIS de l'agent, sans exception pour sa propre fiche."""
+    return _compte_actif(utilisateur) and bool(cis_de_l_agent(agent) & cis_accessibles(utilisateur, roles))
+
+
 def peut_voir(utilisateur, agent: Agent, roles) -> bool:
-    if agent.utilisateur_id == utilisateur.id:
-        return True
-    return bool(cis_de_l_agent(agent) & cis_accessibles(utilisateur, roles))
+    if not _compte_actif(utilisateur):
+        return False
+    return agent.utilisateur_id == utilisateur.id or peut_agir_sur_agent(utilisateur, agent, roles)
 
 
 def peut_voir_coordonnees(utilisateur, agent: Agent) -> bool:
-    return agent.utilisateur_id == utilisateur.id or peut_voir(utilisateur, agent, ROLES_COORDONNEES)
+    return peut_voir(utilisateur, agent, ROLES_COORDONNEES)
+
+
+def annoter_droit_coordonnees(agents: QuerySet[Agent], utilisateur) -> QuerySet[Agent]:
+    """Même politique que la fiche, en une requête pour les listes et exports."""
+    if not _compte_actif(utilisateur):
+        return agents.annotate(voir_coordonnees=Value(False, output_field=BooleanField()))
+    jour = timezone.localdate()
+    affectations = AffectationCIS.objects.filter(
+        agent_id=OuterRef("pk"), cis_id__in=cis_accessibles(utilisateur, ROLES_COORDONNEES), debut__lte=jour
+    ).filter(Q(fin__isnull=True) | Q(fin__gte=jour))
+    return agents.annotate(
+        voir_coordonnees=Case(
+            When(utilisateur_id=utilisateur.pk, then=Value(True)),
+            default=Exists(affectations),
+            output_field=BooleanField(),
+        )
+    )
 
 
 def peut_gerer(utilisateur, agent: Agent) -> bool:
-    return peut_voir(utilisateur, agent, ROLES_GESTION_RH) and a_role(utilisateur, ROLES_GESTION_RH)
+    return peut_agir_sur_agent(utilisateur, agent, ROLES_GESTION_RH)
 
 
 def aptitude_courante(agent: Agent, a_la_date: date | None = None) -> Aptitude | None:
@@ -69,8 +99,11 @@ def aptitude_courante(agent: Agent, a_la_date: date | None = None) -> Aptitude |
 # --- Échéances (spec 2.4) ---------------------------------------------------------------------
 
 
-def echeances(agents, horizon_jours: int = 120, a_la_date: date | None = None) -> list[dict]:
-    """Toutes les échéances à venir (ou dépassées) : aptitudes, visites, permis, engagements, recyclages."""
+def echeances(agents, horizon_jours: int = 120, a_la_date: date | None = None, *, regles=None) -> list[dict]:
+    """Toutes les échéances à venir (ou dépassées) : aptitudes, visites, permis, engagements, recyclages.
+
+    `regles` (règles de compétences du SDIS) évite de les relire quand l'appelant les a déjà.
+    """
     from kazern.competences.eligibilite import date_expiration
     from kazern.competences.models import CompetenceAgent
     from kazern.competences.selectors import charger_regles
@@ -109,7 +142,8 @@ def echeances(agents, horizon_jours: int = 120, a_la_date: date | None = None) -
         if engagement:
             ajouter(agent, "engagement", "Fin d'engagement", engagement.fin)
     if agents:
-        regles = charger_regles(agents[0].sdis_id)
+        if regles is None:
+            regles = charger_regles(agents[0].sdis_id)
         for ca in CompetenceAgent.objects.filter(agent_id__in=ids, suspendue=False).select_related("competence"):
             regle = regles.get(ca.competence_id)
             if regle:

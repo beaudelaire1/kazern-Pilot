@@ -1,0 +1,29 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Rédiger un document — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Documents du centre{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'documents:index' %}?cis={{ cis.pk }}">{% icone "fleche-gauche" %}Documents</a>
+<section class="entete-section">
+  <p class="surtitre">Rédaction guidée · {{ cis.nom }}</p>
+  <h2 class="titre-section">Quel document voulez-vous rédiger ?</h2>
+  <p class="texte-doux">Chaque type a sa mise en page, ses champs et une trame à compléter, ou part d'un modèle du centre. Le numéro est attribué à la signature.</p>
+</section>
+{% include "planning/_choix_cis.html" %}
+<div class="barre-outils"><a class="bouton bouton--discret" href="{% url 'documents:modeles' %}?cis={{ cis.pk }}">{% icone "document" %}Gérer les modèles</a></div>
+<ul class="grille-tuiles types-documents">
+  {% for t, modeles in types %}
+  <li class="tuile verre type-document">
+    <a class="tuile--lien" href="{% url 'documents:nouveau' %}?cis={{ cis.pk }}&amp;type={{ t.cle }}">
+      <div class="tuile-entete"><span class="tuile-icone">{% icone t.icone %}</span><h3 class="tuile-titre">{{ t.libelle }}</h3></div>
+      <p class="tuile-aide">{{ t.aide }}</p>
+    </a>
+    {% if modeles %}
+    <ul class="liste-modeles" aria-label="Modèles : {{ t.libelle }}">
+      {% for m in modeles %}<li><a class="lien-fort" href="{% url 'documents:nouveau' %}?cis={{ cis.pk }}&amp;type={{ t.cle }}&amp;modele={{ m.uid }}">{% icone "document" %}{{ m.nom }}</a></li>{% endfor %}
+    </ul>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endblock %}

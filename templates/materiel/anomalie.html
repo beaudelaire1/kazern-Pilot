@@ -23,15 +23,14 @@
     <h3 class="carte-titre">Description</h3>
     <p>{{ anomalie.description|default:"Aucune précision."|linebreaksbr }}</p>
     {% if anomalie.destinataire %}<dl class="definitions"><dt>Transmise à</dt><dd>{{ anomalie.destinataire }}</dd></dl>{% endif %}
-    {% if fiche %}<a class="lien-fort" href="{% url 'verifications:fiche' fiche.uid %}">{% icone "liste" %} Voir la fiche de vérification</a>{% endif %}
+    {% if fiche and acces_verifications %}<a class="lien-fort" href="{% url 'verifications:fiche' fiche.uid %}">{% icone "liste" %} Voir la fiche de vérification</a>{% endif %}
     {% if anomalie.commentaire_cloture %}<p class="note-info">{% icone "coche" %} {{ anomalie.commentaire_cloture }}</p>{% endif %}
   </section>
   {% if atelier and anomalie.transitions %}
   <section class="verre carte">
-    <h3 class="carte-titre">Faire avancer</h3>
+    <h3 class="carte-titre">Faire avancer {% infobulle "Transmise : nommez l'atelier. Clôture : commentaire obligatoire. Contrôle négatif : rouvrez en expliquant pourquoi." "Aide : faire avancer l'anomalie" %}</h3>
     <form class="formulaire" method="post">{% csrf_token %}
       {% include "partials/formulaire.html" %}
-      <p class="champ-aide">Transmise : nommez l'atelier. Clôture : commentaire obligatoire. Contrôle négatif : rouvrez en expliquant pourquoi.</p>
       <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">{% icone "coche" %}Valider</button></div>
     </form>
   </section>

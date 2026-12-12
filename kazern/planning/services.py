@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from dateutil.relativedelta import relativedelta
 from django.db import IntegrityError, transaction
@@ -110,12 +110,17 @@ def situation_du_planning(planning: Planning, exclure_affectation_id=None) -> Si
     return situation
 
 
+def chevauche(debut_a, fin_a, debut_b, fin_b) -> bool:
+    """Intervalles semi-ouverts [début, fin) : deux plages bout à bout (fin = début) ne se chevauchent pas."""
+    return debut_a < fin_b and fin_a > debut_b
+
+
 def controles(agent_id, creneau: Creneau, situation: Situation, regles, penible: int, moyenne_penibilite: float):
     """(bloquants, non bloquants) liés aux autres gardes de l'agent."""
     bloquants, alertes = [], []
     repos = timedelta(hours=regles.repos_min_heures)
     for debut, fin, _creneau_id in situation.occupations.get(agent_id, []):
-        if debut < creneau.fin and fin > creneau.debut:
+        if chevauche(debut, fin, creneau.debut, creneau.fin):
             bloquants.append("déjà affecté sur un créneau qui chevauche")
         elif creneau.debut - repos < fin <= creneau.debut or creneau.fin <= debut < creneau.fin + repos:
             ecart = min(abs((creneau.debut - fin).total_seconds()), abs((debut - creneau.fin).total_seconds())) / 3600
@@ -461,7 +466,9 @@ def saisie_ouverte(cis, mois: date, aujourd_hui: date | None = None) -> bool:
     return aujourd_hui <= date_limite_disponibilites(cis, mois)
 
 
-def basculer_disponibilite(agent, cis, modele: ModeleCreneau, jour: date, disponible: bool, aujourd_hui=None) -> bool:
+def basculer_disponibilite(
+    agent, cis, modele: ModeleCreneau, jour: date, disponible: bool, aujourd_hui=None, nature="garde"
+) -> bool:
     from .models import Disponibilite
 
     if modele.cis_id != cis.pk:
@@ -474,11 +481,72 @@ def basculer_disponibilite(agent, cis, modele: ModeleCreneau, jour: date, dispon
     if disponible:
         debut, fin = periode_creneau(jour, modele.heure_debut, timedelta(hours=modele.duree_heures))
         Disponibilite.objects.update_or_create(
-            agent=agent, modele=modele, jour=jour, defaults={"cis": cis, "debut": debut, "fin": fin}
+            agent=agent, modele=modele, jour=jour, nature=nature, defaults={"cis": cis, "debut": debut, "fin": fin}
         )
     else:
-        Disponibilite.objects.filter(agent=agent, modele=modele, jour=jour).delete()
+        Disponibilite.objects.filter(agent=agent, modele=modele, jour=jour, nature=nature).delete()
     return disponible
+
+
+# Plages de jour, de nuit ou libres (P3.1) : relève du centre, sinon 7 h 30.
+TYPES_PLAGE = {"jour": "Jour (12 h)", "nuit": "Nuit (12 h)", "libre": "Heures choisies"}
+DUREE_MAX_PLAGE = timedelta(hours=48)
+
+
+def heure_releve(cis) -> time:
+    modele = ModeleCreneau.objects.filter(cis=cis, actif=True).order_by("ordre", "pk").first()
+    return modele.heure_debut if modele else time(7, 30)
+
+
+def bornes_plage(jour: date, type_plage: str, releve: time, heure_debut=None, heure_fin=None):
+    """(début, fin) en UTC. Nuit : de la relève + 12 h au lendemain ; libre : fin avant début = lendemain."""
+    if type_plage == "jour":
+        return periode_creneau(jour, releve, timedelta(hours=12))
+    if type_plage == "nuit":
+        soir = (datetime.combine(jour, releve) + timedelta(hours=12)).time()
+        return periode_creneau(jour, soir, timedelta(hours=12))
+    if type_plage != "libre" or heure_debut is None or heure_fin is None:
+        raise ErreurBloquante("plage inconnue : choisissez jour, nuit ou des heures de début et de fin")
+    duree = datetime.combine(jour, heure_fin) - datetime.combine(jour, heure_debut)
+    if duree <= timedelta(0):
+        duree += timedelta(days=1)
+    return periode_creneau(jour, heure_debut, duree)
+
+
+@transaction.atomic
+def ajouter_plage(
+    agent, cis, jour: date, type_plage: str, nature: str = "garde", heure_debut=None, heure_fin=None, aujourd_hui=None
+):
+    """Déclare une plage de disponibilité. Refus si la saisie est close ou si elle chevauche une plage déjà déclarée."""
+    from .models import Disponibilite
+
+    if nature not in Disponibilite.Nature.values:
+        raise ErreurBloquante("nature inconnue : garde postée ou astreinte")
+    if not saisie_ouverte(cis, jour.replace(day=1), aujourd_hui):
+        raise ErreurBloquante(
+            f"saisie close depuis le {date_limite_disponibilites(cis, jour.replace(day=1)):%d/%m/%Y} : "
+            "contactez votre chef de centre"
+        )
+    debut, fin = bornes_plage(jour, type_plage, heure_releve(cis), heure_debut, heure_fin)
+    if fin - debut > DUREE_MAX_PLAGE:
+        raise ErreurBloquante("une plage dure au plus 48 heures")
+    existantes = Disponibilite.objects.select_for_update().filter(
+        agent=agent, nature=nature, debut__lt=fin, fin__gt=debut
+    )
+    if existantes.exists():
+        raise ErreurBloquante("cette plage chevauche une disponibilité déjà déclarée")
+    return Disponibilite.objects.create(agent=agent, cis=cis, jour=jour, nature=nature, debut=debut, fin=fin)
+
+
+def supprimer_plage(agent, pk: int, aujourd_hui=None) -> None:
+    from .models import Disponibilite
+
+    plage = Disponibilite.objects.filter(agent=agent, pk=pk, modele__isnull=True).first()
+    if plage is None:
+        raise ErreurBloquante("plage introuvable")
+    if not saisie_ouverte(plage.cis, plage.jour.replace(day=1), aujourd_hui):
+        raise ErreurBloquante("saisie close : contactez votre chef de centre")
+    plage.delete()
 
 
 @transaction.atomic
@@ -488,7 +556,14 @@ def copier_semaine(agent, cis, lundi: date, aujourd_hui=None) -> int:
 
     source = {
         (d.modele_id, d.jour.weekday())
-        for d in Disponibilite.objects.filter(agent=agent, cis=cis, jour__gte=lundi, jour__lt=lundi + timedelta(days=7))
+        for d in Disponibilite.objects.filter(
+            agent=agent,
+            cis=cis,
+            modele__isnull=False,
+            nature="garde",
+            jour__gte=lundi,
+            jour__lt=lundi + timedelta(days=7),
+        )
     }
     modeles = list(ModeleCreneau.objects.filter(cis=cis, actif=True))
     mois = (lundi + timedelta(days=6)).replace(day=1)

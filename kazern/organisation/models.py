@@ -21,6 +21,7 @@ class SDIS(models.Model):
 class Groupement(models.Model):
     sdis = models.ForeignKey(SDIS, on_delete=models.PROTECT, related_name="groupements")
     nom = models.CharField(max_length=150)
+    actif = models.BooleanField(default=True, help_text="Décoché : archivé, n'est plus proposé")
 
     class Meta:
         ordering = ["sdis", "nom"]

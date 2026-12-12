@@ -1,0 +1,89 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}{{ session.intitule }} — Formations{% endblock %}
+{% block titre_page %}Ressources humaines{% endblock %}
+{% block contenu %}
+{% include "rh/_onglets.html" %}
+<a class="lien-retour" href="{% url 'rh:formations' %}">{% icone "fleche-gauche" %}Formations</a>
+<section class="verre carte" aria-labelledby="t-session">
+  <div class="carte-entete"><h2 class="carte-titre" id="t-session">{% icone "diplome" %} {{ session.intitule }}</h2>
+    {% if session.etat == "prevue" %}{% etat "attente" "Prévue" %}{% elif session.etat == "cloturee" %}{% etat "ok" "Clôturée" %}{% else %}{% etat "inactif" "Annulée" %}{% endif %}</div>
+  <dl class="definitions">
+    <dt>Nature</dt><dd>{{ session.get_nature_display }}</dd>
+    {% if session.competence %}<dt>Compétence</dt><dd>{{ session.competence.libelle }}</dd>{% endif %}
+    <dt>Modalité</dt><dd>{{ session.get_modalite_display }}{% if session.modalite == "soirees" %} ({{ jours_soirs }}){% endif %}</dd>
+    <dt>Dates</dt><dd>du {{ session.debut|date:"d/m/Y H:i" }} au {{ session.fin|date:"d/m/Y H:i" }} · {{ seances|length }} séance{{ seances|length|pluralize }}</dd>
+    {% if session.lieu %}<dt>Lieu</dt><dd>{{ session.lieu }}</dd>{% endif %}
+    {% if session.formateurs %}<dt>Formateurs</dt><dd>{{ session.formateurs }}</dd>{% endif %}
+    <dt>Places</dt><dd>{{ inscriptions|length }} inscrit(s){% if session.places %} sur {{ session.places }}{% endif %}{% if attente %} · {{ attente|length }} en liste d'attente{% endif %}</dd>
+    {% if session.heures %}<dt>Heures validées</dt><dd>{{ session.heures }} h</dd>{% endif %}
+  </dl>
+  {% if session.etat == "prevue" %}
+  <div class="actions-page">
+    <a class="bouton bouton--discret" href="{% url 'rh:modifier_session' session.uid %}">{% icone "crayon" %}Modifier</a>
+    <form method="post" action="{% url 'rh:action_session' session.uid 'annuler' %}">{% csrf_token %}<button class="bouton bouton--danger" type="submit">{% icone "croix" %}Annuler la session</button></form>
+  </div>
+  {% endif %}
+</section>
+
+<section class="verre carte" aria-labelledby="t-seances">
+  <h2 class="carte-titre" id="t-seances">{% icone "calendrier" %} Séances et émargement</h2>
+  <ul class="liste-lignes">
+    {% for s in seances %}
+    <li class="ligne">
+      <div class="ligne-texte"><strong>{{ s.seance.debut|date:"l d/m/Y" }}</strong><span class="texte-doux">{{ s.seance.debut|time:"H:i" }} – {{ s.seance.fin|time:"H:i" }}</span></div>
+      {% if s.pointee %}{% etat "ok" "Émargée" %} <span class="texte-doux">{{ s.presents }} présent{{ s.presents|pluralize }}</span>{% elif s.passee %}{% etat "a_faire" "À émarger" %}{% else %}{% etat "inactif" "À venir" %}{% endif %}
+      {% if s.passee %}<a class="bouton bouton--discret bouton--petit" href="{% url 'rh:emargement' session.uid s.seance.pk %}">{% if session.etat == "prevue" %}Émarger{% else %}Voir{% endif %}</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="verre carte" aria-labelledby="t-inscrits">
+  <h2 class="carte-titre" id="t-inscrits">{% icone "personnes" %} Inscrits{% if session.etat == "prevue" %} — pointez les présents pour clôturer{% endif %}</h2>
+  {% if session.etat == "prevue" %}
+  <form id="cloture" method="post" action="{% url 'rh:action_session' session.uid 'cloturer' %}">{% csrf_token %}</form>
+  {% endif %}
+  <ul class="liste-lignes">
+    {% for i in inscriptions %}
+    <li class="ligne">
+      {% if session.etat == "prevue" %}
+        <label class="ligne-texte"><span><input type="checkbox" name="presents" value="{{ i.agent_id }}" form="cloture"{% if i.agent_id in presents_proposes %} checked{% endif %}> <strong>{{ i.agent.nom|upper }} {{ i.agent.prenom }}</strong></span><span class="texte-doux">{{ i.agent.grade|default:"" }}</span></label>
+        <form method="post" action="{% url 'rh:action_session' session.uid 'desinscrire' %}">{% csrf_token %}<input type="hidden" name="agent" value="{{ i.agent_id }}"><button class="bouton bouton--discret bouton--petit" type="submit">Désinscrire</button></form>
+      {% else %}
+        <div class="ligne-texte"><strong>{{ i.agent.nom|upper }} {{ i.agent.prenom }}</strong></div>{% if i.presence == "present" %}{% etat "ok" "Présent" %}{% elif i.presence == "absent" %}{% etat "alerte" "Absent" %}{% else %}{% etat "inactif" "Inscrit" %}{% endif %}
+      {% endif %}
+    </li>
+    {% empty %}<li class="etat-vide"><p class="texte-doux">Personne n'est encore inscrit.</p></li>{% endfor %}
+  </ul>
+  {% if session.etat == "prevue" and inscriptions %}
+  <p class="texte-doux">Cochés d'avance : les présents à toutes les séances émargées. À la clôture, la formation est reportée sur la compétence des présents : obtention, recyclage ou heures de FMPA.</p>
+  <button class="bouton bouton--principal" type="submit" form="cloture">{% icone "coche" %}Clôturer la session</button>
+  {% endif %}
+</section>
+
+{% if attente %}
+<section class="verre carte" aria-labelledby="t-attente">
+  <h2 class="carte-titre" id="t-attente">{% icone "horloge" %} Liste d'attente</h2>
+  <p class="texte-doux">Dans l'ordre d'inscription : une place libérée revient au premier, qui reçoit sa convocation.</p>
+  <ol class="liste-lignes">
+    {% for i in attente %}<li class="ligne"><div class="ligne-texte"><strong>{{ i.agent.nom|upper }} {{ i.agent.prenom }}</strong><span class="texte-doux">depuis le {{ i.inscrit_le|date:"d/m/Y" }}</span></div>
+      {% if session.etat == "prevue" %}<form method="post" action="{% url 'rh:action_session' session.uid 'desinscrire' %}">{% csrf_token %}<input type="hidden" name="agent" value="{{ i.agent_id }}"><button class="bouton bouton--discret bouton--petit" type="submit">Retirer</button></form>{% endif %}</li>{% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+{% if formulaire %}
+<section class="verre carte" aria-labelledby="t-inscrire">
+  <h2 class="carte-titre" id="t-inscrire">{% icone "plus" %} Inscrire des agents</h2>
+  {% if concernes %}
+  <p class="texte-doux">Concernés en priorité :</p>
+  <ul class="liste-simple">{% for agent, raison in concernes %}<li><strong>{{ agent.nom|upper }} {{ agent.prenom }}</strong> — {{ raison }}</li>{% endfor %}</ul>
+  {% endif %}
+  <form class="formulaire" method="post" novalidate>{% csrf_token %}
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Inscrire</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

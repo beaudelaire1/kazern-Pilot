@@ -8,23 +8,13 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_POST
 
+from . import tableau_de_bord
 from .context_processors import COOKIE_THEME, THEMES
-
-# Indicateurs du tableau de bord du chef de centre (spec 13.1).
-# Chacun deviendra réel avec son incrément ; d'ici là, l'état vide dit ce qui manque.
-INDICATEURS = [
-    ("Confirmations en attente", "coche", "Les confirmations de présence arrivent avec l'incrément 4."),
-    ("Vérifications en retard", "liste", "Les fiches de vérification arrivent avec l'incrément 5."),
-    ("Anomalies ouvertes", "alerte", "Le suivi des anomalies arrive avec l'incrément 5."),
-    ("Rapports à rédiger", "registre", "Le registre des interventions arrive avec l'incrément 6."),
-    ("Créneaux sous le POJ", "graphique", "Les prévisions d'effectifs arrivent avec l'incrément 7."),
-    ("Échéances RH et formation", "horloge", "Les échéances arrivent avec l'incrément 2."),
-]
 
 
 @login_required
 def accueil(request):
-    return render(request, "core/accueil.html", {"indicateurs": INDICATEURS})
+    return render(request, "core/accueil.html", {"tableau": tableau_de_bord.construire(request)})
 
 
 @require_POST
@@ -46,10 +36,41 @@ def changer_theme(request):
     return reponse
 
 
+COQUILLE_STATIQUE = (
+    "css/kazern.css",
+    "js/kazern.js",
+    "js/verification.js",
+    "vendor/htmx.min.js",
+    "fonts/inter-latin-wght-normal.woff2",
+    "img/icone.svg",
+)
+
+
+def empreinte_coquille() -> str:
+    """Empreinte du contenu des fichiers mis en cache par le service worker.
+
+    Elle entre dans le nom du cache : dès qu'une feuille de style ou un script change, le navigateur
+    installe un nouveau service worker et jette l'ancienne coquille. Sans elle, en développement
+    (version « dev » fixe, URL sans empreinte), le navigateur gardait indéfiniment la première CSS.
+    """
+    import hashlib
+
+    from django.contrib.staticfiles import finders
+
+    somme = hashlib.sha256()
+    for chemin in COQUILLE_STATIQUE:
+        fichier = finders.find(chemin)
+        if fichier:
+            with open(fichier, "rb") as flux:
+                somme.update(flux.read())
+    return somme.hexdigest()[:12]
+
+
 @cache_control(no_cache=True)
 def service_worker(request):
     """Servi à la racine pour couvrir tout le site (portée du service worker)."""
-    contenu = render_to_string("pwa/sw.js", {"version": settings.KAZERN_VERSION})
+    version = f"{settings.KAZERN_VERSION}-{empreinte_coquille()}"
+    contenu = render_to_string("pwa/sw.js", {"version": version, "coquille": COQUILLE_STATIQUE})
     return HttpResponse(contenu, content_type="application/javascript")
 
 
@@ -93,3 +114,20 @@ def erreur_500(request):
 
 def erreur_403(request, exception):
     return render(request, "erreurs/403.html", status=403)
+
+
+@login_required
+def kiosque(request):
+    """Écran de remise affiché au centre : lecture seule, rafraîchi toutes les minutes (spec 7.5)."""
+    from kazern.core.vues import choisir_cis
+
+    from . import kiosque as module
+
+    cis, _ = choisir_cis(request)
+    reponse = render(
+        request,
+        "core/kiosque.html",
+        {"ecran": module.ecran(cis), "rafraichir": module.REFRESH_SECONDES},
+    )
+    reponse["Cache-Control"] = "no-store"
+    return reponse

@@ -20,3 +20,15 @@ def traiter_confirmations() -> dict:
     from .confirmations import traiter_confirmations as traiter
 
     return traiter()
+
+
+@shared_task
+def alerter_poj() -> int:
+    """Alerte les chefs de centre des créneaux sous le POJ dans le délai d'anticipation (spec 6.3)."""
+    from kazern.organisation.models import CIS
+
+    from .models import ObjectifPOJ
+    from .previsions import alerter
+
+    centres = CIS.objects.filter(pk__in=ObjectifPOJ.objects.filter(actif=True).values("cis_id"))
+    return sum(alerter(cis) for cis in centres)

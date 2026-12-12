@@ -6,7 +6,7 @@
 {% include "materiel/_onglets.html" %}
 <div class="barre-outils">
   {% include "planning/_choix_cis.html" %}
-  <div class="actions-page"><a class="bouton bouton--principal" href="{% url 'materiel:nouvelle_anomalie' %}?cis={{ cis.pk }}">{% icone "plus" %}Signaler une anomalie</a></div>
+  {% if not pilote_centre %}<div class="actions-page"><a class="bouton bouton--principal" href="{% url 'materiel:nouvelle_anomalie' %}?cis={{ cis.pk }}">{% icone "plus" %}Signaler une anomalie</a></div>{% endif %}
 </div>
 <div class="tableau-anomalies">
   {% for col in colonnes %}

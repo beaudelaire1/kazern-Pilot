@@ -25,8 +25,8 @@
       <summary class="bouton bouton--discret bouton--large bouton--geant">{% icone "croix" %}Je ne pourrai pas</summary>
       <form method="post" class="formulaire">{% csrf_token %}<input type="hidden" name="reponse" value="non">
         <div class="champ"><label for="motif">Motif (facultatif)</label><input id="motif" name="motif" maxlength="200"></div>
-        <button class="bouton bouton--alerte bouton--large" type="submit">Libérer mon poste</button>
-        <p class="champ-aide">Votre poste est libéré et votre chef de garde reçoit aussitôt la liste des remplaçants possibles.</p>
+        <div class="actions-formulaire"><button class="bouton bouton--alerte bouton--large" type="submit" aria-describedby="aide-liberer">Libérer mon poste</button>
+        {% infobulle "Votre poste est libéré et votre chef de garde reçoit aussitôt la liste des remplaçants possibles." "Aide : libérer mon poste" "aide-liberer" %}</div>
       </form>
     </details>
   </div>

@@ -18,6 +18,8 @@ class Utilisateur(AbstractUser):
     # Identifiant public non devinable, à utiliser dans les URL (jamais l'id séquentiel).
     uid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     email = models.EmailField("adresse e-mail", blank=True)
+    # Mot de passe provisoire (compte créé par import) : à changer avant toute autre page.
+    doit_changer_mot_de_passe = models.BooleanField(default=False)
 
     class Meta:
         verbose_name = "utilisateur"

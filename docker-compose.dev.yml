@@ -1,13 +1,15 @@
 # Services de développement : PostgreSQL 16 et Redis.
 #   docker compose -f docker-compose.dev.yml up -d
+# Ports hôte réglables (lus dans .env) si un autre projet occupe déjà 5432 ou 6379 :
+#   KAZERN_DB_PORT=5433 et KAZERN_REDIS_PORT=6380, puis DATABASE_URL / REDIS_URL sur ces ports.
 services:
   db:
     image: postgres:16-alpine
     environment: {POSTGRES_USER: kazern, POSTGRES_PASSWORD: kazern, POSTGRES_DB: kazern}
-    ports: ["5432:5432"]
+    ports: ["${KAZERN_DB_PORT:-5432}:5432"]
     volumes: [pgdev:/var/lib/postgresql/data]
   redis:
     image: redis:7-alpine
-    ports: ["6379:6379"]
+    ports: ["${KAZERN_REDIS_PORT:-6379}:6379"]
 volumes:
   pgdev:

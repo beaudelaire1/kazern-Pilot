@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% load kazern %}
 {% block corps %}
+{% if user.is_authenticated %}{% include "partials/modale_inactivite.html" %}{% endif %}
 <div class="coque">
   <nav class="barre-laterale verre-fonce" id="navigation" aria-label="Navigation principale" data-navigation>
     <a class="marque" href="{% url 'core:accueil' %}">
@@ -11,7 +12,7 @@
       {% for module in modules_navigation %}
         <li>
           {% if module.url %}
-            <a class="nav-lien" href="{% url module.url %}"{% if request.resolver_match.namespace and module.url|slice_namespace == request.resolver_match.namespace %} aria-current="page"{% endif %}>
+            <a class="nav-lien" href="{% url module.url %}"{% if module.url == module_actif %} aria-current="page"{% endif %}>
               {% icone module.icone %}<span>{{ module.libelle }}</span>
             </a>
           {% else %}
@@ -28,8 +29,8 @@
 
   <div class="zone-principale">
     <header class="barre-haute verre">
-      <button class="bouton-icone bouton-menu" type="button" aria-controls="navigation" aria-expanded="false" data-bascule-navigation>
-        {% icone "menu" libelle="Ouvrir la navigation" %}
+      <button class="bouton-icone bouton-menu" type="button" aria-controls="navigation" aria-expanded="false" aria-label="Afficher la navigation" title="Afficher la navigation" data-bascule-navigation>
+        {% icone "menu" %}
       </button>
       <h1 class="titre-page">{% block titre_page %}{% endblock %}</h1>
       <div class="barre-haute-actions">
@@ -41,9 +42,9 @@
         {% endif %}
         {% if user.is_authenticated %}
           <a class="lien-utilisateur" href="{% url 'comptes:securite' %}" title="Mon compte et sa sécurité">{% icone "utilisateur" %}<span class="utilisateur">{{ user }}</span></a>
-          <form method="post" action="{% url 'comptes:deconnexion' %}">
+          <form method="post" action="{% url 'comptes:deconnexion' %}" data-formulaire-deconnexion>
             {% csrf_token %}
-            <button class="bouton-icone" type="submit">{% icone "sortie" libelle="Se déconnecter" %}</button>
+            <button class="bouton-icone" type="submit" title="Se déconnecter" data-confirmer="Vous quitterez Kazern Pilot sur cet appareil. Les saisies non enregistrées seront perdues." data-confirmer-titre="Se déconnecter ?" data-confirmer-action="Se déconnecter">{% icone "sortie" libelle="Se déconnecter" %}</button>
           </form>
         {% endif %}
       </div>

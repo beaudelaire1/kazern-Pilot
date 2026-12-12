@@ -1,0 +1,15 @@
+{% load kazern %}
+<nav class="onglets verre" aria-label="Ressources humaines">
+  {% with nom=request.resolver_match.url_name %}
+  {% if onglets.rh %}<a class="onglet" href="{% url 'rh:tableau' %}"{% if nom == "tableau" %} aria-current="page"{% endif %}>{% icone "tableau" %}<span>Tableau de bord</span></a>{% endif %}
+  {% if onglets.aptitude %}<a class="onglet" href="{% url 'rh:aptitude' %}"{% if nom == "aptitude" %} aria-current="page"{% endif %}>{% icone "stethoscope" %}<span>Aptitude SSSM</span></a>{% endif %}
+  {% if onglets.visites %}<a class="onglet" href="{% url 'rh:visites' %}"{% if nom == "visites" or nom == "visite" or nom == "planifier_visite" %} aria-current="page"{% endif %}>{% icone "horloge" %}<span>Visites médicales</span></a>{% endif %}
+  {% if onglets.formations %}<a class="onglet" href="{% url 'rh:formations' %}"{% if nom == "formations" or nom == "session" or nom == "emargement" or nom == "nouvelle_session" or nom == "modifier_session" %} aria-current="page"{% endif %}>{% icone "diplome" %}<span>Formations</span></a>
+  <a class="onglet" href="{% url 'rh:calendrier_formations' %}"{% if nom == "calendrier_formations" %} aria-current="page"{% endif %}>{% icone "calendrier" %}<span>Calendrier des formations</span></a>{% endif %}
+  {% if onglets.rh %}
+  <a class="onglet" href="{% url 'rh:habillement' %}"{% if nom == "habillement" or nom == "stock" or nom == "demandes" or nom == "demande" or nom == "demande_pour" %} aria-current="page"{% endif %}>{% icone "boite" %}<span>Habillement</span></a>
+  <a class="onglet" href="{% url 'rh:dossiers' %}"{% if nom == "dossiers" %} aria-current="page"{% endif %}>{% icone "registre" %}<span>Dossiers</span></a>
+  <a class="onglet" href="{% url 'rh:rapports' %}"{% if nom == "rapports" %} aria-current="page"{% endif %}>{% icone "telechargement" %}<span>Rapports</span></a>
+  {% endif %}
+  {% endwith %}
+</nav>

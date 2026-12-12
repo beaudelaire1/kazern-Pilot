@@ -1,6 +1,8 @@
 """Confirmation de présence avant la garde (spec 5, 21.5, 21.10, 21.11).
 
-- Demande à J-X (X paramétrable par CIS et par régime), relance à J-1, puis à H-Y.
+- Demande à J-X (X paramétrable par CIS et par régime, borné de J-5 à J-1 : la confirmation est une
+  affaire de jours, pas de semaines), relance à J-1, puis à H-Y.
+- Le chef de garde peut demander une confirmation sans attendre J-X (unitaire ou toute une garde).
 - À H-Y sans réponse : « non confirmée », en alerte, chef de garde notifié.
 - Refus : poste libéré, chef de garde et chef de centre notifiés avec les remplaçants classés.
 - Liens signés : jeton HMAC (confirmation, action, nonce, expiration), expiration au début de la
@@ -32,14 +34,16 @@ from kazern.organisation.selectors import valeur_parametre
 from . import selectors
 from .models import AffectationGarde, Confirmation, JetonConfirmation, Planning
 
-DELAI_JOURS_DEFAUT = 3
+DELAI_JOURS_DEFAUT = 5
+DELAI_JOURS_MIN, DELAI_JOURS_MAX = 1, 5
 RELANCE_HEURES_DEFAUT = 6
 ACTIONS = ("oui", "non")
 
 
 def delai_jours(cis, regime, jour) -> int:
     general = valeur_parametre("confirmation.delai_jours", cis, jour, defaut=DELAI_JOURS_DEFAUT)
-    return int(valeur_parametre(f"confirmation.delai_jours.{regime}", cis, jour, defaut=general))
+    valeur = int(valeur_parametre(f"confirmation.delai_jours.{regime}", cis, jour, defaut=general))
+    return min(max(valeur, DELAI_JOURS_MIN), DELAI_JOURS_MAX)
 
 
 def relance_heures(cis, jour) -> float:
@@ -224,11 +228,53 @@ def traiter_confirmations(maintenant: datetime | None = None) -> dict:
     return bilan
 
 
+def demander(affectation: AffectationGarde, par) -> Confirmation | None:
+    """Demande de confirmation envoyée tout de suite par le chef de garde (sans attendre J-X).
+
+    Rien si la garde a commencé ou si une confirmation existe déjà pour ce poste.
+    """
+    if affectation.debut <= timezone.now() or affectation.creneau.planning.etat != Planning.Etat.PUBLIE:
+        return None
+    with transaction.atomic():
+        confirmation, cree = Confirmation.objects.get_or_create(
+            creneau=affectation.creneau,
+            agent=affectation.agent,
+            defaults={
+                "affectation": affectation,
+                "engin": affectation.engin,
+                "poste": affectation.poste,
+                "debut": affectation.debut,
+            },
+        )
+        if not cree:
+            return None
+        journaliser(EvenementAudit.Action.CREATION, acteur=par, objet=confirmation, apres={"demande": "manuelle"})
+        transaction.on_commit(lambda: _envoyer(confirmation, "demande"))
+    return confirmation
+
+
+def demander_pour_la_garde(creneau, par) -> int:
+    """Toutes les confirmations encore non demandées d'une garde, en une fois."""
+    affectations = (
+        AffectationGarde.objects.filter(creneau=creneau)
+        .annotate(
+            deja=Exists(Confirmation.objects.filter(creneau_id=OuterRef("creneau_id"), agent_id=OuterRef("agent_id")))
+        )
+        .filter(deja=False)
+        .select_related("creneau__planning", "agent__utilisateur", "engin", "poste")
+    )
+    return sum(demander(a, par) is not None for a in affectations)
+
+
 # --- Réponses ------------------------------------------------------------------------------------
 
 
 def remplacants(creneau, engin, poste, limite: int = 5, exclure=None) -> list:
-    """Remplaçants éligibles et disponibles, classés : disponibles déclarés, sans alerte, moins chargés."""
+    """Remplaçants proposés (P3.3), classés sans alerte d'abord, puis les moins chargés.
+
+    Seuls figurent les agents disponibles sur toute la garde (disponibilité déclarée ou équipe du jour),
+    non affectés sur un créneau qui la chevauche et éligibles au poste (contrôles bloquants de `verifier_lot`).
+    """
     from . import services
 
     if poste is None:
@@ -236,14 +282,13 @@ def remplacants(creneau, engin, poste, limite: int = 5, exclure=None) -> list:
     agents = list(
         selectors.agents_du_cis_sur_periode(creneau.planning.cis_id, creneau.debut.date(), creneau.fin.date())
     )
-    verdicts = services.verifier_lot(creneau, poste, agents)
     presents = selectors.presences([creneau]).par_creneau.get(creneau.id, set())
+    agents = [a for a in agents if a.id in presents and a != exclure]
+    verdicts = services.verifier_lot(creneau, poste, agents)
     situation = services.situation_du_planning(creneau.planning)
-    possibles = [a for a in agents if not verdicts[a.id][1] and a != exclure]
-    possibles.sort(
-        key=lambda a: (a.id not in presents, bool(verdicts[a.id][2]), situation.heures_mois.get(a.id, 0), a.nom)
-    )
-    return [(a, a.id in presents, verdicts[a.id][2]) for a in possibles[:limite]]
+    possibles = [a for a in agents if not verdicts[a.id][1]]
+    possibles.sort(key=lambda a: (bool(verdicts[a.id][2]), situation.heures_mois.get(a.id, 0), a.nom))
+    return [(a, True, verdicts[a.id][2]) for a in possibles[:limite]]
 
 
 @transaction.atomic
@@ -286,7 +331,7 @@ def repondre(confirmation: Confirmation, oui: bool, motif: str = "", canal: str 
         confirmation.affectation, acteur, f"refus de confirmation : {confirmation.motif}", notifier_agent=False
     )
     liste = remplacants(creneau, engin, poste, exclure=confirmation.agent)
-    noms = ", ".join(f"{a}{'' if present else ' (sans dispo déclarée)'}" for a, present, _ in liste) or "aucun"
+    noms = ", ".join(str(a) for a, _, _ in liste) or "aucun agent disponible et qualifié"
     cis = creneau.planning.cis
     notifier(
         _chefs(cis),

@@ -19,6 +19,14 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from kazern.materiel.models import Fonction
+
+TOUS_POSTES = "Tous les postes"
+
+
+def libelle_poste(fonction: str) -> str:
+    return Fonction(fonction).label if fonction in Fonction.values else TOUS_POSTES
+
 
 class TypeElement(models.TextChoices):
     ETAT = "etat", "OK / NOK / NA"
@@ -39,6 +47,13 @@ class Gabarit(models.Model):
         "materiel.TypeEngin", on_delete=models.PROTECT, null=True, blank=True, related_name="gabarits"
     )
     description = models.CharField(max_length=250, blank=True)
+    fonction = models.CharField(
+        "poste chargé de cette partie",
+        max_length=20,
+        choices=Fonction.choices,
+        blank=True,
+        help_text="Valeur par défaut des planifications. Vide : tous les postes de l'engin.",
+    )
     actif = models.BooleanField(default=True)
     cree_le = models.DateTimeField(auto_now_add=True)
 
@@ -47,6 +62,10 @@ class Gabarit(models.Model):
 
     def __str__(self):
         return self.nom
+
+    @property
+    def poste_libelle(self) -> str:
+        return libelle_poste(self.fonction)
 
     def version_publiee(self):
         return self.versions.filter(publiee_le__isnull=False).order_by("-numero").first()
@@ -114,7 +133,10 @@ class Planification(models.Model):
     )
     periodicite = models.CharField(max_length=20, choices=Periodicite.choices)
     fonction = models.CharField(
-        max_length=20, default="chef_agres", help_text="Poste de la garde en cours à qui la fiche est assignée"
+        max_length=20,
+        default="chef_agres",
+        blank=True,
+        help_text="Poste de la garde en cours à qui la fiche est assignée. Vide : tous les postes de l'engin.",
     )
     jour_semaine = models.PositiveSmallIntegerField(default=0, help_text="Hebdomadaire : 0 = lundi")
     jour_mois = models.PositiveSmallIntegerField(default=1, help_text="Mensuelle : jour du mois")
@@ -127,6 +149,10 @@ class Planification(models.Model):
 
     def __str__(self):
         return f"{self.gabarit} — {self.get_periodicite_display()}"
+
+    @property
+    def poste_libelle(self) -> str:
+        return libelle_poste(self.fonction)
 
 
 class Fiche(models.Model):
@@ -186,6 +212,17 @@ class Fiche(models.Model):
         if self.pk and Fiche.objects.filter(pk=self.pk, statut=self.Statut.SIGNEE).exists():
             raise ValidationError("Une fiche signée n'est jamais modifiée.")
         super().save(*args, **kwargs)
+
+    @property
+    def fonction(self) -> str:
+        """Poste chargé de la fiche : celui de sa planification, sinon celui du gabarit."""
+        if self.planification_id:
+            return self.planification.fonction
+        return self.version.gabarit.fonction
+
+    @property
+    def poste_libelle(self) -> str:
+        return libelle_poste(self.fonction)
 
     @property
     def signee(self) -> bool:

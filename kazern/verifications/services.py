@@ -32,7 +32,7 @@ from kazern.audit.models import EvenementAudit
 from kazern.audit.services import journaliser
 from kazern.core.temps import instant_local
 from kazern.materiel import services as materiel
-from kazern.materiel.models import Anomalie, Engin, StatutEngin
+from kazern.materiel.models import Anomalie, Engin, Fonction, StatutEngin
 from kazern.notifications.services import notifier
 from kazern.planning.models import AffectationGarde, Creneau, Planning
 
@@ -50,8 +50,10 @@ def nouvel_identifiant() -> str:
 # --- Concepteur (spec 10.1) --------------------------------------------------------------
 
 
-def creer_gabarit(sdis, nom: str, *, type_engin=None, cis=None, description="", structure=None) -> Gabarit:
-    gabarit = Gabarit.objects.create(sdis=sdis, nom=nom, type_engin=type_engin, cis=cis, description=description)
+def creer_gabarit(sdis, nom: str, *, type_engin=None, cis=None, description="", structure=None, fonction="") -> Gabarit:
+    gabarit = Gabarit.objects.create(
+        sdis=sdis, nom=nom, type_engin=type_engin, cis=cis, description=description, fonction=fonction
+    )
     VersionGabarit.objects.create(gabarit=gabarit, numero=1, structure=structure or {"sections": []})
     return gabarit
 
@@ -196,6 +198,202 @@ def assigne(creneau: Creneau | None, engin: Engin | None, fonction: str):
     return affectation.agent if affectation else None
 
 
+def postes_tenus(agent, creneaux_ids) -> set[tuple[int, int | None, str]]:
+    """(créneau, engin, fonction) de chaque poste que l'agent tient sur ces créneaux."""
+    if agent is None:
+        return set()
+    return set(
+        AffectationGarde.objects.filter(agent=agent, creneau_id__in=creneaux_ids).values_list(
+            "creneau_id", "engin_id", "poste__fonction"
+        )
+    )
+
+
+def fiche_de_l_agent(fiche: Fiche, agent, postes: set | None = None) -> bool:
+    """La fiche revient-elle à l'agent ?
+
+    Sur une garde, c'est la feuille de garde qui décide : l'agent qui tient le poste de la
+    partie sur cet engin (tous les postes de l'engin si la partie n'en vise aucun). Un échange
+    de poste après la création de la fiche est donc pris en compte. Hors garde (vérification
+    ponctuelle), la fiche revient à celui à qui elle est assignée.
+    """
+    if agent is None:
+        return False
+    if fiche.creneau_id is None:
+        return fiche.assignee_a_id == agent.pk
+    if postes is None:
+        postes = postes_tenus(agent, [fiche.creneau_id])
+    fonction = fiche.fonction
+    return any(
+        creneau == fiche.creneau_id
+        and (fiche.engin_id is None or engin == fiche.engin_id)
+        and (not fonction or tenue == fonction)
+        for creneau, engin, tenue in postes
+    )
+
+
+# --- Qui peut faire une vérification ---------------------------------------------------------
+
+# Fonctions de poste qui qualifient pour une partie : la partie conducteur demande d'être
+# conducteur sur ce type d'engin ; une partie équipier (cellule, matériel) se fait depuis le
+# poste d'équipier « ou au-dessus » (chef d'équipe, chef d'agrès).
+FONCTIONS_QUALIFIANTES = {
+    Fonction.CONDUCTEUR: (Fonction.CONDUCTEUR,),
+    Fonction.EQUIPIER: (Fonction.EQUIPIER, Fonction.CHEF_EQUIPE, Fonction.CHEF_AGRES),
+    Fonction.CHEF_EQUIPE: (Fonction.CHEF_EQUIPE, Fonction.CHEF_AGRES),
+    Fonction.CHEF_AGRES: (Fonction.CHEF_AGRES,),
+}
+
+
+@dataclass(frozen=True)
+class DroitSaisie:
+    """Réponse à « cet agent peut-il remplir cette fiche maintenant ? », avec le motif d'un refus."""
+
+    autorise: bool
+    motif: str = ""
+
+    def __bool__(self):
+        return self.autorise
+
+
+def creneaux_en_cours(cis_id: int, instant: datetime) -> list[Creneau]:
+    """Les gardes publiées du CIS qui couvrent l'instant (jour, nuit ou 24 h)."""
+    return list(
+        Creneau.objects.filter(
+            planning__cis_id=cis_id, planning__etat=Planning.Etat.PUBLIE, debut__lte=instant, fin__gt=instant
+        ).order_by("debut")
+    )
+
+
+def garde_de_l_agent(agent, cis_id: int, instant: datetime | None = None) -> Creneau | None:
+    """La garde que l'agent tient en ce moment dans ce CIS, d'après la feuille de garde."""
+    if agent is None:
+        return None
+    instant = instant or timezone.now()
+    ids = [c.pk for c in creneaux_en_cours(cis_id, instant)]
+    if not ids:
+        return None
+    affectation = AffectationGarde.objects.filter(agent=agent, creneau_id__in=ids).select_related("creneau").first()
+    return affectation.creneau if affectation else None
+
+
+def postes_qualifiants(type_engin_id: int, fonction: str, postes: list | None = None) -> list:
+    """Les postes d'armement du type d'engin depuis lesquels on peut faire cette partie.
+
+    `postes` : tous les postes du type, déjà chargés (évite de les relire pour chaque partie).
+    """
+    from kazern.materiel.models import PosteArmement
+
+    if postes is None:
+        postes = list(
+            PosteArmement.objects.filter(type_engin_id=type_engin_id)
+            .select_related("type_engin")
+            .prefetch_related("competences", "titres")
+            .order_by("ordre")
+        )
+    voulues = FONCTIONS_QUALIFIANTES.get(fonction)
+    if voulues:
+        retenus = [p for p in postes if p.fonction in voulues]
+        # Un type sans poste de cette fonction (ex. pas de conducteur défini) : tous ses postes qualifient.
+        return retenus or postes
+    return postes
+
+
+def droit_de_saisie(
+    agent, *, cis_id: int, engin: Engin | None, fonction: str = "", instant=None, memo: dict | None = None
+) -> DroitSaisie:
+    """Seuls les agents de garde au moment de la vérification la font, chacun selon sa formation.
+
+    1. L'agent est sur la feuille de garde d'une garde en cours du CIS (jour, nuit ou 24 h).
+    2. Il est éligible, à cet instant, à au moins un poste de ce type d'engin qui qualifie pour
+       la partie (compétences, titres et aptitude, par le moteur d'éligibilité). Un équipier VSAV
+       vérifie donc un VSAV, pas un CCF.
+
+    `memo` (un dict par requête) garde la garde, le contexte d'éligibilité de l'agent et les verdicts
+    par poste : une page qui teste plusieurs engins ne recharge pas tout pour chacun.
+    """
+    from kazern.competences.eligibilite import evaluer
+    from kazern.competences.selectors import charger_contextes, charger_regles
+    from kazern.planning.selectors import exigence_du_poste
+
+    if agent is None:
+        return DroitSaisie(False, "Votre compte n'est rattaché à aucun agent du centre.")
+    memo = {} if memo is None else memo
+    instant = memo.setdefault("instant", instant or timezone.now())
+    cle_garde = ("garde", agent.pk, cis_id)
+    if cle_garde not in memo:
+        memo[cle_garde] = garde_de_l_agent(agent, cis_id, instant)
+    if memo[cle_garde] is None:
+        return DroitSaisie(False, "Vous n'êtes pas de garde en ce moment dans ce centre.")
+    if engin is None:
+        return DroitSaisie(True)
+    cle_postes = ("postes", cis_id)
+    if cle_postes not in memo:
+        # Les postes de tous les types d'engins du centre, en 3 requêtes pour toute la page.
+        from kazern.materiel.models import PosteArmement
+
+        par_type = {}
+        for p in (
+            PosteArmement.objects.filter(type_engin_id__in=Engin.objects.filter(cis_id=cis_id).values("type_id"))
+            .select_related("type_engin")
+            .prefetch_related("competences", "titres")
+            .order_by("ordre")
+        ):
+            par_type.setdefault(p.type_engin_id, []).append(p)
+        memo[cle_postes] = par_type
+    postes = list(postes_qualifiants(engin.type_id, fonction, memo[cle_postes].get(engin.type_id, [])))
+    if not postes:
+        return DroitSaisie(True)
+    cle_contexte = ("contexte", agent.pk)
+    if cle_contexte not in memo:
+        memo[cle_contexte] = (charger_regles(agent.sdis_id), charger_contextes([agent.id], instant, instant)[agent.id])
+    regles, contexte = memo[cle_contexte]
+    motifs = []
+    # Le motif affiché est celui du poste le plus proche de la partie (l'équipier pour la cellule).
+    postes.sort(key=lambda p: p.fonction != fonction)
+    for poste in postes:
+        cle_verdict = ("verdict", agent.pk, poste.pk)
+        if cle_verdict not in memo:
+            memo[cle_verdict] = evaluer(contexte, exigence_du_poste(poste), instant, instant, regles)
+        verdict = memo[cle_verdict]
+        if verdict:
+            return DroitSaisie(True)
+        motifs.append(f"{poste.libelle} : {verdict.motifs[0]}" if verdict.motifs else poste.libelle)
+    return DroitSaisie(False, f"Vous n'êtes pas qualifié pour cette partie du {engin.type.code} ({motifs[0]}).")
+
+
+def reassigner(fiche: Fiche) -> Fiche:
+    """Aligne l'assignation d'une fiche à faire sur la feuille de garde du moment."""
+    if fiche.statut != Fiche.Statut.A_FAIRE or fiche.creneau_id is None:
+        return fiche
+    agent = assigne(fiche.creneau, fiche.engin, fiche.fonction)
+    if (agent.pk if agent else None) != fiche.assignee_a_id:
+        fiche.assignee_a = agent
+        fiche.save(update_fields=["assignee_a"])
+    return fiche
+
+
+def reassigner_lot(fiches) -> None:
+    """Comme `reassigner`, pour une liste de fiches : une seule requête sur la feuille de garde."""
+    concernees = [f for f in fiches if f.statut == Fiche.Statut.A_FAIRE and f.creneau_id]
+    if not concernees:
+        return
+    affectations = (
+        AffectationGarde.objects.filter(creneau_id__in={f.creneau_id for f in concernees})
+        .select_related("poste")
+        .order_by("poste__ordre", "pk")
+    )
+    premier = {}
+    for a in affectations:
+        for cle in ((a.creneau_id, a.poste.fonction, a.engin_id), (a.creneau_id, a.poste.fonction, None)):
+            premier.setdefault(cle, a.agent_id)
+    for f in concernees:
+        agent_id = premier.get((f.creneau_id, f.fonction, f.engin_id))
+        if agent_id != f.assignee_a_id:
+            f.assignee_a_id = agent_id
+            f.save(update_fields=["assignee_a"])
+
+
 def creneau_en_cours(cis, instant: datetime) -> Creneau | None:
     return (
         Creneau.objects.filter(
@@ -216,8 +414,12 @@ def _du_jour(planification: Planification, jour: date) -> bool:
     )
 
 
-def _creer_fiche(planification, version, engin, jour, debut, creneau) -> tuple[Fiche, bool]:
-    return Fiche.objects.get_or_create(
+def _creer_fiche(planification, version, engin, jour, debut, creneau, existantes=None) -> tuple[Fiche | None, bool]:
+    """Crée la fiche si elle manque. `existantes` (clés déjà en base) évite une requête par fiche."""
+    cle = (planification.pk, engin.pk if engin else None, creneau.pk if creneau else None)
+    if existantes is not None and cle in existantes:
+        return None, False
+    fiche, creee = Fiche.objects.get_or_create(
         planification=planification,
         engin=engin,
         prevue_le=jour,
@@ -230,40 +432,77 @@ def _creer_fiche(planification, version, engin, jour, debut, creneau) -> tuple[F
             "attendus": attendus(version, engin),
         },
     )
+    if existantes is not None:
+        existantes.add(cle)
+    return fiche, creee
 
 
 def planifier(jour: date | None = None, cis=None) -> int:
-    """Crée les fiches attendues du jour. Rejouable : une fiche n'est jamais créée deux fois."""
+    """Crée les fiches attendues du jour. Rejouable : une fiche n'est jamais créée deux fois.
+
+    Appelé à chaque ouverture de « Mes vérifications » : quand tout existe déjà, il ne coûte
+    qu'un nombre fixe de requêtes (planifications, versions, engins, créneaux, fiches existantes).
+    """
     jour = jour or timezone.localdate()
-    planifications = Planification.objects.filter(actif=True, gabarit__actif=True).select_related(
-        "gabarit", "cis", "engin"
+    planifications = list(
+        Planification.objects.filter(actif=True, gabarit__actif=True).select_related("gabarit", "cis", "engin")
     )
     if cis is not None:
-        planifications = planifications.filter(cis=cis)
-    creees = 0
-    for planification in planifications:
-        version = planification.gabarit.version_publiee()
-        if version is None:
-            continue
-        engins = _engins(planification)
-        if planification.periodicite == Periodicite.PRISE_DE_GARDE:
-            creneaux = Creneau.objects.filter(
-                planning__cis=planification.cis,
+        planifications = [p for p in planifications if p.cis_id == cis.pk]
+    if not planifications:
+        return 0
+    cis_ids = {p.cis_id for p in planifications}
+    versions = {}
+    for v in VersionGabarit.objects.filter(
+        gabarit_id__in={p.gabarit_id for p in planifications}, publiee_le__isnull=False
+    ).order_by("gabarit_id", "-numero"):
+        versions.setdefault(v.gabarit_id, v)
+    engins_par_cis = {}
+    for e in Engin.objects.filter(cis_id__in=cis_ids).exclude(statut=StatutEngin.REFORME).select_related("type"):
+        engins_par_cis.setdefault(e.cis_id, []).append(e)
+    creneaux_par_cis = {}
+    if any(p.periodicite == Periodicite.PRISE_DE_GARDE for p in planifications):
+        for c in (
+            Creneau.objects.filter(
+                planning__cis_id__in=cis_ids,
                 planning__etat=Planning.Etat.PUBLIE,
                 debut__gte=instant_local(jour, time.min),
                 debut__lt=instant_local(jour + timedelta(days=1), time.min),
-            ).prefetch_related("engins")
-            for creneau in creneaux:
-                armes = set(creneau.engins.values_list("pk", flat=True))
+            )
+            .select_related("planning")
+            .prefetch_related("engins")
+        ):
+            creneaux_par_cis.setdefault(c.planning.cis_id, []).append(c)
+    existantes = set(
+        Fiche.objects.filter(planification__in=planifications, prevue_le=jour).values_list(
+            "planification_id", "engin_id", "creneau_id"
+        )
+    )
+    creees = 0
+    for planification in planifications:
+        version = versions.get(planification.gabarit_id)
+        if version is None:
+            continue
+        if planification.engin_id:
+            engins = [planification.engin] if planification.engin.statut != StatutEngin.REFORME else []
+        else:
+            engins = [
+                e
+                for e in engins_par_cis.get(planification.cis_id, [])
+                if not planification.gabarit.type_engin_id or e.type_id == planification.gabarit.type_engin_id
+            ]
+        if planification.periodicite == Periodicite.PRISE_DE_GARDE:
+            for creneau in creneaux_par_cis.get(planification.cis_id, []):
+                armes = {e.pk for e in creneau.engins.all()}
                 for engin in engins:
                     if armes and engin.pk not in armes:
                         continue
-                    creees += _creer_fiche(planification, version, engin, jour, creneau.debut, creneau)[1]
+                    creees += _creer_fiche(planification, version, engin, jour, creneau.debut, creneau, existantes)[1]
         elif _du_jour(planification, jour):
             debut = instant_local(jour, HEURE_DEFAUT)
             creneau = creneau_en_cours(planification.cis, debut)
             for engin in engins or [None]:
-                creees += _creer_fiche(planification, version, engin, jour, debut, creneau)[1]
+                creees += _creer_fiche(planification, version, engin, jour, debut, creneau, existantes)[1]
     return creees
 
 
@@ -301,12 +540,12 @@ def gabarit_pour(engin: Engin, periodicite: str | None = None) -> Gabarit | None
     return gabarits.order_by("cis_id", "nom").first()
 
 
-def fiche_du_moment(engin: Engin) -> Fiche | None:
-    """La fiche à faire la plus urgente pour cet engin aujourd'hui."""
-    return (
+def fiches_du_moment(engin: Engin) -> list[Fiche]:
+    """Les fiches à faire pour cet engin aujourd'hui (une par partie), les plus urgentes d'abord."""
+    return list(
         Fiche.objects.filter(engin=engin, statut=Fiche.Statut.A_FAIRE, prevue_le__lte=timezone.localdate())
+        .select_related("planification", "version__gabarit", "cis")
         .order_by("echeance")
-        .first()
     )
 
 

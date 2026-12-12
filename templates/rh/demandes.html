@@ -1,0 +1,16 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Demandes de tenue — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Ressources humaines{% endblock %}
+{% block contenu %}
+{% include "rh/_onglets.html" %}
+{% include "rh/_sous_onglets_habillement.html" %}
+<section class="verre carte carte--table" aria-labelledby="t-demandes">
+  <div class="carte-entete"><h2 class="carte-titre" id="t-demandes">{% icone "liste" %} Demandes de tenue{% if not toutes %} en cours{% endif %}</h2>
+    <a class="bouton bouton--discret bouton--petit" href="?toutes={% if toutes %}0{% else %}1{% endif %}">{% if toutes %}En cours seulement{% else %}Voir aussi les closes{% endif %}</a></div>
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Demandée le</th><th scope="col">Agent</th><th scope="col">Article</th><th scope="col">Motif</th><th scope="col">Étape</th></tr></thead>
+    <tbody>{% for d in demandes %}<tr><td class="chiffres"><a class="lien-fort" href="{% url 'rh:demande' d.uid %}">{{ d.cree_le|date:"d/m/Y" }}</a></td><td>{{ d.agent.nom|upper }} {{ d.agent.prenom }}</td><td>{{ d.quantite }} × {{ d.article }}{% if d.taille %} ({{ d.taille }}){% endif %}</td><td>{{ d.get_motif_display }}</td><td>{% if d.etat == "distribuee" or d.etat == "recuperee" %}{% etat "ok" d.get_etat_display %}{% elif d.etat == "annulee" %}{% etat "inactif" d.get_etat_display %}{% else %}{% etat "a_faire" d.get_etat_display %}{% endif %}</td></tr>{% empty %}<tr><td colspan="5"><p class="texte-doux">Aucune demande.</p></td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

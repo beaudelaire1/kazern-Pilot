@@ -44,12 +44,118 @@ class Equipe(models.Model):
     cis = models.ForeignKey("organisation.CIS", on_delete=models.CASCADE, related_name="equipes")
     nom = models.CharField(max_length=30)
     membres = models.ManyToManyField("personnel.Agent", blank=True, related_name="equipes")
+    chef = models.ForeignKey(
+        "personnel.Agent",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="equipes_dirigees",
+        verbose_name="chef de garde du groupe",
+    )
+    adjoint = models.ForeignKey(
+        "personnel.Agent",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="equipes_adjointes",
+        verbose_name="adjoint",
+    )
+    actif = models.BooleanField(default=True, help_text="Décoché : archivé, n'est plus proposé")
 
     class Meta:
         ordering = ["cis", "nom"]
+        verbose_name = "groupe de garde"
 
     def __str__(self):
         return f"Équipe {self.nom}"
+
+
+class ObjectifPOJ(models.Model):
+    """Potentiel opérationnel journalier, par type d'engin (décision H3, 2026-12-10).
+
+    Un seul objectif par type d'engin et par créneau type : tous les engins du type sont armés de la même
+    façon (tous les VSAV identiques). `effectif_min` est l'effectif attendu sur chaque engin armé ;
+    `engins_a_armer` borne le nombre d'engins du type à armer (vide : tous les engins du type au centre).
+    """
+
+    cis = models.ForeignKey("organisation.CIS", on_delete=models.CASCADE, related_name="objectifs_poj")
+    type_engin = models.ForeignKey(
+        "materiel.TypeEngin", on_delete=models.CASCADE, related_name="objectifs_poj", verbose_name="type d'engin"
+    )
+    modele = models.ForeignKey(
+        ModeleCreneau,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="objectifs_poj",
+        verbose_name="créneau type",
+        help_text="Vide : tous les créneaux du centre",
+    )
+    effectif_min = models.PositiveSmallIntegerField(
+        "effectif minimal par engin", help_text="Nombre d'agents à affecter au minimum sur chaque engin armé du type"
+    )
+    engins_a_armer = models.PositiveSmallIntegerField(
+        "engins à armer",
+        null=True,
+        blank=True,
+        help_text="Nombre d'engins du type à armer. Vide : tous les engins du type présents au centre",
+    )
+    jours = models.CharField(
+        max_length=7, default="1111111", help_text="Jours concernés du lundi au dimanche (1 = concerné)"
+    )
+    mois = models.CharField(
+        max_length=12,
+        default="111111111111",
+        blank=True,
+        help_text="Saison : mois concernés de janvier à décembre (1 = concerné). Ex. saison sèche d'août à novembre",
+    )
+    actif = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["cis", "type_engin__code", "modele__ordre"]
+        verbose_name = "objectif POJ"
+        # Plusieurs objectifs par type et créneau type sont permis s'ils ne se chevauchent pas (jours × mois) :
+        # contrôle applicatif `chevauchements`, la base ne sait pas comparer deux masques.
+        constraints = [
+            models.CheckConstraint(name="objectif_poj_effectif_positif", condition=models.Q(effectif_min__gte=1)),
+            models.CheckConstraint(
+                name="objectif_poj_engins_positif",
+                condition=models.Q(engins_a_armer__isnull=True) | models.Q(engins_a_armer__gte=1),
+            ),
+        ]
+
+    def __str__(self):
+        engins = (
+            f" × {self.engins_a_armer} engin{'s' if self.engins_a_armer > 1 else ''}" if self.engins_a_armer else ""
+        )
+        creneau = self.modele.code if self.modele_id else "tous créneaux"
+        saison = "" if set(self.mois) == {"1"} else f" ({self.saison})"
+        return f"{self.type_engin.code} — {creneau} : {self.effectif_min} par engin{engins}{saison}"
+
+    def concerne(self, jour) -> bool:
+        return self.jours[jour.weekday()] == "1" and self.mois[jour.month - 1] == "1"
+
+    @property
+    def saison(self) -> str:
+        """« Toute l'année » ou la liste abrégée des mois concernés."""
+        if set(self.mois) == {"1"}:
+            return "Toute l'année"
+        return ", ".join(m for m, c in zip(MOIS_ABREGES, self.mois, strict=True) if c == "1")
+
+    def chevauchements(self):
+        """Objectifs actifs du même centre, type et créneau type qui partagent au moins un jour et un mois."""
+        autres = ObjectifPOJ.objects.filter(
+            cis_id=self.cis_id, type_engin_id=self.type_engin_id, modele_id=self.modele_id, actif=True
+        ).exclude(pk=self.pk)
+        return [
+            o
+            for o in autres
+            if any(a == b == "1" for a, b in zip(o.jours, self.jours, strict=True))
+            and any(a == b == "1" for a, b in zip(o.mois, self.mois, strict=True))
+        ]
+
+
+MOIS_ABREGES = ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
 
 
 class Cycle(models.Model):
@@ -164,22 +270,45 @@ class AffectationGarde(models.Model):
 
 
 class Disponibilite(models.Model):
-    """Disponibilité prévisionnelle d'un SPV (spec 4.2). La disponibilité instantanée reste dans mySTART+."""
+    """Disponibilité prévisionnelle d'un SPV (spec 4.2). La disponibilité instantanée reste dans mySTART+.
+
+    Deux formes : un créneau type du centre (`modele`), ou une plage (`modele` vide) de jour,
+    de nuit ou aux heures choisies. Chacune vaut pour la garde postée ou pour l'astreinte.
+    """
+
+    class Nature(models.TextChoices):
+        GARDE = "garde", "Garde postée"
+        ASTREINTE = "astreinte", "Astreinte"
 
     agent = models.ForeignKey("personnel.Agent", on_delete=models.CASCADE, related_name="disponibilites")
     cis = models.ForeignKey("organisation.CIS", on_delete=models.CASCADE, related_name="disponibilites")
-    modele = models.ForeignKey(ModeleCreneau, on_delete=models.CASCADE, related_name="disponibilites")
+    modele = models.ForeignKey(
+        ModeleCreneau, on_delete=models.CASCADE, related_name="disponibilites", null=True, blank=True
+    )
+    nature = models.CharField(max_length=10, choices=Nature.choices, default=Nature.GARDE)
     jour = models.DateField()
     debut = models.DateTimeField()
     fin = models.DateTimeField()
     saisie_le = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["jour", "modele__ordre"]
-        constraints = [models.UniqueConstraint(fields=["agent", "modele", "jour"], name="disponibilite_unique")]
+        ordering = ["jour", "debut"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["agent", "modele", "jour", "nature"],
+                condition=Q(modele__isnull=False),
+                name="disponibilite_unique",
+            ),
+            models.CheckConstraint(name="disponibilite_fin_apres_debut", condition=Q(fin__gt=F("debut"))),
+        ]
 
     def __str__(self):
-        return f"{self.agent} — {self.modele.code} {self.jour:%d/%m}"
+        quoi = self.modele.code if self.modele_id else "plage"
+        return f"{self.agent} — {quoi} {self.jour:%d/%m} ({self.get_nature_display()})"
+
+    @property
+    def libre(self) -> bool:
+        return self.modele_id is None
 
 
 class Echange(models.Model):

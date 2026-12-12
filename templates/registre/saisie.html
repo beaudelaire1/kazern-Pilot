@@ -36,7 +36,7 @@
   </section>
 
   <section class="verre carte">
-    <h3 class="carte-titre"><span class="pastille-etape" aria-hidden="true">2</span>Horaires du compte rendu Systel</h3>
+    <h3 class="carte-titre"><span class="pastille-etape" aria-hidden="true">2</span>Horaires du compte rendu Systel {% infobulle "Heures seules : un horaire antérieur au précédent est compté le lendemain. Les durées se calculent toutes seules." "Aide : horaires" %}</h3>
     <div class="grille-horaires">
       <div class="champ{% if formulaire.alerte.errors %} champ--erreur{% endif %}">
         <label for="{{ formulaire.alerte.id_for_label }}">Alerte<span class="requis" aria-hidden="true"> *</span></label>
@@ -49,7 +49,6 @@
       {% include "partials/champ.html" with champ=formulaire.fin %}
       {% include "partials/champ.html" with champ=formulaire.retour %}
     </div>
-    <p class="champ-aide">Heures seules : un horaire antérieur au précédent est compté le lendemain. Les durées se calculent toutes seules.</p>
   </section>
 
   <section class="verre carte" aria-live="polite">

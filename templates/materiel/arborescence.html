@@ -1,0 +1,100 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Matériel — {% if genre == "engin" %}{{ proprietaire.indicatif }}{% else %}{{ proprietaire.code }}{% endif %}{% endblock %}
+{% block titre_page %}Armement{% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'js/arborescence.js' %}" defer></script>{% endblock %}
+{% block contenu %}
+{% if genre == "engin" %}<a class="lien-retour" href="{% url 'materiel:engin' proprietaire.pk %}">{% icone "fleche-gauche" %}{{ proprietaire.indicatif }}</a>{% else %}<a class="lien-retour" href="{% url 'materiel:parc' %}">{% icone "fleche-gauche" %}Engins et matériel</a>{% endif %}
+
+<section class="verre carte entete-planning">
+  <div class="entete-planning-texte">
+    <p class="surtitre">{% if genre == "engin" %}Engin {{ proprietaire.indicatif }} · {{ proprietaire.type.code }}{% else %}Type d'engin {{ proprietaire.code }} · {{ proprietaire.libelle }}{% endif %}</p>
+    <h2 class="titre-section">{% if genre == "type" %}Armement type : {% endif %}{{ tous|length }} emplacement{{ tous|length|pluralize }}, {{ nb_attendus }} ligne{{ nb_attendus|pluralize }}</h2>
+    <p class="texte-doux">{% for libelle, n_empl, n_lignes in par_partie %}{{ libelle }} : {{ n_empl }} emplacement{{ n_empl|pluralize }}, {{ n_lignes }} ligne{{ n_lignes|pluralize }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+    <p class="texte-doux">
+      {% if genre == "engin" %}Arborescence propre à cet engin. Sans elle, l'engin suit celle de son type : <a class="lien-fort" href="{% url 'materiel:arborescence' 'type' type_engin.pk %}">{{ type_engin.code }}</a>.
+      {% else %}Commune à tous les engins {{ proprietaire.code }} qui n'ont pas d'arborescence propre.{% endif %}
+    </p>
+  </div>
+  {% if modifiable %}
+  <div class="actions-page">
+  {% if nb_attendus %}
+  <form method="post" action="{% url 'materiel:arborescence_action' genre proprietaire.pk %}">{% csrf_token %}
+    <input type="hidden" name="action" value="generer">
+    <span class="champ-entete">
+      <button class="bouton bouton--principal" type="submit">{% icone "verification" %}<span>Générer les fiches de vérification</span></button>
+      {% infobulle "Crée ou remplace les brouillons des fiches « Conducteur » et « Matériel » (équipier) : une étape par emplacement, un point par matériel ou par contrôle, plus la pression, le carburant et la péremption quand ils sont demandés. Les lignes à quantité 0 (non doté) n'y figurent pas. Rien ne change sur le terrain tant que les brouillons ne sont pas publiés." "Aide : générer les fiches" %}
+    </span>
+  </form>
+  {% endif %}
+  {% if genre == "type" %}
+  <a class="bouton bouton--discret" href="{% url 'materiel:armement_appliquer' proprietaire.pk %}">{% icone "engin" %}<span>Appliquer aux engins du type</span></a>
+  {% elif herite %}
+  <form method="post" action="{% url 'materiel:arborescence_action' genre proprietaire.pk %}">{% csrf_token %}
+    <input type="hidden" name="action" value="personnaliser">
+    <span class="champ-entete">
+      <button class="bouton bouton--discret" type="submit">{% icone "crayon" %}<span>Adapter pour cet engin</span></button>
+      {% infobulle "Copie l'armement type sur cet engin pour l'adapter à lui seul. Les évolutions du type pourront ensuite lui être appliquées, après revue du différentiel." "Aide : adapter pour cet engin" %}
+    </span>
+  </form>
+  {% endif %}
+  </div>
+  {% endif %}
+</section>
+
+{% if herite %}<p class="note-info texte-doux">{% icone "info" %} Cet engin n'a pas encore d'arborescence propre : ses fiches suivent celle du type {{ type_engin.code }}. Ajoutez un emplacement ci-dessous pour lui en créer une.</p>{% endif %}
+
+<section class="verre carte arborescence" aria-label="Emplacements et matériel">
+  {% if noeuds %}
+  <div class="barre-arbre">
+    <span class="champ-recherche-arbre">{% icone "recherche" %}<label class="sr-only" for="recherche-arbre">Rechercher un matériel ou un emplacement</label><input id="recherche-arbre" type="search" placeholder="Rechercher : compresses, tiroir 1, ARI…" autocomplete="off" data-recherche-arbre></span>
+    <span class="texte-doux" data-recherche-compte aria-live="polite"></span>
+    <span class="groupe-boutons"><button class="bouton bouton--discret bouton--petit" type="button" data-tout-deplier>Tout déplier</button><button class="bouton bouton--discret bouton--petit" type="button" data-tout-replier>Tout replier</button></span>
+    {% if modifiable %}<p class="texte-doux aide-arbre">{% icone "info" %} Cliquez une quantité, saisissez, puis Entrée : c'est enregistré. Glissez une ligne par sa poignée ⋮⋮ pour la déplacer dans son emplacement.</p>{% endif %}
+  </div>
+  <ul class="arbre" role="tree" aria-label="Emplacements">
+    {% for noeud in noeuds %}{% include "materiel/_noeud.html" %}{% endfor %}
+  </ul>
+  {% else %}
+  <p class="vide">Aucun emplacement. {% if modifiable %}Commencez par les grands volumes : cabine, coffres, cellule.{% endif %}</p>
+  {% endif %}
+  {% if modifiable %}
+  <form class="formulaire-en-ligne ajout-racine" method="post" action="{% url 'materiel:arborescence_action' genre proprietaire.pk %}">{% csrf_token %}
+    <input type="hidden" name="action" value="ajouter">
+    <label for="nouvel-emplacement">Nouvel emplacement principal</label>
+    <input id="nouvel-emplacement" name="libelle" required maxlength="100" placeholder="Ex. Coffre arrière gauche">
+    <label for="nouvelle-partie">Partie</label>
+    <select id="nouvelle-partie" name="partie">{% for valeur, libelle in parties %}<option value="{{ valeur }}"{% if valeur == "equipier" %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select>
+    <button class="bouton bouton--discret" type="submit">{% icone "plus" %}<span>Ajouter</span></button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="verre carte" aria-labelledby="titre-journal">
+  <h3 class="carte-titre" id="titre-journal">{% icone "horloge" %} Journal des modifications</h3>
+  {% if journal %}
+  <div class="table-defilante">
+    <table class="table" id="journal-armement" data-tableau data-par-page="10">
+      <caption class="sr-only">Dernières modifications de l'armement : qui, quand, quoi</caption>
+      <thead><tr><th scope="col" data-tri>Quand</th><th scope="col" data-tri>Qui</th><th scope="col" data-tri>Élément</th><th scope="col">Modification</th></tr></thead>
+      <tbody>{% for j in journal %}<tr><td data-valeur="{{ j.quand|date:'c' }}">{{ j.quand|date:"d/m/Y H:i" }}</td><td>{{ j.qui|default:"—" }}</td><td>{{ j.objet|default:"(supprimé)" }}</td><td>{{ j.quoi }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="etat-vide"><span class="etat-vide-icone">{% icone "horloge" %}</span><p>Aucune modification enregistrée pour cet armement.</p></div>
+  {% endif %}
+</section>
+
+{% if archives %}
+<details class="verre carte historique">
+  <summary>{{ archives|length }} emplacement{{ archives|length|pluralize }} archivé{{ archives|length|pluralize }}</summary>
+  <ul class="liste-plages">
+    {% for c in archives %}
+    <li class="ligne-plage"><span>{{ c.libelle }}</span>
+      {% if modifiable %}<form method="post" action="{% url 'materiel:arborescence_action' genre proprietaire.pk %}">{% csrf_token %}<input type="hidden" name="action" value="restaurer"><input type="hidden" name="compartiment" value="{{ c.pk }}"><button class="bouton bouton--discret bouton--petit" type="submit">Restaurer</button></form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
+{% endblock %}

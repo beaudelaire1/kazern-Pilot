@@ -1,0 +1,45 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Import {{ definition.titre }}{% endblock %}
+{% block titre_page %}Import : {{ definition.titre|lower }}{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'echanges:index' %}">{% icone "fleche-gauche" %}Import et export</a>
+<section class="verre carte entete-fiche">
+  <div class="entete-fiche-texte">
+    <p class="surtitre">{{ import.nom_fichier }} · déposé le {{ import.cree_le|date:"d/m/Y à H:i" }}</p>
+    <h2 class="titre-section">{% if import.etat == "analyse" %}Aperçu avant confirmation{% elif import.etat == "applique" %}Bilan de l'import{% else %}Import abandonné{% endif %}</h2>
+    {% if import.etat == "analyse" %}<p class="texte-doux">Rien n'est encore enregistré. Les lignes rejetées seront ignorées : corrigez-les dans le fichier et déposez-le à nouveau si besoin.</p>{% endif %}
+  </div>
+  {% if import.etat == "analyse" %}
+  <div class="actions-page">
+    <form method="post" action="{% url 'echanges:abandonner' import.uid %}">{% csrf_token %}<button class="bouton bouton--discret" type="submit">{% icone "croix" %}Abandonner</button></form>
+    <form method="post" action="{% url 'echanges:confirmer' import.uid %}">{% csrf_token %}<button class="bouton bouton--principal" type="submit"{% if not bilan.crees and not bilan.maj %} disabled{% endif %}>{% icone "coche" %}Confirmer l'import</button></form>
+  </div>
+  {% endif %}
+</section>
+
+<ul class="grille-tuiles grille-tuiles--compacte">
+  <li class="tuile verre"><p class="tuile-aide">Créations</p><p class="tuile-valeur">{{ bilan.crees }}</p>{% etat "ok" "Nouveaux" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Mises à jour</p><p class="tuile-valeur">{{ bilan.maj }}</p>{% etat "attente" "Existants" %}</li>
+  <li class="tuile verre"><p class="tuile-aide">Rejets</p><p class="tuile-valeur">{{ bilan.rejets }}</p>{% if bilan.rejets %}{% etat "alerte" "À corriger" %}{% else %}{% etat "ok" "Aucun" %}{% endif %}</li>
+</ul>
+
+<section class="verre carte carte--table">
+  <h2 class="carte-titre">Ligne par ligne</h2>
+  <div class="table-defilante">
+    <table class="table">
+      <thead><tr><th scope="col">Ligne</th><th scope="col">Élément</th><th scope="col">Action</th><th scope="col">Détail</th></tr></thead>
+      <tbody>
+        {% for l in bilan.lignes %}
+        <tr>
+          <td class="chiffres">{{ l.numero }}</td>
+          <td>{{ l.libelle }}</td>
+          <td>{% if l.action == "rejet" %}{% etat "alerte" "Rejetée" %}{% elif l.action == "creer" %}{% etat "ok" "Création" %}{% else %}{% etat "attente" "Mise à jour" %}{% endif %}</td>
+          <td class="texte-doux">{{ l.motifs|join:" · " }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

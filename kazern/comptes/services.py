@@ -47,18 +47,24 @@ def reinitialiser(identifiant: str, adresse_ip: str) -> None:
 
 
 def preparer_totp(utilisateur) -> AppareilTOTP:
-    appareil, cree = AppareilTOTP.objects.get_or_create(
+    # Le secret en attente reste le même d'un affichage à l'autre : un rechargement de la page
+    # après le scan ne doit pas invalider ce que l'application vient d'enregistrer.
+    # « Activer » (activer_totp) supprime l'appareil non confirmé pour repartir d'un secret neuf.
+    appareil, _ = AppareilTOTP.objects.get_or_create(
         utilisateur=utilisateur, defaults={"secret": totp.nouveau_secret()}
     )
-    if not cree and not appareil.est_actif:
-        appareil.secret = totp.nouveau_secret()
-        appareil.save(update_fields=["secret"])
     return appareil
 
 
+def uri_totp(appareil: AppareilTOTP) -> str:
+    return totp.uri_provisionnement(appareil.secret, appareil.utilisateur.username, settings.KAZERN_NOM_INSTANCE)
+
+
 def qr_svg(appareil: AppareilTOTP) -> str:
-    uri = totp.uri_provisionnement(appareil.secret, appareil.utilisateur.username, settings.KAZERN_NOM_INSTANCE)
-    return segno.make(uri, error="m").svg_inline(scale=5, dark="#0F1623", light="#FFFFFF", border=2)
+    uri = uri_totp(appareil)
+    # omitsize : viewBox au lieu de width/height fixes, pour que le CSS redimensionne le QR
+    # au lieu de le rogner. border=4 : zone de silence minimale exigée par la norme QR.
+    return segno.make(uri, error="m").svg_inline(scale=1, dark="#000000", light="#FFFFFF", border=4, omitsize=True)
 
 
 def verifier_totp(appareil: AppareilTOTP, code: str) -> bool:

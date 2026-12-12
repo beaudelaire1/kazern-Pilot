@@ -1,0 +1,50 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Calendrier des formations {{ annee }} — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Formations{% endblock %}
+{% block contenu %}
+{% if onglets %}{% include "rh/_onglets.html" %}{% endif %}
+<section class="verre carte entete-planning">
+  <div class="entete-planning-texte">
+    <p class="surtitre">{{ cis.nom }} · calendrier annuel</p>
+    <div class="navigation-mois">
+      <a class="bouton-icone" href="?annee={{ precedente }}">{% icone "fleche-gauche" libelle="Année précédente" %}</a>
+      <h2 class="titre-section titre-mois">Formations {{ annee }}</h2>
+      <a class="bouton-icone" href="?annee={{ suivante }}">{% icone "fleche-droite" libelle="Année suivante" %}</a>
+    </div>
+    <p class="texte-doux">Chaque jour de séance est marqué ; vos propres formations sont entourées. {% infobulle "Modalités : séance unique, bloc de plusieurs jours de suite, chaque week-end ou en soirée. Une séance où vous êtes inscrit vous rend indisponible au planning." "Aide : calendrier des formations" %}</p>
+  </div>
+  {% if gestion %}<div class="actions-page"><a class="bouton bouton--principal" href="{% url 'rh:nouvelle_session' %}">{% icone "plus" %}<span>Nouvelle session</span></a></div>{% endif %}
+</section>
+
+<ul class="legende" aria-label="Légende">
+  <li><span class="pastille jour-formation--initiale" aria-hidden="true"></span>Formation initiale</li>
+  <li><span class="pastille jour-formation--recyclage" aria-hidden="true"></span>Recyclage</li>
+  <li><span class="pastille jour-formation--fmpa" aria-hidden="true"></span>FMPA</li>
+  <li><span class="pastille jour-formation--autre" aria-hidden="true"></span>Autre</li>
+</ul>
+
+<div class="annee-formations">
+  {% for m in mois %}
+  <section class="verre carte mois-formations" aria-labelledby="mois-{{ forloop.counter }}">
+    <h3 class="carte-titre" id="mois-{{ forloop.counter }}">{{ m.mois|date:"F" }}</h3>
+    <table class="mini-calendrier">
+      <caption class="sr-only">Séances de formation en {{ m.mois|date:"F Y" }}</caption>
+      <thead><tr>{% for j in "LMMJVSD" %}<th scope="col">{{ j }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for semaine in m.semaines %}<tr>{% for j in semaine %}
+          {% if j.jour %}<td class="{% if j.seances %}jour-formation jour-formation--{{ j.seances.0.session.nature }}{% for se in j.seances %}{% if se.session_id in mes_sessions %} jour-formation--moi{% endif %}{% endfor %}{% endif %}{% if j.jour == aujourd_hui %} jour-aujourdhui{% endif %}"{% if j.seances %} title="{% for se in j.seances %}{{ se.session.intitule }} {{ se.debut|time:'H:i' }}-{{ se.fin|time:'H:i' }}{% if not forloop.last %} ; {% endif %}{% endfor %}"{% endif %}>{{ j.jour.day }}{% if j.seances %}<span class="sr-only"> : {% for se in j.seances %}{{ se.session.intitule }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}</td>{% else %}<td></td>{% endif %}
+        {% endfor %}</tr>{% endfor %}
+      </tbody>
+    </table>
+    {% if m.sessions %}
+    <ul class="sessions-du-mois">
+      {% for s in m.sessions %}<li>{% if gestion %}<a class="lien-fort" href="{% url 'rh:session' s.uid %}">{{ s.intitule }}</a>{% else %}<strong>{{ s.intitule }}</strong>{% endif %}
+        <span class="texte-doux">{{ s.get_modalite_display|lower }} · {{ s.debut|date:"d/m" }}{% if s.debut|date:"Ymd" != s.fin|date:"Ymd" %} → {{ s.fin|date:"d/m" }}{% endif %}{% if s.lieu %} · {{ s.lieu }}{% endif %}</span>
+        {% if s.pk in mes_sessions %}{% etat "ok" "Inscrit" %}{% endif %}{% if s.etat == "cloturee" %}{% etat "inactif" "Close" %}{% endif %}</li>{% endfor %}
+    </ul>
+    {% else %}<p class="texte-doux">Aucune formation.</p>{% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

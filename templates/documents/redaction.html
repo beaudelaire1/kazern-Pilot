@@ -1,0 +1,28 @@
+{% extends "base_app.html" %}
+{% load kazern static %}
+{% block titre %}{{ definition.libelle }} — rédaction{% endblock %}
+{% block titre_page %}Documents du centre{% endblock %}
+{% block contenu %}
+{% if document %}
+<a class="lien-retour" href="{% url 'documents:document' document.uid %}">{% icone "fleche-gauche" %}Retour au document</a>
+{% else %}
+<a class="lien-retour" href="{% url 'documents:nouveau' %}?cis={{ cis.pk }}">{% icone "fleche-gauche" %}Choisir un autre type</a>
+{% endif %}
+<section class="verre carte" aria-labelledby="titre-redaction">
+  <div class="carte-entete"><h2 class="carte-titre" id="titre-redaction">{% icone definition.icone %} {{ definition.libelle }} · {{ cis.nom }}</h2>{% etat "attente" "Brouillon" %}</div>
+  <p class="texte-doux">{{ definition.aide }}{% if definition.confidentiel %} Document confidentiel : seuls l'auteur, le chef de centre et les destinataires le lisent.{% endif %}</p>
+  {% if modele %}<p class="texte-doux">{% icone "document" %} Prérempli depuis le modèle « {{ modele.nom }} ».</p>{% endif %}
+  {% if document.motif_rejet %}<div class="etat etat--alerte bloc-erreur" role="status">{% icone "alerte" %}<span>Renvoyé par le valideur : {{ document.motif_rejet }}</span></div>{% endif %}
+  <form class="formulaire formulaire--grille" method="post" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="cis" value="{{ cis.pk }}"><input type="hidden" name="type" value="{{ definition.cle }}">{% if modele %}<input type="hidden" name="modele" value="{{ modele.uid }}">{% endif %}
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire">
+      <button class="bouton bouton--principal" type="submit">{% icone "coche" %}Enregistrer le brouillon</button>
+      <a class="bouton bouton--discret" href="{% if document %}{% url 'documents:document' document.uid %}{% else %}{% url 'documents:index' %}?cis={{ cis.pk }}{% endif %}">Annuler</a>
+    </div>
+  </form>
+</section>
+{% include "documents/_champs_fusion.html" %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/documents.js' %}" defer></script>{% endblock %}

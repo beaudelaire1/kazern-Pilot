@@ -1,0 +1,39 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Dossier de {{ agent }}{% endblock %}
+{% block titre_page %}{% if est_moi %}Mon dossier{% else %}Dossier de l'agent{% endif %}{% endblock %}
+{% block contenu %}
+{% if gestion %}<a class="lien-retour" href="{% url 'rh:dossiers' %}">{% icone "fleche-gauche" %}Dossiers</a>{% endif %}
+<section class="verre carte" aria-labelledby="t-identite">
+  <div class="carte-entete"><h2 class="carte-titre" id="t-identite">{% icone "utilisateur" %} {{ agent.nom|upper }} {{ agent.prenom }}</h2>{% if gestion %}<a class="bouton bouton--discret bouton--petit" href="{% url 'personnel:fiche' agent.uid %}">Fiche complète{% icone "fleche-droite" %}</a>{% endif %}</div>
+  <dl class="definitions">
+    <dt>Matricule</dt><dd class="chiffres">{{ agent.matricule }}</dd>
+    <dt>Statut</dt><dd>{{ agent.get_statut_display }}</dd>
+    <dt>Grade</dt><dd>{{ agent.grade|default:"—" }}</dd>
+    <dt>Entrée</dt><dd>{{ agent.date_entree|date:"d/m/Y"|default:"—" }}</dd>
+    {% for a in affectations %}<dt>Affectation</dt><dd>{{ a.cis.nom }}{% if not a.principale %} (secondaire){% endif %} depuis le {{ a.debut|date:"d/m/Y" }}{% if a.fin %} jusqu'au {{ a.fin|date:"d/m/Y" }}{% endif %}</dd>{% endfor %}
+    {% for e in engagements %}<dt>Engagement</dt><dd>du {{ e.debut|date:"d/m/Y" }} au {{ e.fin|date:"d/m/Y" }}</dd>{% endfor %}
+    {% for g in grades %}<dt>Avancement</dt><dd>{{ g.grade }} le {{ g.date_effet|date:"d/m/Y" }}</dd>{% endfor %}
+  </dl>
+</section>
+{% for section in sections %}
+<section class="verre carte carte--table" aria-labelledby="t-{{ section.type }}">
+  <h2 class="carte-titre" id="t-{{ section.type }}">{% icone "registre" %} {{ section.libelle }}</h2>
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Pièce</th><th scope="col">Date</th><th scope="col">Échéance</th><th scope="col">Validité</th></tr></thead>
+    <tbody>{% for p in section.documents %}<tr><td><a class="lien-fort" href="{% url 'personnel:document' agent.uid p.document.pk %}">{{ p.document.titre }}</a><br><span class="texte-doux">{{ p.document.nom_fichier }} · déposé le {{ p.document.depose_le|date:"d/m/Y" }}</span></td><td class="chiffres">{{ p.document.date_document|date:"d/m/Y"|default:"—" }}</td><td class="chiffres">{{ p.document.echeance|date:"d/m/Y"|default:"—" }}</td><td>{% etat p.validite.1 p.validite.0 %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% empty %}
+<section class="verre carte"><p class="texte-doux">Aucune pièce dans le dossier.</p></section>
+{% endfor %}
+{% if formulaire %}
+<section class="verre carte" aria-labelledby="t-deposer">
+  <h2 class="carte-titre" id="t-deposer">{% icone "televersement" %} Ajouter une pièce</h2>
+  <form class="formulaire formulaire--grille" method="post" enctype="multipart/form-data" action="{% url 'rh:deposer_piece' agent.uid %}" novalidate>{% csrf_token %}
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Déposer</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

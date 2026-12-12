@@ -17,14 +17,13 @@ from django.views.decorators.http import require_POST
 from kazern.comptes.models import Role
 from kazern.comptes.perimetre import a_role, cis_accessibles
 from kazern.core.vues import choisir_cis, exiger, refuser
-from kazern.materiel.models import Article, Engin, StatutEngin
+from kazern.materiel.models import Article, Engin, Fonction, StatutEngin
 
 from . import forms, services
 from .models import Conflit, Fiche, Gabarit, Periodicite, PhotoFiche, Planification, TypeElement
 
-ROLES_SIGNATURE = (Role.CHEF_AGRES, Role.REFERENT_MATERIEL, Role.ADMINISTRATEUR)
-ROLES_CONCEPTION = (Role.REFERENT_MATERIEL, Role.CHEF_CENTRE, Role.ADMINISTRATEUR)
-ROLES_SUIVI = (Role.CHEF_GARDE, Role.REFERENT_MATERIEL, Role.CHEF_CENTRE, Role.ADMINISTRATEUR)
+ROLES_CONCEPTION = (Role.REFERENT_MATERIEL, Role.ADMINISTRATEUR)
+ROLES_SUIVI = (Role.CHEF_GARDE, Role.REFERENT_MATERIEL, Role.ADMINISTRATEUR)
 PERIODES = {"jour": "Aujourd'hui", "semaine": "7 derniers jours", "mois": "30 derniers jours"}
 
 
@@ -33,21 +32,31 @@ def _agent(request):
 
 
 def _cis_lisibles(request) -> set[int]:
-    ids = cis_accessibles(request.user)
-    agent = _agent(request)
-    if agent is not None:
-        ids |= set(agent.affectations.values_list("cis_id", flat=True))
-    return ids
+    return cis_accessibles(request.user)
 
 
-def peut_saisir(request, objet) -> bool:
-    """Fiche assignée à l'agent, ou chef d'agrès / référent matériel du CIS."""
+def droit(request, objet, cache: dict | None = None) -> services.DroitSaisie:
+    """Droit de remplir une fiche (ou de vérifier un engin) : de garde et qualifié, voir services.
+
+    `cache` évite de réévaluer l'éligibilité pour chaque fiche d'une même partie d'un même type d'engin.
+    """
     if isinstance(objet, Fiche):
-        agent = _agent(request)
-        if agent is not None and objet.assignee_a_id == agent.pk:
-            return True
-        return a_role(request.user, ROLES_SIGNATURE, objet.cis_id)
-    return a_role(request.user, ROLES_SIGNATURE, objet.cis_id)
+        engin, fonction = objet.engin, objet.fonction
+    else:
+        engin, fonction = objet, ""
+    cle = (objet.cis_id, engin.type_id if engin else None, fonction)
+    if cache is not None and cle in cache:
+        return cache[cle]
+    resultat = services.droit_de_saisie(
+        _agent(request), cis_id=objet.cis_id, engin=engin, fonction=fonction, memo=cache
+    )
+    if cache is not None:
+        cache[cle] = resultat
+    return resultat
+
+
+def peut_saisir(request, objet, cache: dict | None = None) -> bool:
+    return bool(droit(request, objet, cache))
 
 
 def _onglets(request, cis):
@@ -61,6 +70,28 @@ def _onglets(request, cis):
 # --- Mes vérifications -------------------------------------------------------------------
 
 
+def _avancement(fiches, engins) -> list[dict]:
+    """Pour chaque engin, ses parties du jour et leur état (vue chef d'agrès / chef de garde)."""
+    par_engin = {}
+    for f in fiches:
+        par_engin.setdefault(f.engin_id, []).append(f)
+    lignes = []
+    for engin in [*engins, None]:
+        parties = sorted(par_engin.get(engin.pk if engin else None, []), key=lambda f: (f.version.gabarit.nom, f.pk))
+        if not parties:
+            continue
+        lignes.append(
+            {
+                "engin": engin,
+                "parties": parties,
+                "faites": sum(f.statut == Fiche.Statut.SIGNEE for f in parties),
+                "total": len(parties),
+                "retard": any(f.retard for f in parties),
+            }
+        )
+    return lignes
+
+
 @login_required
 def a_faire(request):
     cis, centres = choisir_cis(request)
@@ -71,24 +102,33 @@ def a_faire(request):
     fiches = (
         Fiche.objects.filter(cis=cis, prevue_le__range=(aujourd_hui - timedelta(days=1), aujourd_hui))
         .exclude(statut=Fiche.Statut.ANNULEE)
-        .select_related("engin__type", "version__gabarit", "assignee_a", "creneau__modele")
+        .select_related("engin__type", "version__gabarit", "planification", "assignee_a__grade", "creneau__modele")
         .order_by("statut", "echeance")
     )
     fiches = [f for f in fiches if f.statut == Fiche.Statut.A_FAIRE or f.prevue_le == aujourd_hui]
+    services.reassigner_lot(fiches)  # la feuille de garde a pu changer depuis la création des fiches
+    postes = services.postes_tenus(agent, {f.creneau_id for f in fiches if f.creneau_id})
+    droits = {}
     for f in fiches:
         f.retard = f.en_retard(maintenant)
-        f.a_moi = agent is not None and f.assignee_a_id == agent.pk
-        f.saisissable = f.statut == Fiche.Statut.A_FAIRE and peut_saisir(request, f)
+        f.a_moi = services.fiche_de_l_agent(f, agent, postes)
+        f.droit = droit(request, f, droits) if f.statut == Fiche.Statut.A_FAIRE else None
+        f.saisissable = bool(f.droit)
     a_faire = [f for f in fiches if f.statut == Fiche.Statut.A_FAIRE]
-    signer_libre = a_role(request.user, ROLES_SIGNATURE, cis.pk)
+    de_garde = services.garde_de_l_agent(agent, cis.pk, maintenant)
+    # Chef d'agrès (rôle ou poste tenu sur la garde) et chef de garde suivent chaque engin, partie par partie.
+    voit_avancement = a_role(request.user, (*ROLES_SUIVI, Role.CHEF_AGRES), cis.pk) or any(
+        fonction == Fonction.CHEF_AGRES for _, _, fonction in postes
+    )
+    engins = list(Engin.objects.filter(cis=cis).exclude(statut=StatutEngin.REFORME).select_related("type"))
     contexte = _onglets(request, cis) | {
         "centres": centres,
         "mes_fiches": [f for f in a_faire if f.a_moi],
-        "autres": [f for f in a_faire if not f.a_moi],
-        "faites": [f for f in fiches if f.statut == Fiche.Statut.SIGNEE],
-        "engins": Engin.objects.filter(cis=cis).exclude(statut=StatutEngin.REFORME).select_related("type")
-        if signer_libre
-        else [],
+        "avancement": _avancement(fiches, engins) if voit_avancement else [],
+        "autres": [] if voit_avancement else [f for f in a_faire if not f.a_moi],
+        "faites": [] if voit_avancement else [f for f in fiches if f.statut == Fiche.Statut.SIGNEE],
+        "de_garde": de_garde,
+        "engins": [e for e in engins if peut_saisir(request, e, droits)] if de_garde else [],
         "compte": {
             "a_faire": len(a_faire),
             "retard": sum(f.retard for f in a_faire),
@@ -100,6 +140,36 @@ def a_faire(request):
 
 
 # --- Saisie terrain (spec 10.3) -------------------------------------------------------------
+
+
+@login_required
+def choisir_engin(request):
+    """« Faire une vérification » : les engins que l'agent peut vérifier maintenant (de garde et qualifié)."""
+    cis, _centres = choisir_cis(request)
+    agent = _agent(request)
+    maintenant = timezone.now()
+    de_garde = services.garde_de_l_agent(agent, cis.pk, maintenant) if agent else None
+    possibles, autres = [], 0
+    if de_garde:
+        droits = {}
+        fiches = {}
+        for f in Fiche.objects.filter(
+            cis=cis, statut=Fiche.Statut.A_FAIRE, prevue_le__lte=timezone.localdate(), engin__isnull=False
+        ).select_related("engin__type"):
+            fiches.setdefault(f.engin_id, []).append(f)
+        for engin in Engin.objects.filter(cis=cis).exclude(statut=StatutEngin.REFORME).select_related("type"):
+            if peut_saisir(request, engin, droits) or any(
+                peut_saisir(request, f, droits) for f in fiches.get(engin.pk, [])
+            ):
+                engin.fiches_du_jour = fiches.get(engin.pk, [])
+                possibles.append(engin)
+            else:
+                autres += 1
+    return render(
+        request,
+        "verifications/choisir_engin.html",
+        {"cis": cis, "agent": agent, "de_garde": de_garde, "engins": possibles, "autres": autres},
+    )
 
 
 def _rendre_saisie(request, *, fiche=None, engin=None, version=None):
@@ -120,7 +190,9 @@ def _rendre_saisie(request, *, fiche=None, engin=None, version=None):
                     element["unite"] = articles[int(e["article"])].unite
             elements.append(element)
         if elements:
-            sections.append({"id": s["id"], "titre": s["titre"], "elements": elements})
+            sections.append(
+                {"id": s["id"], "titre": s["titre"], "elements": elements, "illustration": s.get("illustration")}
+            )
     donnees = {
         "fiche": str(fiche.uid) if fiche else str(uuid.uuid4()),
         "version": version.pk,
@@ -145,10 +217,10 @@ def saisie(request, uid):
     fiche = get_object_or_404(
         Fiche.objects.select_related("engin__cis", "version__gabarit", "cis", "assignee_a"), uid=uid
     )
-    if not peut_saisir(request, fiche):
-        refuser(request, "fiche non assignée", fiche)
-    if fiche.statut != Fiche.Statut.A_FAIRE:
-        return redirect("verifications:fiche", uid=fiche.uid)
+    if fiche.cis_id not in _cis_lisibles(request):
+        refuser(request, "hors périmètre", fiche)
+    if fiche.statut != Fiche.Statut.A_FAIRE or not peut_saisir(request, fiche):
+        return redirect("verifications:fiche", uid=fiche.uid)  # lecture seule, avec le motif
     services.actualiser_version(fiche)
     return _rendre_saisie(request, fiche=fiche)
 
@@ -157,12 +229,22 @@ def saisie(request, uid):
 def engin_direct(request, pk):
     """Accès direct par QR code : la fiche du moment, sinon une vérification ponctuelle."""
     engin = get_object_or_404(Engin.objects.select_related("cis__groupement", "type"), pk=pk)
-    fiche = services.fiche_du_moment(engin)
-    if fiche is not None and peut_saisir(request, fiche):
+    # Plusieurs parties à faire sur cet engin : d'abord celle du poste tenu par l'agent.
+    candidates = services.fiches_du_moment(engin)
+    agent = _agent(request)
+    droits = {}
+    fiche = next(
+        (f for f in candidates if services.fiche_de_l_agent(f, agent) and peut_saisir(request, f, droits)), None
+    ) or next((f for f in candidates if peut_saisir(request, f, droits)), None)
+    if fiche is not None:
         services.actualiser_version(fiche)
         return _rendre_saisie(request, fiche=fiche)
-    if not peut_saisir(request, engin):
-        refuser(request, "vérification non autorisée", engin)
+    autorisation = droit(request, engin)
+    if not autorisation:
+        if engin.cis_id not in _cis_lisibles(request):
+            refuser(request, "vérification non autorisée", engin)
+        messages.error(request, f"Vérification du {engin} impossible. {autorisation.motif}")
+        return redirect("materiel:engin", pk=engin.pk)
     gabarit = services.gabarit_pour(engin)
     if gabarit is None:
         messages.error(request, f"Aucune fiche de vérification publiée pour les {engin.type}.")
@@ -173,9 +255,13 @@ def engin_direct(request, pk):
 @login_required
 @require_POST
 def apres_intervention(request, pk):
-    engin = get_object_or_404(Engin.objects.select_related("cis__groupement"), pk=pk)
-    if not peut_saisir(request, engin):
-        refuser(request, "vérification non autorisée", engin)
+    engin = get_object_or_404(Engin.objects.select_related("cis__groupement", "type"), pk=pk)
+    autorisation = droit(request, engin)
+    if not autorisation:
+        if engin.cis_id not in _cis_lisibles(request):
+            refuser(request, "vérification non autorisée", engin)
+        messages.error(request, f"Vérification du {engin} impossible. {autorisation.motif}")
+        return redirect("materiel:engin", pk=engin.pk)
     try:
         fiche = services.fiche_ponctuelle(
             engin, gabarit=services.gabarit_pour(engin, Periodicite.APRES_INTERVENTION), par=request.user
@@ -220,7 +306,8 @@ def fiche(request, uid):
     )
     if fiche.cis_id not in _cis_lisibles(request):
         refuser(request, "hors périmètre", fiche)
-    if fiche.statut == Fiche.Statut.A_FAIRE and peut_saisir(request, fiche):
+    autorisation = droit(request, fiche) if fiche.statut == Fiche.Statut.A_FAIRE else None
+    if autorisation:
         return redirect("verifications:saisie", uid=fiche.uid)
     evaluation = services.evaluer(fiche.version, fiche.reponses, fiche.attendus)
     nok = {e["id"] for e in evaluation.non_conformes}
@@ -249,6 +336,7 @@ def fiche(request, uid):
             origine=Anomalie.Origine.VERIFICATION, reference_origine__startswith=f"{fiche.uid}:"
         ),
         "conflits": fiche.conflits.all(),
+        "autorisation": autorisation,
     }
     return render(request, "verifications/fiche.html", contexte)
 
@@ -337,7 +425,12 @@ def gabarits(request):
     if request.method == "POST" and formulaire.is_valid():
         d = formulaire.cleaned_data
         gabarit = services.creer_gabarit(
-            cis.groupement.sdis, d["nom"], type_engin=d["type_engin"], cis=cis, description=d["description"]
+            cis.groupement.sdis,
+            d["nom"],
+            type_engin=d["type_engin"],
+            cis=cis,
+            description=d["description"],
+            fonction=d["fonction"],
         )
         services.ajouter_section(gabarit.brouillon(), "Contrôles extérieurs")
         return redirect("verifications:concepteur", pk=gabarit.pk)

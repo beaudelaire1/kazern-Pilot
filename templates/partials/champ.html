@@ -1,6 +1,8 @@
-<div class="champ{% if champ.errors %} champ--erreur{% endif %}">
-  <label for="{{ champ.id_for_label }}">{{ champ.label }}{% if champ.field.required %}<span class="requis" aria-hidden="true"> *</span>{% endif %}</label>
+{% load kazern %}<div class="champ{% if champ.errors %} champ--erreur{% endif %}">
+  <div class="champ-entete">
+    <label for="{{ champ.id_for_label }}">{{ champ.label }}{% if champ.field.required %}<span class="requis" aria-hidden="true"> *</span>{% endif %}</label>
+    {% if champ.help_text %}{% with ident=champ.auto_id|add:"_helptext" %}{% infobulle champ.help_text "Aide : "|add:champ.label ident %}{% endwith %}{% endif %}
+  </div>
   {{ champ }}
-  {% if champ.help_text %}<p class="champ-aide" id="{{ champ.id_for_label }}_aide">{{ champ.help_text }}</p>{% endif %}
   {% for erreur in champ.errors %}<p class="champ-erreur">{{ erreur }}</p>{% endfor %}
 </div>

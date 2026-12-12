@@ -1,0 +1,29 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Version {{ version.numero }} — {{ document.objet }}{% endblock %}
+{% block titre_page %}Documents du centre{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'documents:document' document.uid %}">{% icone "fleche-gauche" %}Retour au document</a>
+<section class="verre carte" aria-labelledby="titre-version">
+  <div class="carte-entete">
+    <h2 class="carte-titre" id="titre-version">{% icone "horloge" %} Version {{ version.numero }} · {{ version.get_evenement_display }}</h2>
+    {% etat "inactif" "Figée" %}
+  </div>
+  <dl class="definitions">
+    <dt>Par</dt><dd>{{ version.par.get_full_name|default:version.par.username }}, le {{ version.le|date:"d/m/Y à H:i" }}</dd>
+    {% if version.commentaire %}<dt>Motif</dt><dd>{{ version.commentaire }}</dd>{% endif %}
+    <dt>Empreinte SHA-256</dt><dd class="chiffres texte-coupe">{{ version.empreinte }}</dd>
+    {% if contenu.reference %}<dt>Numéro</dt><dd>{{ contenu.reference }}</dd>{% endif %}
+    <dt>Objet</dt><dd>{{ contenu.objet }}</dd>
+    <dt>Date</dt><dd>{{ contenu.date }}</dd>
+    {% if contenu.signataire %}<dt>Signataire</dt><dd>{{ contenu.signataire }}{% if contenu.qualite_signataire %}, {{ contenu.qualite_signataire }}{% endif %}</dd>{% endif %}
+    {% for cle, valeur in contenu.champs.items %}{% if valeur %}<dt>{{ cle }}</dt><dd>{{ valeur }}</dd>{% endif %}{% endfor %}
+    {% if contenu.pieces %}<dt>Pièces jointes</dt><dd>{% for p in contenu.pieces %}{{ p.nom }} <span class="texte-doux chiffres">({{ p.empreinte|slice:":12" }}…)</span>{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+  </dl>
+</section>
+<section class="verre carte" aria-labelledby="titre-texte-version">
+  <h2 class="carte-titre" id="titre-texte-version">{% icone "registre" %} Texte de la version</h2>
+  {# Texte nettoyé à l'enregistrement (liste blanche de balises, sans attribut) : sûr à afficher tel quel. #}
+  <div class="texte-document">{{ contenu.corps|safe }}</div>
+</section>
+{% endblock %}

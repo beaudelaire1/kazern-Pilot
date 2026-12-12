@@ -430,6 +430,12 @@ def periode(debut: date, fin: date) -> tuple[datetime, datetime]:
     return instant_local(debut, time.min), instant_local(fin + timedelta(days=1), time.min)
 
 
+def total_interventions(cis, debut: date, fin: date) -> int:
+    """Nombre d'interventions du centre sur la période, quel que soit leur état (1 requête)."""
+    a, b = periode(debut, fin)
+    return Intervention.objects.filter(cis=cis, alerte__gte=a, alerte__lt=b).count()
+
+
 def statistiques(cis, debut: date, fin: date) -> dict:
     a, b = periode(debut, fin)
     toutes = Intervention.objects.filter(cis=cis, alerte__gte=a, alerte__lt=b)

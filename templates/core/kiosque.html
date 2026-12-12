@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% load kazern %}
+{% block titre %}Écran de remise — {{ ecran.cis.nom }}{% endblock %}
+{% block scripts %}<meta http-equiv="refresh" content="{{ rafraichir }}">{% endblock %}
+{% block classe_corps %}corps-kiosque{% endblock %}
+{% block corps %}
+<main id="contenu" class="kiosque" aria-label="Écran de remise, lecture seule">
+  <header class="kiosque-entete">
+    <div>
+      <p class="kiosque-surtitre">{{ ecran.cis.nom }} · écran de remise</p>
+      <h1 class="kiosque-titre">{{ ecran.maintenant|date:"l j F" }}</h1>
+    </div>
+    <p class="kiosque-heure"><span>Mis à jour</span> {{ ecran.maintenant|time:"H:i" }}</p>
+  </header>
+
+  <section class="kiosque-bloc kiosque-bloc--large verre" aria-labelledby="k-garde">
+    <h2 id="k-garde" class="kiosque-bloc-titre">{% icone "engin" %} Garde en cours</h2>
+    {% for g in ecran.gardes %}
+      <p class="kiosque-sous-titre">{{ g.creneau.modele.libelle }} · jusqu'à {{ g.creneau.fin|time:"H:i" }}</p>
+      <div class="kiosque-engins">
+        {% for e in g.engins %}
+        <article class="kiosque-engin">
+          <h3>{{ e.engin.indicatif }} {% if e.armable %}{% etat "ok" "Armé" %}{% else %}{% etat "alerte" "Non armé" %}{% endif %}</h3>
+          <ul>{% for l in e.lignes %}<li><span class="kiosque-poste">{{ l.poste }}</span> {% if l.affectation %}{{ l.affectation.agent.nom|upper }} {{ l.affectation.agent.prenom }}{% else %}<span class="kiosque-vacant">{% if l.obligatoire %}à pourvoir{% else %}—{% endif %}</span>{% endif %}</li>{% endfor %}</ul>
+        </article>
+        {% endfor %}
+        {% if g.renforts %}<article class="kiosque-engin"><h3>Renforts</h3><ul>{% for a in g.renforts %}<li>{{ a.agent.nom|upper }} {{ a.agent.prenom }}</li>{% endfor %}</ul></article>{% endif %}
+      </div>
+    {% empty %}
+      <p class="kiosque-vide">Aucune garde publiée en cours.</p>
+    {% endfor %}
+  </section>
+
+  <section class="kiosque-bloc verre" aria-labelledby="k-engins">
+    <h2 id="k-engins" class="kiosque-bloc-titre">{% icone "alerte" %} Engins indisponibles</h2>
+    <ul class="kiosque-liste">
+      {% for e in ecran.indisponibles %}<li><strong>{{ e.indicatif }}</strong> {{ e.get_statut_display|lower }}{% if e.motif_indisponibilite %} — {{ e.motif_indisponibilite }}{% endif %}{% if e.retour_prevu %} · retour prévu {{ e.retour_prevu|date:"d/m" }}{% endif %}</li>
+      {% empty %}<li class="kiosque-vide">{% icone "coche" %} Tous les engins sont en service.</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="kiosque-bloc verre" aria-labelledby="k-verifs">
+    <h2 id="k-verifs" class="kiosque-bloc-titre">{% icone "verification" %} Vérifications du jour</h2>
+    <p class="kiosque-compteur"><span>{{ ecran.verifications_faites }}</span> faite{{ ecran.verifications_faites|pluralize }} · <span>{{ ecran.verifications_a_faire|length }}</span> à faire</p>
+    <ul class="kiosque-liste">{% for f in ecran.verifications_a_faire %}<li>{{ f.engin.indicatif|default:"Centre" }} — {{ f.version.gabarit.nom }}{% if f.echeance %} · avant {{ f.echeance|time:"H:i" }}{% endif %}</li>{% endfor %}</ul>
+  </section>
+
+  <section class="kiosque-bloc verre" aria-labelledby="k-consignes">
+    <h2 id="k-consignes" class="kiosque-bloc-titre">{% icone "consigne" %} Consignes</h2>
+    <ul class="kiosque-liste">
+      {% for c in ecran.consignes %}<li><span class="kiosque-poste">{{ c.horodatage|date:"d/m H:i" }}</span> {{ c.texte|truncatechars:160 }}</li>
+      {% empty %}<li class="kiosque-vide">Aucune consigne récente.</li>{% endfor %}
+    </ul>
+  </section>
+
+  <section class="kiosque-bloc verre" aria-labelledby="k-prochaines">
+    <h2 id="k-prochaines" class="kiosque-bloc-titre">{% icone "calendrier" %} Prochaines gardes</h2>
+    <ul class="kiosque-liste">
+      {% for p in ecran.prochaines %}<li><span class="kiosque-poste">{{ p.creneau.debut|date:"D d/m H:i" }}</span> {{ p.creneau.modele.libelle }} {% with e=p.etat %}{% etat e.0 e.1 %}{% endwith %}</li>
+      {% empty %}<li class="kiosque-vide">Aucune garde publiée dans les trois prochains jours.</li>{% endfor %}
+    </ul>
+  </section>
+</main>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}{% if objet %}{{ objet }}{% else %}Nouveau {{ ref.singulier }}{% endif %} — Paramétrage{% endblock %}
+{% block titre_page %}{{ ref.libelle }}{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'parametrage:liste' ref.cle %}{{ suffixe }}">{% icone "fleche-gauche" %}{{ ref.libelle }}</a>
+<section class="verre carte" aria-labelledby="titre-formulaire">
+  <div class="carte-entete">
+    <h2 class="carte-titre" id="titre-formulaire">{% icone ref.icone %} {% if objet %}{{ objet }}{% else %}Nouveau {{ ref.singulier }}{% endif %}{% if cis %} · {{ cis.nom }}{% endif %}</h2>
+    {% if objet and not actif %}{% etat "inactif" "Archivé" %}{% endif %}
+    {% if lien %}<a class="bouton bouton--discret" href="{{ lien.0 }}{{ suffixe }}">{{ lien.1 }}{% icone "fleche-droite" %}</a>{% endif %}
+  </div>
+  {% if ref.aide %}<p class="texte-doux">{{ ref.aide }}</p>{% endif %}
+  <form class="formulaire formulaire--grille" method="post" novalidate>
+    {% csrf_token %}{% if cis %}<input type="hidden" name="cis" value="{{ cis.pk }}">{% endif %}
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Enregistrer</button>
+      <a class="bouton bouton--discret" href="{% url 'parametrage:liste' ref.cle %}{{ suffixe }}">Annuler</a></div>
+  </form>
+</section>
+{% if objet %}
+<section class="verre carte" aria-labelledby="titre-cycle">
+  <h2 class="carte-titre" id="titre-cycle">{% icone "reglages" %} Archivage</h2>
+  <div class="actions-page">
+    {% if ref.archivage %}
+      <form method="post" action="{% url 'parametrage:archiver' ref.cle objet.pk %}">{% csrf_token %}{% if cis %}<input type="hidden" name="cis" value="{{ cis.pk }}">{% endif %}
+        <button class="bouton bouton--discret" type="submit">{% if actif %}{{ ref.archivage.libelle }}{% else %}{{ ref.archivage.libelle_restaurer }}{% endif %}</button></form>
+    {% endif %}
+    {% if supprimable %}
+      <form method="post" action="{% url 'parametrage:supprimer' ref.cle objet.pk %}">{% csrf_token %}{% if cis %}<input type="hidden" name="cis" value="{{ cis.pk }}">{% endif %}
+        <button class="bouton bouton--danger" type="submit">{% icone "croix" %}Supprimer définitivement</button></form>
+    {% else %}
+      <p class="texte-doux">Des données y sont rattachées : {% if ref.archivage %}il s'archive mais ne se supprime pas.{% else %}il ne peut pas être supprimé.{% endif %}</p>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -3,25 +3,34 @@
 {% block titre %}{{ agent.nom_complet }}{% endblock %}
 {% block titre_page %}Fiche agent{% endblock %}
 {% block contenu %}
-<a class="lien-retour" href="{% url 'personnel:annuaire' %}">{% icone "fleche-gauche" %}Annuaire</a>
+<a class="lien-retour ecran-seulement" href="{% url 'personnel:annuaire' %}">{% icone "fleche-gauche" %}Annuaire</a>
 
 <section class="verre carte entete-fiche">
-  <div class="avatar" aria-hidden="true">{{ agent.prenom|first }}{{ agent.nom|first }}</div>
+  {% avatar agent %}
   <div class="entete-fiche-texte">
     <p class="surtitre">{{ agent.get_statut_display }}{% if agent.grade %} · {{ agent.grade }}{% endif %}</p>
     <h2 class="titre-section">{{ agent.prenom }} {{ agent.nom|upper }}</h2>
     <p class="texte-doux">Matricule {{ agent.matricule }}{% if agent.date_entree %} · entré le {{ agent.date_entree|date:"d/m/Y" }}{% endif %}{% if agent.date_sortie %} · fin prévue le {{ agent.date_sortie|date:"d/m/Y" }}{% endif %}</p>
     {% if agent.actif %}{% etat "ok" "En effectif" %}{% else %}{% etat "inactif" "Hors effectif" %}{% endif %}
   </div>
+  <div class="actions-page ecran-seulement">
+    <button class="bouton bouton--discret" type="button" data-imprimer>{% icone "imprimer" %}Imprimer</button>
+    <a class="bouton bouton--discret" href="{% url 'personnel:fiche_pdf' agent.uid %}">{% icone "telechargement" %}PDF</a>
   {% if peut_gerer %}
-  <div class="actions-page">
     <a class="bouton bouton--discret" href="{% url 'personnel:modifier' agent.uid %}">{% icone "crayon" %}Modifier</a>
     {% if agent.utilisateur and not agent.utilisateur.is_active %}
       <form method="post" action="{% url 'personnel:inviter' agent.uid %}">{% csrf_token %}<button class="bouton bouton--principal" type="submit">{% icone "message" %}Envoyer l'invitation</button></form>
     {% endif %}
-  </div>
   {% endif %}
+  </div>
 </section>
+
+{% if peut_changer_photo %}
+<section class="verre carte ecran-seulement">
+  <h3 class="carte-titre">{% icone "utilisateur" %} Photo d'identité</h3>
+  {% include "personnel/_photo.html" %}
+</section>
+{% endif %}
 
 <div class="grille-fiche">
   <section class="verre carte">
@@ -49,7 +58,7 @@
           <dt>Décision du</dt><dd>{{ aptitude.decide_le|date:"d/m/Y" }}</dd>
           <dt>Valable jusqu'au</dt><dd>{{ aptitude.valide_jusqu_au|date:"d/m/Y"|default:"—" }}</dd>
           <dt>Prochaine visite</dt><dd>{{ aptitude.prochaine_visite|date:"d/m/Y"|default:"—" }}</dd>
-          {% if aptitude.fonctions_interdites %}<dt>Fonctions interdites</dt><dd>{{ aptitude.fonctions_interdites|join:", " }}</dd>{% endif %}
+          {% if aptitude.fonctions_interdites and voir_restrictions %}<dt>Fonctions interdites</dt><dd>{{ aptitude.fonctions_interdites|join:", " }}</dd>{% endif %}
         </dl>
       {% else %}
         <p class="vide">Aucune décision d'aptitude. L'agent ne peut être affecté à aucun poste tant qu'elle n'est pas saisie.</p>
@@ -116,8 +125,17 @@
 
   {% if peut_gerer or est_moi %}
   <section class="verre carte">
+    <div class="carte-entete"><h3 class="carte-titre">{% icone "boite" %} Tailles d'habillement</h3>
+      <a class="bouton bouton--discret" href="{% url 'rh:tailles' agent.uid %}">{% icone "crayon" %}Modifier</a></div>
+    {% if tailles %}
+    <dl class="definitions"><dt>Veste</dt><dd>{{ tailles.veste|default:"—" }}</dd><dt>Pantalon</dt><dd>{{ tailles.pantalon|default:"—" }}</dd><dt>Pointure</dt><dd>{{ tailles.chaussures|default:"—" }}</dd><dt>Polo, tee-shirt</dt><dd>{{ tailles.haut|default:"—" }}</dd><dt>Tour de tête</dt><dd>{{ tailles.tete|default:"—" }}</dd><dt>Gants</dt><dd>{{ tailles.gants|default:"—" }}</dd></dl>
+    {% else %}<p class="vide">Tailles non renseignées.</p>{% endif %}
+  </section>
+
+  <section class="verre carte">
     <div class="carte-entete"><h3 class="carte-titre">Documents</h3>
-      {% if peut_gerer %}<a class="bouton bouton--discret" href="{% url 'personnel:deposer_document' agent.uid %}">{% icone "televersement" %}Déposer</a>{% endif %}</div>
+      <div class="actions-page"><a class="bouton bouton--discret" href="{% url 'rh:dossier' agent.uid %}">{% icone "registre" %}Dossier numérique</a>
+      {% if peut_gerer %}<a class="bouton bouton--discret" href="{% url 'personnel:deposer_document' agent.uid %}">{% icone "televersement" %}Déposer</a>{% endif %}</div></div>
     <ul class="liste-lignes">
       {% for d in documents %}
         <li class="ligne">{% icone "registre" %}<div class="ligne-texte"><strong>{{ d.titre }}</strong><span class="texte-doux">{{ d.get_type_display }}{% if d.echeance %} · échéance {{ d.echeance|date:"d/m/Y" }}{% endif %}</span></div>

@@ -8,6 +8,9 @@
   {% include "planning/_choix_cis.html" %}
   <p class="etat etat--ok hors-ligne-info" data-etat-boite-envoi>{% icone "hors-ligne" %}<span>Les fiches de cette page restent utilisables sans réseau.</span></p>
 </div>
+{% if not de_garde %}
+<p class="note-info verre carte">{% icone "cadenas" %}<span>Vous n'êtes pas de garde en ce moment à {{ cis.nom }} : les vérifications s'affichent en lecture seule. Elles sont faites par les agents de garde, chacun selon sa formation.</span></p>
+{% endif %}
 <div hidden data-precharger='{{ a_precharger|join:" " }}'></div>
 
 <ul class="grille-tuiles grille-tuiles--compacte">
@@ -16,13 +19,42 @@
   <li class="tuile verre"><p class="tuile-aide">Signées aujourd'hui</p><p class="tuile-valeur">{{ compte.faites }}</p>{% etat "ok" "Synchronisées" %}</li>
 </ul>
 
-{% if mes_fiches %}
 <section aria-labelledby="titre-mes"><h2 class="titre-section" id="titre-mes">Mes vérifications</h2>
-  <ul class="liste-verifs">{% for f in mes_fiches %}{% include "verifications/_carte_fiche.html" %}{% endfor %}</ul>
+  <ul class="liste-verifs">
+    {% for f in mes_fiches %}{% include "verifications/_carte_fiche.html" %}{% empty %}
+      <li class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span><h3 class="carte-titre">Rien à faire pour vous</h3><p class="texte-doux">Aucune partie de vérification ne revient à votre poste sur la garde en cours.</p></li>
+    {% endfor %}
+  </ul>
 </section>
-{% endif %}
 
-<section aria-labelledby="titre-autres"><h2 class="titre-section" id="titre-autres">{% if mes_fiches %}Autres vérifications du centre{% else %}Vérifications du centre{% endif %}</h2>
+{% if avancement %}
+<section aria-labelledby="titre-avancement"><h2 class="titre-section" id="titre-avancement">Avancement par engin</h2>
+  <ul class="liste-verifs">
+    {% for l in avancement %}
+    <li class="verre carte carte-avancement">
+      <div class="carte-entete">
+        <h3 class="carte-titre">{% icone "engin" %} {{ l.engin|default:cis.nom }}</h3>
+        {% if l.faites == l.total %}{% etat "ok" "Terminé" %}{% elif l.retard %}{% etat "alerte" "En retard" %}{% else %}{% etat "a_faire" "En cours" %}{% endif %}
+      </div>
+      <progress class="avancement" max="{{ l.total }}" value="{{ l.faites }}" aria-label="{{ l.faites }} partie{{ l.faites|pluralize }} sur {{ l.total }}"></progress>
+      <ul class="liste-lignes">
+        {% for f in l.parties %}
+        <li class="ligne">
+          <a class="ligne-texte" href="{% if f.statut == 'signee' or not f.saisissable %}{% url 'verifications:fiche' f.uid %}{% else %}{% url 'verifications:saisie' f.uid %}{% endif %}">
+            <strong>{{ f.version.gabarit.nom }}</strong>
+            <span class="texte-doux">{{ f.poste_libelle }}{% if f.assignee_a %} · {{ f.assignee_a }}{% endif %}{% if f.creneau %} · {{ f.creneau.modele.code }}{% endif %}</span>
+          </a>
+          {% if f.statut == "signee" %}{% if f.nb_non_conformes %}{% etat "alerte" f.nb_non_conformes|stringformat:"d"|add:" NOK" %}{% else %}{% etat "ok" "Conforme" %}{% endif %}{% elif f.retard %}{% etat "alerte" "En retard" %}{% else %}{% etat "a_faire" "À faire" %}{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% else %}
+<section aria-labelledby="titre-autres"><h2 class="titre-section" id="titre-autres">Autres vérifications du centre</h2>
+  {% if de_garde %}<p class="texte-doux">Vous pouvez aussi faire celles de ces parties pour lesquelles vous êtes qualifié ; les autres restent en lecture seule.</p>{% endif %}
   <ul class="liste-verifs">
     {% for f in autres %}{% include "verifications/_carte_fiche.html" %}{% empty %}
       <li class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span><h3 class="carte-titre">Tout est à jour</h3><p class="texte-doux">Aucune autre vérification n'attend pour aujourd'hui.</p></li>
@@ -34,6 +66,7 @@
 <section aria-labelledby="titre-faites"><h2 class="titre-section" id="titre-faites">Faites aujourd'hui</h2>
   <ul class="liste-verifs">{% for f in faites %}{% include "verifications/_carte_fiche.html" %}{% endfor %}</ul>
 </section>
+{% endif %}
 {% endif %}
 
 {% if engins %}

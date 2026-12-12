@@ -1,0 +1,17 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Rapports RH — {{ cis.nom }}{% endblock %}
+{% block titre_page %}Ressources humaines{% endblock %}
+{% block contenu %}
+{% include "rh/_onglets.html" %}
+<section class="verre carte" aria-labelledby="t-rapports">
+  <h2 class="carte-titre" id="t-rapports">{% icone "telechargement" %} Rapports RH · {{ cis.nom }}</h2>
+  <p class="texte-doux">Données du jour, en Excel ou en PDF. Chaque édition est journalisée.</p>
+  <ul class="liste-lignes">
+    {% for r in rapports %}
+    <li class="ligne"><div class="ligne-texte"><strong>{{ r.titre }}</strong><span class="texte-doux">{{ r.description }}</span></div>
+      <div class="actions-page"><a class="bouton bouton--discret bouton--petit" href="{% url 'rh:rapport' r.cle 'xlsx' %}">{% icone "telechargement" %}Excel</a><a class="bouton bouton--discret bouton--petit" href="{% url 'rh:rapport' r.cle 'pdf' %}">{% icone "imprimer" %}PDF</a></div></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

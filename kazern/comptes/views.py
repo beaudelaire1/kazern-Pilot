@@ -8,7 +8,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import services
-from .forms import FormulaireCodeTOTP, FormulaireConnexion, FormulaireMotDePasse
+from .forms import FormulaireChangementImpose, FormulaireCodeTOTP, FormulaireConnexion, FormulaireMotDePasse
 from .middleware import CLE_2FA
 from .models import AppareilTOTP, Invitation
 from .perimetre import exige_double_authentification
@@ -55,6 +55,7 @@ def double_authentification(request):
             "enrolement": enrolement,
             "qr": services.qr_svg(appareil) if enrolement else "",
             "secret": appareil.secret if enrolement else "",
+            "lien_application": services.uri_totp(appareil) if enrolement else "",
             "obligatoire": exige_double_authentification(request.user),
             "next": _suivant(request),
         },
@@ -106,3 +107,28 @@ def invitation(request, jeton):
         messages.success(request, "Compte activé. Bienvenue !")
         return redirect("core:accueil")
     return render(request, "comptes/invitation.html", {"formulaire": formulaire, "utilisateur": invitation.utilisateur})
+
+
+@login_required
+def changer_mot_de_passe(request):
+    """Changement imposé à la première connexion d'un compte créé avec un mot de passe provisoire."""
+    from django.contrib.auth import update_session_auth_hash
+
+    from kazern.audit.models import EvenementAudit
+    from kazern.audit.services import journaliser
+
+    utilisateur = request.user
+    if not utilisateur.doit_changer_mot_de_passe:
+        return redirect("core:accueil")
+    formulaire = FormulaireChangementImpose(utilisateur, request.POST or None)
+    if request.method == "POST" and formulaire.is_valid():
+        utilisateur.set_password(formulaire.cleaned_data["mot_de_passe"])
+        utilisateur.doit_changer_mot_de_passe = False
+        utilisateur.save(update_fields=["password", "doit_changer_mot_de_passe"])
+        update_session_auth_hash(request, utilisateur)
+        journaliser(
+            EvenementAudit.Action.MODIFICATION, acteur=utilisateur, objet=utilisateur, apres={"mot_de_passe": "changé"}
+        )
+        messages.success(request, "Mot de passe enregistré. Bienvenue !")
+        return redirect("core:accueil")
+    return render(request, "comptes/changer_mot_de_passe.html", {"formulaire": formulaire})

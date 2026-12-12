@@ -1,11 +1,29 @@
+{% load kazern %}
 {% for agent in agents %}
-<tr>
-  <td><a class="lien-fort" href="{% url 'personnel:fiche' agent.uid %}">{{ agent.nom|upper }} {{ agent.prenom }}</a><span class="texte-doux bloc">{% if agent.grade %}{{ agent.grade }} · {% endif %}{{ agent.matricule }}</span></td>
-  <td><span class="puce" title="{{ agent.get_statut_display }}">{{ agent.statut|upper }}</span></td>
-  <td>{% for a in agent.affectations.all %}{% if not a.fin %}<span class="puce{% if a.principale %} puce--forte{% endif %}">{{ a.cis.nom }}</span>{% endif %}{% endfor %}</td>
-  <td class="cellule-puces">{% for c in agent.competences.all %}{% if not c.suspendue %}<span class="puce">{{ c.competence.code }}</span>{% endif %}{% endfor %}</td>
-  {% if voir_coordonnees %}<td class="chiffres">{{ agent.telephone|default:"—" }}</td>{% endif %}
-</tr>
+<li class="verre carte carte-agent">
+  <div class="carte-agent-entete">
+    {% avatar agent "grand" %}
+    <div class="carte-agent-identite">
+      <h2 class="carte-agent-nom">{{ agent.nom|upper }} <span>{{ agent.prenom }}</span></h2>
+      <p class="carte-agent-grade">{{ agent.grade|default:"Grade non renseigné" }}</p>
+      <p class="texte-doux chiffres">{{ agent.matricule }}</p>
+    </div>
+  </div>
+  <ul class="carte-agent-puces" aria-label="Statut et affectation">
+    <li><span class="puce puce--forte">{{ agent.get_statut_display }}</span></li>
+    {% for a in agent.affectations.all %}{% if not a.fin %}<li><span class="puce">{{ a.cis.nom }}</span></li>{% endif %}{% endfor %}
+  </ul>
+  {% with actives=agent.competences.all %}
+  <ul class="carte-agent-puces" aria-label="Compétences">
+    {% for c in actives %}{% if not c.suspendue and forloop.counter <= 5 %}<li><span class="puce">{{ c.competence.code }}</span></li>{% endif %}{% endfor %}
+    {% if actives|length > 5 %}<li><span class="puce puce--discrete">+{{ actives|length|add:"-5" }}</span></li>{% endif %}
+  </ul>
+  {% endwith %}
+  <div class="carte-agent-pied">
+    {% if agent.voir_coordonnees and agent.telephone %}<a class="bouton bouton--discret bouton--petit chiffres" href="tel:{{ agent.telephone }}">{{ agent.telephone }}</a>{% endif %}
+    <a class="bouton bouton--principal bouton--petit" href="{% url 'personnel:fiche' agent.uid %}" aria-label="Voir la fiche de {{ agent.prenom }} {{ agent.nom }}">{% icone "identite" %}Voir la fiche</a>
+  </div>
+</li>
 {% empty %}
-<tr><td colspan="5"><p class="vide">Aucun agent ne correspond. Modifiez les filtres{% if peut_creer %} ou créez une fiche avec « Nouvel agent »{% endif %}.</p></td></tr>
+<li class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "personnes" %}</span><h2 class="carte-titre">Aucun agent ne correspond</h2><p class="texte-doux">Modifiez la recherche ou les filtres{% if peut_creer %}, ou créez une fiche avec « Nouvel agent »{% endif %}.</p></li>
 {% endfor %}

@@ -1,0 +1,1 @@
+Votre compte {{ nom_instance }} est prêt

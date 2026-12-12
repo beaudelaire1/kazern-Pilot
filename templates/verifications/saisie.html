@@ -11,7 +11,7 @@
   <div class="saisie-entete">
     <span class="carte-verif-icone" aria-hidden="true">{% icone "engin" %}</span>
     <div>
-      <p class="surtitre">{{ version.gabarit.nom }} · v{{ version.numero }}</p>
+      <p class="surtitre">{{ version.gabarit.nom }} · {% if fiche %}{{ fiche.poste_libelle }}{% else %}{{ version.gabarit.poste_libelle }}{% endif %} · v{{ version.numero }}</p>
       <h2 class="titre-section" id="titre-saisie">{{ engin.indicatif|default:"Vérification" }}</h2>
       {% if fiche %}<p class="texte-doux">{% if fiche.creneau %}Garde {{ fiche.creneau.modele.code }} · {% endif %}{% if fiche.echeance %}à faire avant {{ fiche.echeance|time:"H:i" }}{% endif %}{% if fiche.assignee_a %} · {{ fiche.assignee_a }}{% endif %}</p>{% else %}<p class="texte-doux">Vérification ponctuelle</p>{% endif %}
     </div>
@@ -28,10 +28,11 @@
         <h3 class="carte-titre" id="etape-{{ s.id }}"><span class="pastille-code">{{ forloop.counter }}/{{ donnees.sections|length }}</span> {{ s.titre }}</h3>
         <button class="bouton bouton--discret bouton--petit" type="button" data-tout-conforme>{% icone "coche" %}<span>Tout conforme</span></button>
       </div>
+      {% if s.illustration %}<img class="vignette-saisie" src="{% url 'materiel:photo' s.illustration %}" alt="Emplacement : {{ s.titre }}" loading="lazy">{% endif %}
       {% for e in s.elements %}
       <fieldset class="point{% if e.critique %} point--critique{% endif %}" data-element="{{ e.id }}" data-type="{{ e.type }}">
-        <legend class="point-libelle">{{ e.libelle }}{% if e.critique %} <span class="puce puce--critique">{% icone "alerte" %}Critique</span>{% endif %}</legend>
-        {% if e.aide %}<p class="champ-aide">{{ e.aide }}</p>{% endif %}
+        <legend class="point-libelle">{{ e.libelle }}{% if e.aide %} {% infobulle e.aide "Aide : "|add:e.libelle %}{% endif %}{% if e.critique %} <span class="puce puce--critique">{% icone "alerte" %}Critique</span>{% endif %}</legend>
+        {% if e.illustration %}<img class="vignette-materiel" src="{% url 'materiel:photo' e.illustration %}" alt="Photo : {{ e.libelle }}" loading="lazy" width="56" height="56">{% endif %}
         {% if e.type == "etat" %}
           <div class="choix-etat" role="radiogroup">
             <label class="choix choix--ok"><input type="radio" name="{{ e.id }}-etat" value="ok"><span>{% icone "coche" %}OK</span></label>
@@ -75,7 +76,7 @@
       <div data-resume></div>
       <label class="case"><input type="checkbox" data-geoloc> Joindre ma position (facultatif)</label>
       <div class="zone-signature">
-        <p class="champ-aide" id="aide-signature">Signez avec le doigt dans le cadre. Une fois signée, la fiche n'est plus modifiable.</p>
+        <p class="champ-entete"><strong>Signature</strong> {% infobulle "Signez avec le doigt dans le cadre. Une fois signée, la fiche n'est plus modifiable." "Aide : signature" "aide-signature" %}</p>
         <canvas class="signature" width="600" height="200" data-signature aria-describedby="aide-signature" role="img" aria-label="Zone de signature"></canvas>
         <button class="bouton bouton--discret bouton--petit" type="button" data-effacer-signature>{% icone "croix" %}<span>Effacer</span></button>
       </div>

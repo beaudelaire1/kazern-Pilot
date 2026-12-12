@@ -1,0 +1,8 @@
+<details class="verre carte volet">
+  <summary class="carte-titre">Champs de fusion disponibles</summary>
+  <p class="texte-doux">Écrivez le champ entre doubles accolades, par exemple <code>{% templatetag openvariable %}agent.nom{% templatetag closevariable %}</code>. Il est remplacé à l'aperçu, et figé à la signature. Un champ sans valeur empêche la signature.</p>
+  <table class="table">
+    <thead><tr><th scope="col">Champ</th><th scope="col">Valeur</th><th scope="col">Exemple</th></tr></thead>
+    <tbody>{% for c in champs_fusion %}<tr><td><code>{% templatetag openvariable %}{{ c.cle }}{% templatetag closevariable %}</code></td><td>{{ c.libelle }}</td><td class="texte-doux">{{ c.exemple }}</td></tr>{% endfor %}</tbody>
+  </table>
+</details>

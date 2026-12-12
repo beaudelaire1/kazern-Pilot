@@ -1,0 +1,14 @@
+{% load kazern %}
+<form class="photo-agent" method="post" enctype="multipart/form-data" action="{% url 'personnel:changer_photo' agent.uid %}" data-photo-agent>
+  {% csrf_token %}
+  {% if retour %}<input type="hidden" name="retour" value="{{ retour }}">{% endif %}
+  {% avatar agent %}
+  <div class="formulaire">
+    <label class="bouton bouton--discret">{% icone "televersement" %}<span>{% if agent.photo_maj %}Changer la photo{% else %}Ajouter une photo{% endif %}</span><input class="sr-only" type="file" name="photo" accept="image/jpeg,image/png" capture="user" data-photo-fichier></label>
+    {% infobulle "JPEG ou PNG. La photo est recadrée au carré, réduite, et ses métadonnées (lieu, appareil) sont retirées. Elle n'est visible que de vous, de vos chefs et des RH." "Aide : photo" %}
+    <div class="actions-formulaire">
+      <button class="bouton bouton--principal" type="submit" name="action" value="enregistrer">{% icone "coche" %}Enregistrer</button>
+      {% if agent.photo_maj %}<button class="bouton bouton--discret" type="submit" name="action" value="retirer" formnovalidate>{% icone "croix" %}Retirer</button>{% endif %}
+    </div>
+  </div>
+</form>

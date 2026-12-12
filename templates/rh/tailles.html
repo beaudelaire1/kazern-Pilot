@@ -1,0 +1,15 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Tailles — {{ agent }}{% endblock %}
+{% block titre_page %}{% if soi %}Mes tenues{% else %}Personnel{% endif %}{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% if retour == 'mes_tenues' %}{% url 'rh:mes_tenues' %}{% else %}{% url 'personnel:fiche' agent.uid %}{% endif %}">{% icone "fleche-gauche" %}Retour</a>
+<section class="verre carte" aria-labelledby="t-tailles">
+  <h2 class="carte-titre" id="t-tailles">{% icone "utilisateur" %} Tailles de {{ agent.nom|upper }} {{ agent.prenom }}</h2>
+  <p class="texte-doux">Reprises dans les demandes de tenue et pour préparer les commandes.</p>
+  <form class="formulaire formulaire--grille" method="post" novalidate>{% csrf_token %}<input type="hidden" name="retour" value="{{ retour }}">
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Enregistrer</button></div>
+  </form>
+</section>
+{% endblock %}

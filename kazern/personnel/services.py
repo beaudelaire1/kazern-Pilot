@@ -9,13 +9,19 @@ from django.utils import timezone
 from kazern.audit.models import EvenementAudit
 from kazern.audit.services import journaliser
 from kazern.comptes.models import Role
-from kazern.comptes.perimetre import a_role
 from kazern.core.chiffrement import chiffrer_octets, dechiffrer_octets
 
+from . import selectors
 from .models import Agent, Aptitude, Document, StatutAptitude
 
 TAILLE_MAX_DOCUMENT = 10 * 1024 * 1024
 TYPES_DOCUMENTS = {"application/pdf", "image/jpeg", "image/png"}
+# Signature des premiers octets : le type annoncé par le navigateur ne suffit pas.
+SIGNATURES = {
+    "application/pdf": (b"%PDF-",),
+    "image/jpeg": (b"\xff\xd8\xff",),
+    "image/png": (b"\x89PNG\r\n\x1a\n",),
+}
 
 
 def instantane(agent: Agent) -> dict:
@@ -33,8 +39,10 @@ def instantane(agent: Agent) -> dict:
 
 @transaction.atomic
 def enregistrer_agent(agent: Agent, acteur, avant: dict | None = None) -> Agent:
-    agent.full_clean()
     creation = agent.pk is None
+    if not creation and not selectors.peut_gerer(acteur, agent):
+        raise PermissionError("Gestion RH hors périmètre.")
+    agent.full_clean()
     agent.save()
     journaliser(
         EvenementAudit.Action.CREATION if creation else EvenementAudit.Action.MODIFICATION,
@@ -51,7 +59,7 @@ def saisir_aptitude(
     agent: Agent, acteur, *, statut, decide_le, valide_jusqu_au=None, prochaine_visite=None, fonctions_interdites=()
 ) -> Aptitude:
     """Saisie réservée au référent aptitude (spec 2.2). Restrictions = fonctions interdites, jamais un diagnostic."""
-    if not a_role(acteur, [Role.REFERENT_APTITUDE]):
+    if not selectors.peut_agir_sur_agent(acteur, agent, [Role.REFERENT_APTITUDE]):
         raise PermissionError("Seul le référent aptitude peut saisir une décision d'aptitude.")
     if statut not in StatutAptitude.values:
         raise ValidationError("Statut d'aptitude inconnu.")
@@ -71,12 +79,16 @@ def saisir_aptitude(
 
 
 def deposer_document(agent: Agent, acteur, fichier, *, type, titre, date_document=None, echeance=None) -> Document:
+    if not selectors.peut_gerer(acteur, agent):
+        raise PermissionError("Dépôt de document hors périmètre RH.")
     if fichier.size > TAILLE_MAX_DOCUMENT:
         raise ValidationError("Fichier trop lourd : 10 Mo au maximum.")
     type_mime = fichier.content_type or mimetypes.guess_type(fichier.name)[0] or ""
     if type_mime not in TYPES_DOCUMENTS:
         raise ValidationError("Format refusé : déposez un PDF, un JPEG ou un PNG.")
     contenu = fichier.read()
+    if not contenu.startswith(SIGNATURES[type_mime]):
+        raise ValidationError("Le contenu du fichier ne correspond pas à son format (PDF, JPEG ou PNG).")
     document = Document.objects.create(
         agent=agent,
         type=type,
@@ -94,6 +106,10 @@ def deposer_document(agent: Agent, acteur, fichier, *, type, titre, date_documen
 
 
 def lire_document(document: Document, acteur) -> bytes:
+    agent = document.agent
+    est_soi = selectors.peut_voir(acteur, agent, None) and agent.utilisateur_id == acteur.pk
+    if not (selectors.peut_gerer(acteur, agent) or est_soi):
+        raise PermissionError("Lecture de document hors périmètre.")
     journaliser(EvenementAudit.Action.CONSULTATION, acteur=acteur, objet=document)
     return dechiffrer_octets(bytes(document.contenu_chiffre))
 

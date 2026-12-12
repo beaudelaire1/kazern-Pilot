@@ -15,9 +15,12 @@
     {% if engin.statut != "en_service" and engin.motif_indisponibilite %}<p class="texte-doux">{{ engin.motif_indisponibilite }}{% if engin.retour_prevu %} · retour prévu le {{ engin.retour_prevu|date:"d/m/Y" }}{% endif %}</p>{% endif %}
   </div>
   <div class="actions-page">
+    {% if acces_verifications %}
     <a class="bouton bouton--principal" href="{% url 'verifications:engin' engin.pk %}">{% icone "liste" %}Vérifier l'engin</a>
     <form method="post" action="{% url 'verifications:apres_intervention' engin.pk %}">{% csrf_token %}<button class="bouton bouton--discret" type="submit">{% icone "flamme" %}Vérification après intervention</button></form>
-    <a class="bouton bouton--discret" href="{% url 'materiel:nouvelle_anomalie' %}?cis={{ engin.cis_id }}&engin={{ engin.pk }}">{% icone "alerte" %}Signaler une anomalie</a>
+    {% endif %}
+    {% if not pilote_centre %}<a class="bouton bouton--discret" href="{% url 'materiel:nouvelle_anomalie' %}?cis={{ engin.cis_id }}&engin={{ engin.pk }}">{% icone "alerte" %}Signaler une anomalie</a>{% endif %}
+    <a class="bouton bouton--discret" href="{% url 'materiel:arborescence' 'engin' engin.pk %}">{% icone "boite" %}Matériel embarqué</a>
   </div>
 </section>
 
@@ -76,7 +79,7 @@
     <h3 class="carte-titre">Dernières vérifications</h3>
     <ul class="liste-lignes">
       {% for f in fiches %}
-        <li class="ligne"><a class="ligne-texte" href="{% url 'verifications:fiche' f.uid %}"><strong>{{ f.version.gabarit.nom }}</strong><span class="texte-doux">{{ f.prevue_le|date:"D d/m" }}{% if f.assignee_a %} · {{ f.assignee_a }}{% endif %}</span></a>
+        <li class="ligne">{% if acces_verifications %}<a class="ligne-texte" href="{% url 'verifications:fiche' f.uid %}">{% else %}<span class="ligne-texte">{% endif %}<strong>{{ f.version.gabarit.nom }}</strong><span class="texte-doux">{{ f.prevue_le|date:"D d/m" }}{% if f.assignee_a %} · {{ f.assignee_a }}{% endif %}</span>{% if acces_verifications %}</a>{% else %}</span>{% endif %}
           {% if f.statut == "signee" %}{% if f.nb_non_conformes %}{% etat "alerte" f.nb_non_conformes|stringformat:"d"|add:" NOK" %}{% else %}{% etat "ok" "Conforme" %}{% endif %}{% else %}{% etat f.statut f.get_statut_display %}{% endif %}</li>
       {% empty %}<li class="vide">Aucune vérification enregistrée.</li>{% endfor %}
     </ul>

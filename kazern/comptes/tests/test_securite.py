@@ -79,6 +79,23 @@ def test_role_sensible_impose_la_double_authentification(client, django_user_mod
     assert appareil.est_actif
 
 
+def test_qr_totp_redimensionnable_et_stable_au_rechargement(client, django_user_model, organisation):
+    u = django_user_model.objects.create_user("chef2", password=MDP)
+    Habilitation.objects.create(utilisateur=u, role=Role.CHEF_CENTRE, cis=organisation["a"])
+    client.post(reverse("comptes:connexion"), {"username": "chef2", "password": MDP})
+    page = client.get(reverse("comptes:double_authentification")).content.decode()
+    # viewBox sans width/height figés : le CSS peut réduire le QR sans le rogner.
+    assert "<svg viewBox=" in page and '<svg width="' not in page
+    secret = AppareilTOTP.objects.get(utilisateur=u).secret
+    # Sur le téléphone qui affiche la page, impossible de scanner : lien direct vers l'application.
+    assert 'href="otpauth://totp/' in page and f"secret={secret}" in page
+    # Recharger la page après le scan ne doit pas changer le secret déjà enregistré par l'application.
+    client.get(reverse("comptes:double_authentification"))
+    assert AppareilTOTP.objects.get(utilisateur=u).secret == secret
+    reponse = client.post(reverse("comptes:double_authentification"), {"code": totp.code_courant(secret)})
+    assert reponse.status_code == 302
+
+
 def test_secret_totp_chiffre_en_base(django_user_model):
     from django.db import connection
 

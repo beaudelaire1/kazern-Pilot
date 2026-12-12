@@ -1,0 +1,32 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Émargement — {{ session.intitule }}{% endblock %}
+{% block titre_page %}Ressources humaines{% endblock %}
+{% block contenu %}
+{% include "rh/_onglets.html" %}
+<a class="lien-retour" href="{% url 'rh:session' session.uid %}">{% icone "fleche-gauche" %}{{ session.intitule }}</a>
+<section class="verre carte" aria-labelledby="t-emargement">
+  <div class="carte-entete">
+    <h2 class="carte-titre" id="t-emargement">{% icone "coche" %} Émargement du {{ seance.debut|date:"l d/m/Y" }}, {{ seance.debut|time:"H:i" }} – {{ seance.fin|time:"H:i" }}</h2>
+    {% if pointee %}{% etat "ok" "Émargée" %}{% else %}{% etat "a_faire" "À émarger" %}{% endif %}
+  </div>
+  {% if not commencee %}
+  <p class="note-info">{% icone "info" %} Cette séance n'a pas encore commencé : l'émargement s'ouvre à son début.</p>
+  {% elif session.etat != "prevue" %}
+  <ul class="liste-lignes">{% for i, present in lignes %}<li class="ligne"><div class="ligne-texte"><strong>{{ i.agent.nom|upper }} {{ i.agent.prenom }}</strong></div>{% if present %}{% etat "ok" "Présent" %}{% elif present is False %}{% etat "alerte" "Absent" %}{% else %}{% etat "inactif" "Non pointé" %}{% endif %}</li>{% endfor %}</ul>
+  {% else %}
+  <form method="post" action="{% url 'rh:action_session' session.uid 'emarger' %}">{% csrf_token %}
+    <input type="hidden" name="seance" value="{{ seance.pk }}">
+    <p class="texte-doux">Cochez les présents ; les autres inscrits seront notés absents à cette séance. Corrigeable jusqu'à la clôture de la session.</p>
+    <ul class="liste-lignes">
+      {% for i, present in lignes %}
+      <li class="ligne"><label class="ligne-texte"><span><input type="checkbox" name="presents" value="{{ i.agent_id }}"{% if present or present is None %} checked{% endif %}> <strong>{{ i.agent.nom|upper }} {{ i.agent.prenom }}</strong></span><span class="texte-doux">{{ i.agent.grade|default:"" }}</span></label>
+        {% if present is False %}{% etat "alerte" "Noté absent" %}{% endif %}</li>
+      {% empty %}<li class="etat-vide"><p class="texte-doux">Aucun inscrit.</p></li>
+      {% endfor %}
+    </ul>
+    {% if lignes %}<button class="bouton bouton--principal" type="submit">{% icone "coche" %}Enregistrer l'émargement</button>{% endif %}
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

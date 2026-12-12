@@ -1,0 +1,6 @@
+{% load kazern %}
+<a class="lien-retour" href="{% url 'parametrage:index' %}">{% icone "fleche-gauche" %}Paramétrage</a>
+<div class="barre-outils">
+  {% if cis %}{% include "planning/_choix_cis.html" %}{% endif %}
+  {% if ref.aide %}<p class="note-info texte-doux">{% icone "alerte" %}<span>{{ ref.aide }}</span></p>{% endif %}
+</div>

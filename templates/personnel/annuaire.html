@@ -28,12 +28,5 @@
     {% endif %}
   </div>
 </div>
-<section class="verre carte carte--table">
-  <div class="table-defilante">
-    <table class="table">
-      <thead><tr><th scope="col">Agent</th><th scope="col">Statut</th><th scope="col">Affectations</th><th scope="col">Compétences</th>{% if voir_coordonnees %}<th scope="col">Téléphone</th>{% endif %}</tr></thead>
-      <tbody id="lignes-annuaire">{% include "personnel/_annuaire_lignes.html" %}</tbody>
-    </table>
-  </div>
-</section>
+<ul class="grille-agents" id="lignes-annuaire" aria-live="polite">{% include "personnel/_annuaire_lignes.html" %}</ul>
 {% endblock %}

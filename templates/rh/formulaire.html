@@ -1,0 +1,17 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}{{ titre }} — RH{% endblock %}
+{% block titre_page %}Ressources humaines{% endblock %}
+{% block contenu %}
+{% include "rh/_onglets.html" %}
+<a class="lien-retour" href="{{ retour }}">{% icone "fleche-gauche" %}Retour</a>
+<section class="verre carte" aria-labelledby="titre-formulaire">
+  <h2 class="carte-titre" id="titre-formulaire">{{ titre }}</h2>
+  <form class="formulaire formulaire--grille" method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/formulaire.html" %}
+    <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Enregistrer</button>
+      <a class="bouton bouton--discret" href="{{ retour }}">Annuler</a></div>
+  </form>
+</section>
+{% endblock %}
