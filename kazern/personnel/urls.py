@@ -23,4 +23,5 @@ urlpatterns = [
     path("<uuid:uid>/documents/<int:pk>/", views.telecharger_document, name="document"),
     path("<uuid:uid>/inviter/", views.inviter_agent, name="inviter"),
     path("<uuid:uid>/ajouter/<slug:nature>/", views.ajouter, name="ajouter"),
+    path("<uuid:uid>/<slug:nature>/<int:pk>/<slug:action>/", views.corriger, name="corriger"),
 ]

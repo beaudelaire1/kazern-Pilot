@@ -676,6 +676,13 @@
   .poste-actions { display: flex; align-items: center; gap: 0.25rem; }
   .bouton-icone--fort { background: var(--verre-fond-plein); border: 1px solid var(--verre-bord); box-shadow: var(--verre-ombre); }
   .poste--vide .bouton-icone--fort { background: var(--color-brand-600); color: #fff; }
+  .menu-actions { position: relative; margin-left: auto; }
+  .menu-actions > summary { list-style: none; cursor: pointer; }
+  .menu-actions > summary::-webkit-details-marker { display: none; }
+  .menu-actions-liste { position: absolute; right: 0; z-index: 20; display: flex; flex-direction: column; min-width: 15rem; margin-top: 0.3rem; padding: 0.35rem; border-radius: 0.75rem; background: var(--verre-fond-plein); border: 1px solid var(--verre-bord); box-shadow: var(--verre-ombre); }
+  .menu-actions-liste a { padding: 0.6rem 0.8rem; border-radius: 0.5rem; text-decoration: none; color: inherit; }
+  .menu-actions-liste a:hover, .menu-actions-liste a:focus-visible { background: var(--ok-doux, rgb(0 0 0 / 0.06)); }
+  .sous-titre-carte { margin: 1rem 0 0.4rem; font-size: 0.95rem; font-weight: 700; }
   .bouton--petit { min-height: 2.75rem; padding: 0.4rem 0.8rem; font-size: 0.88rem; }
   .panneau-candidats { scroll-margin-top: 5rem; }
   .liste-candidats { display: flex; flex-direction: column; gap: 0.5rem; }
