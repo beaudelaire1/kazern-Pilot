@@ -30,13 +30,14 @@ from kazern.comptes.models import Habilitation, Role
 from kazern.notifications.models import Notification
 from kazern.notifications.services import notifier
 from kazern.organisation.selectors import valeur_parametre
+from kazern.organisation.valeurs_par_defaut import defaut
 
 from . import selectors
 from .models import AffectationGarde, Confirmation, JetonConfirmation, Planning
 
-DELAI_JOURS_DEFAUT = 5
+DELAI_JOURS_DEFAUT = defaut("confirmation.delai_jours")
 DELAI_JOURS_MIN, DELAI_JOURS_MAX = 1, 5
-RELANCE_HEURES_DEFAUT = 6
+RELANCE_HEURES_DEFAUT = defaut("confirmation.relance_heures")
 ACTIONS = ("oui", "non")
 
 

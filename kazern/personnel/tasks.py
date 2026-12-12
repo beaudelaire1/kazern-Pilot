@@ -8,6 +8,7 @@ from kazern.comptes.models import Habilitation, Role
 from kazern.notifications.services import notifier
 from kazern.organisation.models import CIS
 from kazern.organisation.selectors import valeur_parametre
+from kazern.organisation.valeurs_par_defaut import defaut
 
 from . import services
 from .selectors import agents_du_cis, echeances
@@ -24,7 +25,10 @@ def alerter_echeances() -> int:
     jour = timezone.localdate()
     total = 0
     for cis in CIS.objects.filter(actif=True).select_related("groupement"):
-        paliers = sorted(valeur_parametre("echeances.paliers_jours", cis, jour, defaut=[90, 60, 30]), reverse=True)
+        paliers = sorted(
+            valeur_parametre("echeances.paliers_jours", cis, jour, defaut=defaut("echeances.paliers_jours")),
+            reverse=True,
+        )
         gestionnaires = [
             h.utilisateur
             for h in Habilitation.objects.filter(role=Role.GESTIONNAIRE_RH).select_related("utilisateur")
