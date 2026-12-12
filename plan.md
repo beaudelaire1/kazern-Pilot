@@ -510,3 +510,25 @@ corrigé, le cache porte l'empreinte du contenu (`core/tests/test_socle.py::test
 - [x] B7 `noindex` sur toutes les réponses (en-tête et meta) — **terminée**, test dans `core/tests/test_socle.py`.
 - [x] B8 N+1 du module RH et de « Mes compétences » — **terminée** (voir § 3.2).
 - [ ] B9 Compte télé dédié pour l'écran de remise (rôle « Écran de remise » limité à `/kiosque/`, session longue paramétrable, pas de TOTP avec mesures compensatoires, révocation en un clic, compte `ecran` de démo) — **reporté à la demande de l'utilisateur** (2026-12-10). D'ici là, l'écran de remise exige un compte habituel connecté.
+
+
+## Reprise G0/G1 — 12 décembre 2026 (audit / RF / tâches)
+
+- T04 [*] : base de travail main à `305597bd2930ee0ee3764c4751710d85e3ec5028`.
+  Ancêtre commun `a633779679a1c3db85a69cad4209776a10e40954` ; divergence 32/1.
+  Le seul fichier exclusif Claude, `donnees/armement_type_matoury.json`, a le même blob
+  `5eda5e80a301d44dea9fa1220dd31fb2497a55b7` que `kazern/materiel/donnees/armement_type_matoury.json`
+  sur main. Pas de fusion nécessaire pour cet apport. Branche par défaut et politique CI inchangées ;
+  désignation canonique définitive à confirmer.
+- T12 [*] / A02 / RF-02 CA-02a : annotation de la visibilité des coordonnées par agent,
+  partagée entre annuaire complet, fragment HTMX et export personnel Excel. Fiche/PDF conservent
+  le contrôle individuel. L'administration seule ne démasque pas les coordonnées : rôle métier
+  requis sur le CIS ou consultation personnelle ; gouvernance à confirmer en V02.
+- T13 [*] / A03 / RF-02 CA-02b : droit de gestion RH et saisie d'aptitude évalués sur le
+  périmètre de l'agent, sans exception de gestion pour soi ; contrôle des services de modification,
+  dépôt et aptitude. Déclaration personnelle d'absence conservée.
+- Preuves : tests de régression ajoutés dans `kazern/personnel/tests/test_cloisonnement.py`.
+  Tests non exécutés : environnement de checkout inaccessible depuis la session et CI bloquée
+  par la facturation selon le porteur. Aucun résultat de recette ni statut [v] revendiqué.
+  T05/T06 restent ouverts ; poursuivre T14/T15 et vérifier tous les autres chemins d'écriture,
+  les droits administratifs, les règles historiques et la matrice V02.

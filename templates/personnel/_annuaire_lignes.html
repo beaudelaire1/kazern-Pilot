@@ -20,7 +20,7 @@
   </ul>
   {% endwith %}
   <div class="carte-agent-pied">
-    {% if voir_coordonnees and agent.telephone %}<a class="bouton bouton--discret bouton--petit chiffres" href="tel:{{ agent.telephone }}">{{ agent.telephone }}</a>{% endif %}
+    {% if agent.voir_coordonnees and agent.telephone %}<a class="bouton bouton--discret bouton--petit chiffres" href="tel:{{ agent.telephone }}">{{ agent.telephone }}</a>{% endif %}
     <a class="bouton bouton--principal bouton--petit" href="{% url 'personnel:fiche' agent.uid %}" aria-label="Voir la fiche de {{ agent.prenom }} {{ agent.nom }}">{% icone "identite" %}Voir la fiche</a>
   </div>
 </li>

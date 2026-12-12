@@ -169,7 +169,8 @@ def exporter(request, cle):
         raise Http404("Export inconnu")
     ctx = _contexte(request)
     mois = exports.mois_demande(request.GET.get("mois"))
-    entetes, lignes = definition.produire([c.pk for c in ctx.centres.values()], ctx.sdis, mois)
+    options = {"utilisateur": request.user} if cle == "personnel" else {}
+    entetes, lignes = definition.produire([c.pk for c in ctx.centres.values()], ctx.sdis, mois, **options)
     journaliser(
         EvenementAudit.Action.CONSULTATION,
         acteur=request.user,

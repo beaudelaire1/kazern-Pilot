@@ -58,10 +58,8 @@ def annuaire(request):
         agents = agents.filter(competences__competence_id=competence, competences__suspendue=False)
     if cis := request.GET.get("cis"):
         agents = agents.filter(affectations__cis_id=cis)
-    voir_coordonnees = a_role(request.user, selectors.ROLES_COORDONNEES)
     contexte = {
-        "agents": agents.distinct()[:300],
-        "voir_coordonnees": voir_coordonnees,
+        "agents": selectors.annoter_droit_coordonnees(agents.distinct(), request.user)[:300],
         "statuts": Statut.choices,
         "competences": Competence.objects.filter(sdis=sdis_de_l_instance(), active=True),
         "centres": cis_du_perimetre(cis_ids),
@@ -98,8 +96,7 @@ def _contexte_fiche(request, agent) -> dict:
         "voir_coordonnees": voir_coordonnees,
         "voir_aptitude": voir_aptitude,
         "aptitude": aptitude,
-        "saisir_aptitude": a_role(request.user, [Role.REFERENT_APTITUDE])
-        and selectors.peut_voir(request.user, agent, [Role.REFERENT_APTITUDE]),
+        "saisir_aptitude": selectors.peut_agir_sur_agent(request.user, agent, [Role.REFERENT_APTITUDE]),
         "peut_gerer": selectors.peut_gerer(request.user, agent),
         "competences": competences,
         "affectations": agent.affectations.select_related("cis"),
@@ -269,6 +266,8 @@ def ajouter(request, uid, nature):
 @login_required
 def saisir_aptitude(request, uid):
     agent = _agent(request, uid, [Role.REFERENT_APTITUDE])
+    if not selectors.peut_agir_sur_agent(request.user, agent, [Role.REFERENT_APTITUDE]):
+        refuser(request, "saisie d'aptitude hors périmètre", agent)
     formulaire = forms.FormulaireAptitude(request.POST or None)
     if request.method == "POST" and formulaire.is_valid():
         try:

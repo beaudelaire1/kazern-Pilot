@@ -27,7 +27,9 @@ def _centre_principal(agent) -> str:
     return affectation.cis.code if affectation else ""
 
 
-def personnel(cis_ids, sdis, mois):
+def personnel(cis_ids, sdis, mois, *, utilisateur=None):
+    from kazern.personnel.selectors import annoter_droit_coordonnees
+
     entetes = [
         "Matricule",
         "Nom",
@@ -50,14 +52,14 @@ def personnel(cis_ids, sdis, mois):
             a.get_statut_display(),
             a.grade.libelle if a.grade else "",
             _centre_principal(a),
-            a.email_personnel,
-            a.telephone,
+            a.email_personnel if a.voir_coordonnees else "",
+            a.telephone if a.voir_coordonnees else "",
             a.date_entree,
             a.date_sortie,
             a.utilisateur.username if a.utilisateur else "",
             "oui" if a.actif else "non",
         ]
-        for a in _agents(cis_ids).order_by("nom", "prenom")
+        for a in annoter_droit_coordonnees(_agents(cis_ids), utilisateur).order_by("nom", "prenom")
     ]
     return entetes, lignes
 

@@ -3,11 +3,11 @@
 from datetime import date
 
 from dateutil.relativedelta import relativedelta
-from django.db.models import Q, QuerySet
+from django.db.models import BooleanField, Case, Exists, OuterRef, Q, QuerySet, Value, When
 from django.utils import timezone
 
 from kazern.comptes.models import Role
-from kazern.comptes.perimetre import a_role, cis_accessibles
+from kazern.comptes.perimetre import cis_accessibles
 
 from .models import AffectationCIS, Agent, Aptitude
 
@@ -47,18 +47,44 @@ def cis_de_l_agent(agent: Agent, a_la_date: date | None = None) -> set[int]:
     )
 
 
+def _compte_actif(utilisateur) -> bool:
+    return bool(getattr(utilisateur, "is_authenticated", False) and utilisateur.is_active)
+
+
+def peut_agir_sur_agent(utilisateur, agent: Agent, roles) -> bool:
+    """Habilitation datée sur un CIS de l'agent, sans exception pour sa propre fiche."""
+    return _compte_actif(utilisateur) and bool(cis_de_l_agent(agent) & cis_accessibles(utilisateur, roles))
+
+
 def peut_voir(utilisateur, agent: Agent, roles) -> bool:
-    if agent.utilisateur_id == utilisateur.id:
-        return True
-    return bool(cis_de_l_agent(agent) & cis_accessibles(utilisateur, roles))
+    if not _compte_actif(utilisateur):
+        return False
+    return agent.utilisateur_id == utilisateur.id or peut_agir_sur_agent(utilisateur, agent, roles)
 
 
 def peut_voir_coordonnees(utilisateur, agent: Agent) -> bool:
-    return agent.utilisateur_id == utilisateur.id or peut_voir(utilisateur, agent, ROLES_COORDONNEES)
+    return peut_voir(utilisateur, agent, ROLES_COORDONNEES)
+
+
+def annoter_droit_coordonnees(agents: QuerySet[Agent], utilisateur) -> QuerySet[Agent]:
+    """Même politique que la fiche, en une requête pour les listes et exports."""
+    if not _compte_actif(utilisateur):
+        return agents.annotate(voir_coordonnees=Value(False, output_field=BooleanField()))
+    jour = timezone.localdate()
+    affectations = AffectationCIS.objects.filter(
+        agent_id=OuterRef("pk"), cis_id__in=cis_accessibles(utilisateur, ROLES_COORDONNEES), debut__lte=jour
+    ).filter(Q(fin__isnull=True) | Q(fin__gte=jour))
+    return agents.annotate(
+        voir_coordonnees=Case(
+            When(utilisateur_id=utilisateur.pk, then=Value(True)),
+            default=Exists(affectations),
+            output_field=BooleanField(),
+        )
+    )
 
 
 def peut_gerer(utilisateur, agent: Agent) -> bool:
-    return peut_voir(utilisateur, agent, ROLES_GESTION_RH) and a_role(utilisateur, ROLES_GESTION_RH)
+    return peut_agir_sur_agent(utilisateur, agent, ROLES_GESTION_RH)
 
 
 def aptitude_courante(agent: Agent, a_la_date: date | None = None) -> Aptitude | None:
