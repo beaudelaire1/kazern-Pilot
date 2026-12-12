@@ -25,6 +25,10 @@
 {% if types_armement %}
 <section class="verre carte armement-types" id="armement-types" aria-labelledby="titre-armement-types">
   <div class="carte-entete"><h3 class="carte-titre" id="titre-armement-types">{% icone "boite" %} Armement par type d'engin</h3>{% infobulle "L'armement type fixe le matériel attendu (emplacements, quantités, contrôles) pour tous les engins du type. Modifiez une quantité, puis appliquez la modification aux engins après revue du différentiel." "Aide : armement par type" %}</div>
+  <form method="post" action="{% url 'materiel:charger_fiches_armement' %}" class="actions-page">{% csrf_token %}<input type="hidden" name="cis" value="{{ cis.pk }}">
+    <button class="bouton bouton--discret" type="submit">{% icone "document" %}Charger les fiches d'armement du centre</button>
+    <span class="texte-doux">Ajoute seulement ce qui manque (emplacements, matériel, contrôles) ; rien n'est modifié ni supprimé.</span>
+  </form>
   <ul class="liste-types-armement">{% for t in types_armement %}<li><a class="bouton bouton--discret" href="{% url 'materiel:arborescence' 'type' t.pk %}">{% icone "crayon" %}<span><strong>{{ t.code }}</strong> · {{ t.libelle }}</span></a></li>{% endfor %}</ul>
 </section>
 {% endif %}

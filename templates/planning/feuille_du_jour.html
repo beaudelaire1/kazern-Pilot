@@ -29,17 +29,18 @@
     <div class="carte-entete">
       <h3 class="carte-titre"><span class="pastille-code">{{ b.creneau.modele.code }}</span> {{ b.creneau.modele.libelle }}</h3>
       <span class="texte-doux chiffres">{{ b.creneau.debut|date:"H:i" }} → {{ b.creneau.fin|date:"D H:i" }}</span>
+      {% if b.modifier %}<a class="bouton bouton--principal ecran-seulement" href="{% url 'planning:creneau' b.creneau.pk %}">{% icone "crayon" %}Modifier la garde</a>{% endif %}
     </div>
     <div class="grille-armement">
       {% for e in b.engins %}
         <div class="carte-engin carte-engin--feuille">
-          <div class="carte-entete"><h4 class="engin-titre">{% icone "engin" %} {{ e.engin.indicatif }}</h4>{% if e.armable %}{% etat "ok" "Armé" %}{% else %}{% etat "alerte" "Non armable" %}{% endif %}</div>
+          <div class="carte-entete"><h4 class="engin-titre">{% icone "engin" %} {{ e.engin.indicatif }}</h4>{% if e.armable %}{% etat "ok" "Armé" %}{% else %}{% etat "alerte" "Non armable" %}{% endif %}{% if e.indisponibles %} <span class="puce puce--attente">{{ e.indisponibles }} indisponible{{ e.indisponibles|pluralize }}</span>{% endif %}</div>
           <table class="table table--feuille">
             <tbody>
               {% for l in e.lignes %}
                 <tr{% if not l.affectation and l.obligatoire %} class="ligne-vide"{% endif %}>
                   <th scope="row">{{ l.poste }}</th>
-                  <td>{% if l.affectation %}<span class="cellule-agent">{% avatar l.affectation.agent "mini" %}<span>{{ l.affectation.agent.grade.code|default:"" }} <strong>{{ l.affectation.agent.nom|upper }}</strong> {{ l.affectation.agent.prenom }}</span></span>{% else %}<span class="texte-alerte">Non pourvu</span>{% endif %}</td>
+                  <td>{% if l.affectation %}<span class="cellule-agent">{% avatar l.affectation.agent "mini" %}<span>{{ l.affectation.agent.grade.code|default:"" }} <strong>{{ l.affectation.agent.nom|upper }}</strong> {{ l.affectation.agent.prenom }}</span></span>{% include "planning/_indisponibilite.html" with affectation=l.affectation declarer=b.declarer retour=request.get_full_path %}{% else %}<span class="texte-alerte">Non pourvu</span>{% endif %}</td>
                 </tr>
               {% endfor %}
             </tbody>
@@ -47,7 +48,7 @@
         </div>
       {% endfor %}
     </div>
-    {% if b.renforts %}<p><strong>Renforts :</strong> {% for a in b.renforts %}{{ a.agent }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    {% if b.renforts %}<p><strong>Renforts :</strong> {% for a in b.renforts %}{{ a.agent }}{% if a.indisponibilite %} <span class="puce puce--attente">présent, indisponible : {{ a.indisponibilite.libelle }}</span>{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   </section>
 {% empty %}
   <section class="verre carte etat-vide">

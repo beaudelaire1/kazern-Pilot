@@ -1,0 +1,9 @@
+{% load kazern %}{% comment %}Retrait d'une affectation avec motif (CA-35b), journalisé ; l'agent est notifié si le planning est publié.{% endcomment %}
+<details class="indisponibilite-garde">
+  <summary class="bouton-icone">{% icone "croix" libelle="Retirer de la garde" %}</summary>
+  <form class="formulaire-en-ligne" method="post" action="{% url 'planning:retirer' affectation.pk %}">{% csrf_token %}{% if retour %}<input type="hidden" name="retour" value="{{ retour }}">{% endif %}
+    <label class="sr-only" for="motif-retrait-{{ affectation.pk }}">Motif du retrait</label>
+    <input id="motif-retrait-{{ affectation.pk }}" name="motif" maxlength="200" required placeholder="Motif du retrait">
+    <button class="bouton bouton--danger bouton--petit" type="submit">Retirer</button>
+  </form>
+</details>

@@ -1,0 +1,13 @@
+{# Rapport (eebc layouts/report) : surtitre, grand titre, méta, filet fort ; informations du rapport. #}
+<section class="doc-heading doc-report__head">
+  <div class="doc-kicker doc-kicker--blue">{{ definition.libelle }}</div>
+  <h1 class="doc-report__title">{{ document.objet }}</h1>
+  <div class="doc-meta">
+    <span>Réf. <strong>{{ document.reference|default:"en projet" }}</strong></span>
+    <span>{% if charte.ville %}{{ charte.ville }}, le{% else %}Le{% endif %} {{ date_longue }}</span>
+  </div>
+  <div class="doc-rule doc-rule--strong"></div>
+  {% include "documents/feuille/_grille.html" with lignes=lignes_sans_objet %}
+</section>
+{% include "documents/feuille/_corps.html" %}
+{% include "documents/feuille/_signature.html" with variante="left" lieu=False %}

@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timedelta
 from dateutil.relativedelta import relativedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -21,7 +22,8 @@ from kazern.organisation.models import CIS
 from kazern.personnel.models import Agent
 from kazern.personnel.selectors import cis_de_l_agent
 
-from . import forms, selectors, services
+from . import forms, garde_du_jour, selectors, services
+from .garde_du_jour import ROLES_PLANIFICATION
 from .models import (
     AffectationGarde,
     Creneau,
@@ -29,13 +31,13 @@ from .models import (
     Disponibilite,
     Echange,
     Equipe,
+    IndisponibiliteGarde,
     JetonCalendrier,
     ModeleCreneau,
     Planning,
 )
 from .regles import regles as regles_planning
 
-ROLES_PLANIFICATION = (Role.CHEF_CENTRE, Role.ADMINISTRATEUR)
 ROLES_VALIDATION_ECHANGE = (Role.CHEF_CENTRE, Role.CHEF_GARDE, Role.ADMINISTRATEUR)
 ROLES_PREVISIONS = (Role.CHEF_CENTRE, Role.CHEF_GARDE, Role.ADMINISTRATEUR)
 MOIS = [
@@ -240,20 +242,37 @@ def creneau(request, pk):
             "renforts": renforts,
             # POJ par type d'engin (H3) : effectif attendu, affecté et manquant sur ce créneau.
             "poj": selectors.couverture_poj(creneau.planning.cis_id, [creneau]),
-            "planifier": _peut_planifier(request, creneau.planning.cis_id) and not services.est_verrouille(creneau),
+            "planifier": garde_du_jour.peut_modifier(request.user, creneau) and not services.est_verrouille(creneau),
+            # RF-35 : présent mais indisponible, déclaré pendant la garde du jour.
+            "declarer": garde_du_jour.peut_declarer(request.user, creneau),
+            "motifs_indisponibilite": IndisponibiliteGarde.Motif.choices,
             "verrouille": services.est_verrouille(creneau),
         },
     )
+
+
+def _exiger_modification(request, creneau, objet=None):
+    """Planificateur, ou chef de garde sur la garde du jour (RF-35)."""
+    if not garde_du_jour.peut_modifier(request.user, creneau):
+        refuser(request, "modification de garde réservée", objet or creneau)
+
+
+def _engin_poste(creneau, donnees):
+    """(engin, poste) d'un poste du créneau, ou (None, None) pour un renfort."""
+    if donnees.get("renfort"):
+        return None, None
+    engin = get_object_or_404(Engin, pk=donnees.get("engin"), cis_id=creneau.planning.cis_id)
+    poste = get_object_or_404(PosteArmement, pk=donnees.get("poste"), type_engin_id=engin.type_id)
+    return engin, poste
 
 
 @login_required
 def candidats(request, pk):
     """Fragment htmx : agents du centre classés, avec verdict d'éligibilité et alertes pour un poste."""
     creneau = _creneau(request, pk)
-    _exiger(request, ROLES_PLANIFICATION, creneau.planning.cis_id, creneau)
-    engin = get_object_or_404(Engin, pk=request.GET.get("engin"), cis_id=creneau.planning.cis_id)
-    poste = get_object_or_404(PosteArmement, pk=request.GET.get("poste"), type_engin_id=engin.type_id)
-    occupant = AffectationGarde.objects.filter(creneau=creneau, engin=engin, poste=poste).first()
+    _exiger_modification(request, creneau)
+    engin, poste = _engin_poste(creneau, request.GET)
+    occupant = AffectationGarde.objects.filter(creneau=creneau, engin=engin, poste=poste).first() if poste else None
     presents = selectors.presences([creneau]).par_creneau.get(creneau.id, set())
     agents = list(
         selectors.agents_du_cis_sur_periode(creneau.planning.cis_id, creneau.debut.date(), creneau.fin.date()).order_by(
@@ -281,22 +300,23 @@ def candidats(request, pk):
             "engin": engin,
             "poste": poste,
             "occupant": occupant,
-            # P3.3 : en tête, seulement les disponibles sur toute la garde, sans chevauchement et éligibles.
+            # P3.3 : en tête les disponibles éligibles ; tous les groupes sont dépliés et chaque agent
+            # non affectable porte son motif en clair (demande du 12/12 : « une alerte claire »).
             "groupes": [
                 {
+                    "titre": "Disponibles et affectables",
+                    "aide": "",
                     "lignes": [x for x in lignes if not x["bloquants"] and (x["present"] or x["titulaire"])],
-                    "replie": False,
-                    "resume": "",
                 },
                 {
+                    "titre": "Affectables, sans disponibilité déclarée",
+                    "aide": "à confirmer avec l'agent",
                     "lignes": [x for x in lignes if not x["bloquants"] and not x["present"] and not x["titulaire"]],
-                    "replie": True,
-                    "resume": "éligible sans disponibilité déclarée",
                 },
                 {
+                    "titre": "Non affectables",
+                    "aide": "le motif est indiqué sous chaque nom",
                     "lignes": [x for x in lignes if x["bloquants"]],
-                    "replie": True,
-                    "resume": "non éligible ou déjà occupé",
                 },
             ],
         },
@@ -307,37 +327,71 @@ def candidats(request, pk):
 @require_POST
 def affecter(request, pk):
     creneau = _creneau(request, pk)
-    _exiger(request, ROLES_PLANIFICATION, creneau.planning.cis_id, creneau)
-    engin = get_object_or_404(Engin, pk=request.POST.get("engin"), cis_id=creneau.planning.cis_id)
-    poste = get_object_or_404(PosteArmement, pk=request.POST.get("poste"), type_engin_id=engin.type_id)
+    _exiger_modification(request, creneau)
+    engin, poste = _engin_poste(creneau, request.POST)
     agent = get_object_or_404(
         selectors.agents_du_cis_sur_periode(creneau.planning.cis_id, creneau.debut.date(), creneau.fin.date()),
         pk=request.POST.get("agent"),
     )
-    occupant = AffectationGarde.objects.filter(creneau=creneau, engin=engin, poste=poste).first()
+    occupant = AffectationGarde.objects.filter(creneau=creneau, engin=engin, poste=poste).first() if poste else None
     try:
-        services.affecter(
+        garde_du_jour.ajouter(
             creneau, engin, poste, agent, request.user, request.POST.get("justification", ""), remplace=occupant
         )
-        messages.success(request, f"{agent} affecté : {engin} — {poste.libelle}.")
+        messages.success(request, f"{agent} affecté : {f'{engin} — {poste.libelle}' if poste else 'renfort'}.")
     except services.JustificationRequise as erreur:
         messages.warning(request, "Justification obligatoire : " + " ; ".join(erreur.motifs))
     except services.ErreurPlanning as erreur:
         _erreurs(request, erreur)
-    return redirect("planning:creneau", pk=creneau.pk)
+    return redirect(_retour_garde(request, creneau.pk))
 
 
 @login_required
 @require_POST
 def retirer(request, pk):
     affectation = get_object_or_404(AffectationGarde.objects.select_related("creneau__planning", "agent"), pk=pk)
-    _exiger(request, ROLES_PLANIFICATION, affectation.creneau.planning.cis_id, affectation)
+    if affectation.creneau.planning.cis_id not in cis_accessibles(request.user):
+        refuser(request, "affectation hors périmètre", affectation)
+    _exiger_modification(request, affectation.creneau, affectation)
     try:
-        services.retirer(affectation, request.user, request.POST.get("motif", ""))
-        messages.success(request, f"{affectation.agent} retiré du poste.")
+        garde_du_jour.retirer(affectation, request.user, request.POST.get("motif", ""))
+        messages.success(request, f"{affectation.agent} retiré de la garde.")
     except services.ErreurPlanning as erreur:
         _erreurs(request, erreur)
-    return redirect("planning:creneau", pk=affectation.creneau_id)
+    return redirect(_retour_garde(request, affectation.creneau_id))
+
+
+def _retour_garde(request, creneau_id) -> str:
+    """Retour à la feuille du jour quand l'action en vient, sinon à la page du créneau."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    retour = request.POST.get("retour", "")
+    if retour and url_has_allowed_host_and_scheme(retour, {request.get_host()}, require_https=request.is_secure()):
+        return retour
+    return reverse("planning:creneau", args=[creneau_id])
+
+
+@login_required
+@require_POST
+def indisponible(request, pk):
+    """RF-35 : présent mais indisponible (occupé à la caserne ou autre motif), ou de nouveau disponible."""
+    affectation = get_object_or_404(AffectationGarde.objects.select_related("creneau__planning", "agent"), pk=pk)
+    if affectation.creneau.planning.cis_id not in cis_accessibles(request.user):
+        refuser(request, "affectation hors périmètre", affectation)
+    if not garde_du_jour.peut_declarer(request.user, affectation.creneau):
+        refuser(request, "indisponibilité en garde réservée à la garde du jour", affectation)
+    try:
+        if request.POST.get("lever"):
+            garde_du_jour.lever_indisponibilite(affectation, request.user)
+            messages.success(request, f"{affectation.agent} de nouveau disponible.")
+        else:
+            garde_du_jour.declarer_indisponible(
+                affectation, request.user, request.POST.get("motif", ""), request.POST.get("precision", "")
+            )
+            messages.success(request, f"{affectation.agent} présent mais indisponible.")
+    except ValidationError as erreur:
+        messages.error(request, " ".join(erreur.messages))
+    return redirect(_retour_garde(request, affectation.creneau_id))
 
 
 # --- Feuille de garde du jour (spec 4.6 : imprimable, consultable hors ligne) -------------------
@@ -352,7 +406,16 @@ def feuille_du_jour(request):
         if c.planning.etat == Planning.Etat.BROUILLON and not _peut_planifier(request, cis.pk):
             continue
         engins, renforts = selectors.armement(c)
-        blocs.append({"creneau": c, "engins": engins, "renforts": renforts})
+        blocs.append(
+            {
+                "creneau": c,
+                "engins": engins,
+                "renforts": renforts,
+                # RF-35 : le chef de garde modifie la garde du jour depuis la feuille.
+                "modifier": garde_du_jour.peut_modifier(request.user, c) and not services.est_verrouille(c),
+                "declarer": garde_du_jour.peut_declarer(request.user, c),
+            }
+        )
     return render(
         request,
         "planning/feuille_du_jour.html",
@@ -365,6 +428,7 @@ def feuille_du_jour(request):
             "blocs": blocs,
             "edite_le": timezone.now(),
             "aujourd_hui": jour == timezone.localdate(),
+            "motifs_indisponibilite": IndisponibiliteGarde.Motif.choices,
         },
     )
 
@@ -554,6 +618,8 @@ def disponibilites(request):
     regles = regles_planning(cis, mois)
     from kazern.core.feries import est_ferie
 
+    ouverte = services.saisie_ouverte(cis, mois)
+    maintenant = timezone.now()
     semaines, jour = [], mois - timedelta(days=mois.weekday())
     while jour < mois + relativedelta(months=1):
         semaine = []
@@ -564,14 +630,17 @@ def disponibilites(request):
                     "dans_le_mois": jour.month == mois.month,
                     "ferie": est_ferie(jour, regles.feries_locaux),
                     "creneaux": [
-                        {"modele": m, "dispo": (m.pk, jour) in deja} for m in modeles if m.jours[jour.weekday()] == "1"
+                        _case_dispo(m, jour, (m.pk, jour) in deja, ouverte, maintenant)
+                        for m in modeles
+                        if m.jours[jour.weekday()] == "1"
                     ],
                 }
             )
             jour += timedelta(days=1)
         semaines.append(semaine)
     limite = services.date_limite_disponibilites(cis, mois)
-    ouverte = services.saisie_ouverte(cis, mois)
+    # Après la date limite, on peut encore se déclarer disponible pour ce qui n'est pas terminé (12/12).
+    tardive = not ouverte and mois + relativedelta(months=1) > timezone.localdate()
     return render(
         request,
         "planning/disponibilites.html",
@@ -587,9 +656,14 @@ def disponibilites(request):
             "jours_courts": JOURS_COURTS,
             "ouverte": ouverte,
             "limite": limite,
+            "tardive": tardive,
             "libelle_saisie": f"Saisie ouverte jusqu'au {limite:%d/%m/%Y}"
             if ouverte
-            else f"Saisie close depuis le {limite:%d/%m/%Y}",
+            else (
+                "Date limite passée : vous pouvez encore vous déclarer disponible"
+                if tardive
+                else f"Saisie close depuis le {limite:%d/%m/%Y}"
+            ),
             "nb": len(deja),
             "modeles": modeles,
             "nature": nature,
@@ -599,6 +673,14 @@ def disponibilites(request):
             "releve": services.heure_releve(cis),
         },
     )
+
+
+def _case_dispo(modele, jour, dispo: bool, ouverte: bool, maintenant) -> dict:
+    """Bouton d'un créneau type : modifiable si la saisie est ouverte, ou pour se déclarer sur une garde à venir."""
+    from kazern.core.temps import periode_creneau
+
+    _, fin = periode_creneau(jour, modele.heure_debut, timedelta(hours=modele.duree_heures))
+    return {"modele": modele, "dispo": dispo, "modifiable": ouverte or (not dispo and fin > maintenant)}
 
 
 @login_required
@@ -624,10 +706,11 @@ def basculer_disponibilite(request):
             request,
             "planning/_dispo_bouton.html",
             {
-                "c": {"modele": modele, "dispo": voulu},
+                "c": _case_dispo(
+                    modele, jour, voulu, services.saisie_ouverte(modele.cis, jour.replace(day=1)), timezone.now()
+                ),
                 "jour": jour,
                 "erreur": erreur,
-                "ouverte": erreur is None,
                 "nature": nature,
             },
         )

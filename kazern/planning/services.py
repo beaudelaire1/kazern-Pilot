@@ -119,12 +119,16 @@ def controles(agent_id, creneau: Creneau, situation: Situation, regles, penible:
     """(bloquants, non bloquants) liés aux autres gardes de l'agent."""
     bloquants, alertes = [], []
     repos = timedelta(hours=regles.repos_min_heures)
-    for debut, fin, _creneau_id in situation.occupations.get(agent_id, []):
+    for debut, fin, creneau_id in situation.occupations.get(agent_id, []):
         if chevauche(debut, fin, creneau.debut, creneau.fin):
-            bloquants.append("déjà affecté sur un créneau qui chevauche")
+            bloquants.append(
+                "Déjà affecté sur cette garde (autre poste)"
+                if creneau_id == creneau.id
+                else f"Déjà de garde du {timezone.localtime(debut):%d/%m %H:%M} au {timezone.localtime(fin):%d/%m %H:%M}"
+            )
         elif creneau.debut - repos < fin <= creneau.debut or creneau.fin <= debut < creneau.fin + repos:
             ecart = min(abs((creneau.debut - fin).total_seconds()), abs((debut - creneau.fin).total_seconds())) / 3600
-            alertes.append(f"repos insuffisant ({ecart:g} h, minimum {regles.repos_min_heures:g} h)")
+            alertes.append(f"Repos insuffisant ({ecart:g} h, minimum {regles.repos_min_heures:g} h)")
     fenetre = creneau.fin - timedelta(days=7)
     heures = sum(
         duree_heures(max(d, fenetre), min(f, creneau.fin))
@@ -132,9 +136,9 @@ def controles(agent_id, creneau: Creneau, situation: Situation, regles, penible:
         if f > fenetre and d < creneau.fin and not (d < creneau.fin and f > creneau.debut)
     ) + duree_heures(creneau.debut, creneau.fin)
     if heures > regles.plafond_heures_7j:
-        alertes.append(f"plafond dépassé ({heures:g} h sur 7 jours, maximum {regles.plafond_heures_7j:g} h)")
+        alertes.append(f"Plafond dépassé ({heures:g} h sur 7 jours, maximum {regles.plafond_heures_7j:g} h)")
     if penible and situation.penibilite.get(agent_id, 0) + penible > moyenne_penibilite + regles.ecart_equite:
-        alertes.append("déséquilibre d'équité (nuits, week-ends et fériés au-dessus de la moyenne)")
+        alertes.append("Déséquilibre d'équité (nuits, week-ends et fériés au-dessus de la moyenne)")
     return list(dict.fromkeys(bloquants)), list(dict.fromkeys(alertes))
 
 
@@ -233,7 +237,7 @@ def affecter(
                 )
     except IntegrityError as erreur:
         # Contrainte d'exclusion : écriture concurrente qui chevauche (spec 21.6).
-        raise ErreurBloquante("déjà affecté sur un créneau qui chevauche") from erreur
+        raise ErreurBloquante("Déjà de garde sur un créneau qui chevauche") from erreur
     from .confirmations import marquer_remplacees
     from .models import Confirmation
 
@@ -466,6 +470,24 @@ def saisie_ouverte(cis, mois: date, aujourd_hui: date | None = None) -> bool:
     return aujourd_hui <= date_limite_disponibilites(cis, mois)
 
 
+def controler_saisie(cis, jour: date, fin: datetime, disponible: bool, aujourd_hui=None) -> None:
+    """Saisie des disponibilités (demande du porteur du 12/12/2026).
+
+    Jusqu'à la date limite, tout se déclare et se retire. Après, un agent peut encore se déclarer
+    disponible, même le jour même, pour une garde ou une plage qui n'est pas terminée : le chef la voit
+    aussitôt parmi les candidats. Retirer une disponibilité après la date limite reste réservé au chef.
+    """
+    if saisie_ouverte(cis, jour.replace(day=1), aujourd_hui):
+        return
+    if not disponible:
+        raise ErreurBloquante(
+            f"saisie close depuis le {date_limite_disponibilites(cis, jour.replace(day=1)):%d/%m/%Y} : "
+            "pour retirer une disponibilité, contactez votre chef de centre"
+        )
+    if fin <= timezone.now():
+        raise ErreurBloquante("cette garde est terminée")
+
+
 def basculer_disponibilite(
     agent, cis, modele: ModeleCreneau, jour: date, disponible: bool, aujourd_hui=None, nature="garde"
 ) -> bool:
@@ -473,13 +495,9 @@ def basculer_disponibilite(
 
     if modele.cis_id != cis.pk:
         raise ErreurBloquante("ce créneau n'appartient pas au centre")
-    if not saisie_ouverte(cis, jour.replace(day=1), aujourd_hui):
-        raise ErreurBloquante(
-            f"saisie close depuis le {date_limite_disponibilites(cis, jour.replace(day=1)):%d/%m/%Y} : "
-            "contactez votre chef de centre"
-        )
+    debut, fin = periode_creneau(jour, modele.heure_debut, timedelta(hours=modele.duree_heures))
+    controler_saisie(cis, jour, fin, disponible, aujourd_hui)
     if disponible:
-        debut, fin = periode_creneau(jour, modele.heure_debut, timedelta(hours=modele.duree_heures))
         Disponibilite.objects.update_or_create(
             agent=agent, modele=modele, jour=jour, nature=nature, defaults={"cis": cis, "debut": debut, "fin": fin}
         )
@@ -522,12 +540,8 @@ def ajouter_plage(
 
     if nature not in Disponibilite.Nature.values:
         raise ErreurBloquante("nature inconnue : garde postée ou astreinte")
-    if not saisie_ouverte(cis, jour.replace(day=1), aujourd_hui):
-        raise ErreurBloquante(
-            f"saisie close depuis le {date_limite_disponibilites(cis, jour.replace(day=1)):%d/%m/%Y} : "
-            "contactez votre chef de centre"
-        )
     debut, fin = bornes_plage(jour, type_plage, heure_releve(cis), heure_debut, heure_fin)
+    controler_saisie(cis, jour, fin, True, aujourd_hui)
     if fin - debut > DUREE_MAX_PLAGE:
         raise ErreurBloquante("une plage dure au plus 48 heures")
     existantes = Disponibilite.objects.select_for_update().filter(
@@ -544,8 +558,7 @@ def supprimer_plage(agent, pk: int, aujourd_hui=None) -> None:
     plage = Disponibilite.objects.filter(agent=agent, pk=pk, modele__isnull=True).first()
     if plage is None:
         raise ErreurBloquante("plage introuvable")
-    if not saisie_ouverte(plage.cis, plage.jour.replace(day=1), aujourd_hui):
-        raise ErreurBloquante("saisie close : contactez votre chef de centre")
+    controler_saisie(plage.cis, plage.jour, plage.fin, False, aujourd_hui)
     plage.delete()
 
 

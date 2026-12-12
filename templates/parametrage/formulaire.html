@@ -12,12 +12,37 @@
   </div>
   {% if ref.aide %}<p class="texte-doux">{{ ref.aide }}</p>{% endif %}
   <form class="formulaire formulaire--grille" method="post" novalidate>
-    {% csrf_token %}{% if cis %}<input type="hidden" name="cis" value="{{ cis.pk }}">{% endif %}
+    {% csrf_token %}{% if cis %}<input type="hidden" name="cis" value="{{ cis.pk }}">{% endif %}{% if retour %}<input type="hidden" name="retour" value="{{ retour }}">{% endif %}
     {% include "partials/formulaire.html" %}
     <div class="actions-formulaire"><button class="bouton bouton--principal" type="submit">Enregistrer</button>
-      <a class="bouton bouton--discret" href="{% url 'parametrage:liste' ref.cle %}{{ suffixe }}">Annuler</a></div>
+      <a class="bouton bouton--discret" href="{% if retour %}{{ retour }}{% else %}{% url 'parametrage:liste' ref.cle %}{{ suffixe }}{% endif %}">Annuler</a></div>
   </form>
 </section>
+{% if sous_liste %}
+<section class="verre carte carte--table" aria-labelledby="titre-sous-liste">
+  <div class="carte-entete">
+    <h2 class="carte-titre" id="titre-sous-liste">{% icone sous_liste.ref.icone %} {{ sous_liste.titre }}</h2>
+    <div class="actions-page">
+      <a class="bouton bouton--principal" href="{{ sous_liste.ajout }}&amp;retour={{ sous_liste.retour|urlencode }}">{% icone "plus" %}Ajouter un {{ sous_liste.ref.singulier }}</a>
+    </div>
+  </div>
+  <div class="table-defilante"><table class="table">
+    <thead><tr>{% for c in sous_liste.colonnes %}<th scope="col">{{ c }}</th>{% endfor %}<th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+      {% for l in sous_liste.lignes %}
+        <tr>
+          {% for v in l.valeurs %}<td>{{ v }}</td>{% endfor %}
+          <td class="cellule-actions">
+            <a class="bouton-icone" href="{% url 'parametrage:edition' sous_liste.ref.cle l.objet.pk %}?retour={{ sous_liste.retour|urlencode }}">{% icone "crayon" libelle="Modifier" %}</a>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="{{ sous_liste.colonnes|length|add:1 }}" class="vide">Aucun {{ sous_liste.ref.singulier }} : utilisez « Ajouter ».</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
 {% if objet %}
 <section class="verre carte" aria-labelledby="titre-cycle">
   <h2 class="carte-titre" id="titre-cycle">{% icone "reglages" %} Archivage</h2>

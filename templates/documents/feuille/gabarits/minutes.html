@@ -1,0 +1,14 @@
+{# Compte rendu (eebc layouts/minutes) : surtitre, titre, bande de méta, informations de séance. #}
+<section class="doc-heading">
+  <div class="doc-kicker">{{ definition.libelle }}</div>
+  <h1 class="doc-minutes__title">{{ document.objet }}</h1>
+  <div class="doc-minutes__meta">
+    <div><span>Référence</span><strong>{{ document.reference|default:"en projet" }}</strong></div>
+    <div><span>Établi le</span><strong>{{ date_longue }}</strong></div>
+    {% if infos.Date %}<div><span>Réunion</span><strong>{{ infos.Date }}</strong></div>{% endif %}
+    {% if infos.Lieu %}<div><span>Lieu</span><strong>{{ infos.Lieu }}</strong></div>{% endif %}
+  </div>
+  {% if infos.Participants %}<table class="doc-grid"><tr><th scope="row">Participants</th><td>{{ infos.Participants|linebreaksbr }}</td></tr></table>{% endif %}
+</section>
+{% include "documents/feuille/_corps.html" %}
+{% include "documents/feuille/_signature.html" with variante="left" lieu=False %}

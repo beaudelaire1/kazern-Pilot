@@ -43,7 +43,7 @@
     <section class="verre carte carte-engin">
       <div class="carte-entete">
         <h3 class="carte-titre">{% icone "engin" %} {{ bloc.engin.indicatif }}</h3>
-        {% if bloc.armable %}{% etat "ok" "Armé" %}{% else %}{% etat "alerte" "Non armable" %}{% endif %}
+        {% if bloc.armable %}{% etat "ok" "Armé" %}{% else %}{% etat "alerte" "Non armable" %}{% endif %}{% if bloc.indisponibles %} <span class="puce puce--attente">{{ bloc.indisponibles }} indisponible{{ bloc.indisponibles|pluralize }}</span>{% endif %}
       </div>
       <ul class="liste-postes">
         {% for ligne in bloc.lignes %}
@@ -53,6 +53,7 @@
               {% if ligne.affectation %}
                 <span class="cellule-agent">{% avatar ligne.affectation.agent "mini" %}<span>{{ ligne.affectation.agent.grade.code|default:"" }} <strong>{{ ligne.affectation.agent.nom|upper }}</strong> {{ ligne.affectation.agent.prenom }}</span></span>
                 {% if ligne.affectation.justification_derogation %}<span class="puce puce--forte" title="{{ ligne.affectation.justification_derogation }}">Dérogation</span>{% endif %}
+                {% include "planning/_indisponibilite.html" with affectation=ligne.affectation %}
               {% else %}
                 <span class="texte-doux">Non pourvu</span>
               {% endif %}
@@ -65,9 +66,7 @@
                   {% if ligne.affectation %}{% icone "personnes" libelle="Remplacer "|add:ligne.poste %}{% else %}{% icone "plus" libelle="Affecter "|add:ligne.poste %}{% endif %}
                 </button>
                 {% if ligne.affectation %}
-                  <form method="post" action="{% url 'planning:retirer' ligne.affectation.pk %}">{% csrf_token %}
-                    <button class="bouton-icone" type="submit">{% icone "croix" libelle="Retirer du poste" %}</button>
-                  </form>
+                  {% include "planning/_retirer.html" with affectation=ligne.affectation %}
                 {% endif %}
               </div>
             {% endif %}
@@ -78,10 +77,21 @@
   {% empty %}
     <p class="vide">Aucun engin armé sur ce créneau.</p>
   {% endfor %}
-  {% if renforts %}
+  {% if renforts or planifier %}
     <section class="verre carte">
-      <h3 class="carte-titre">Renforts</h3>
-      <ul class="liste-lignes">{% for a in renforts %}<li class="ligne verre">{{ a.agent }}</li>{% endfor %}</ul>
+      <div class="carte-entete">
+        <h3 class="carte-titre">{% icone "personnes" %} Renforts</h3>
+        {% if planifier %}<button class="bouton bouton--discret" type="button" hx-get="{% url 'planning:candidats' creneau.pk %}?renfort=1" hx-target="#panneau-candidats" hx-swap="innerHTML" data-ouvre-panneau>{% icone "plus" %}Ajouter un renfort</button>{% endif %}
+      </div>
+      <ul class="liste-lignes">
+        {% for a in renforts %}
+          <li class="ligne verre">
+            <span class="cellule-agent">{% avatar a.agent "mini" %}<span>{{ a.agent.grade.code|default:"" }} <strong>{{ a.agent.nom|upper }}</strong> {{ a.agent.prenom }}</span></span>
+            {% include "planning/_indisponibilite.html" with affectation=a %}
+            {% if planifier %}{% include "planning/_retirer.html" with affectation=a %}{% endif %}
+          </li>
+        {% empty %}<li class="vide">Aucun renfort.</li>{% endfor %}
+      </ul>
     </section>
   {% endif %}
 </div>

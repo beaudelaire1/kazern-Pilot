@@ -83,7 +83,7 @@ def test_affectation_bloquee_si_ineligible_ou_inapte(centre, org, fabrique):
     Aptitude.objects.create(agent=inapte, statut="inapte_temp", decide_le=date(2025, 1, 1), saisi_par=centre["chef"])
     with pytest.raises(services.ErreurBloquante) as erreur:
         services.affecter(creneau, centre["engin"], centre["postes"][0], inapte, centre["chef"])
-    assert "inapte" in str(erreur.value)
+    assert "Inapte" in str(erreur.value)
     assert not AffectationGarde.objects.exists()
 
 
@@ -94,7 +94,7 @@ def test_repos_insuffisant_exige_une_justification(centre):
     services.affecter(premier, centre["engin"], centre["postes"][0], agent, centre["chef"])
     with pytest.raises(services.JustificationRequise) as erreur:
         services.affecter(second, centre["engin"], centre["postes"][0], agent, centre["chef"])
-    assert "repos insuffisant" in str(erreur.value)
+    assert "Repos insuffisant" in str(erreur.value)
     affectation = services.affecter(
         second, centre["engin"], centre["postes"][0], agent, centre["chef"], "Renfort exceptionnel"
     )
@@ -217,8 +217,12 @@ def test_disponibilites_date_limite_et_copie_de_semaine(centre):
     agent, cis, modele = centre["agents"][0], centre["cis"], centre["modele"]
     limite = services.date_limite_disponibilites(cis, MOIS)
     assert limite == (MOIS - relativedelta(months=1)).replace(day=15)
-    with pytest.raises(services.ErreurBloquante):
-        services.basculer_disponibilite(agent, cis, modele, MOIS, True, aujourd_hui=limite + timedelta(days=1))
+    # Après la date limite : se déclarer reste possible (12/12), retirer est réservé au chef.
+    apres = limite + timedelta(days=1)
+    services.basculer_disponibilite(agent, cis, modele, MOIS, True, aujourd_hui=apres)
+    with pytest.raises(services.ErreurBloquante, match="chef de centre"):
+        services.basculer_disponibilite(agent, cis, modele, MOIS, False, aujourd_hui=apres)
+    Disponibilite.objects.filter(agent=agent).delete()
     avant = limite - timedelta(days=3)
     lundi = MOIS + timedelta(days=(7 - MOIS.weekday()) % 7)
     services.basculer_disponibilite(agent, cis, modele, lundi, True, aujourd_hui=avant)

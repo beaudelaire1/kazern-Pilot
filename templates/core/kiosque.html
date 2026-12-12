@@ -21,10 +21,10 @@
         {% for e in g.engins %}
         <article class="kiosque-engin">
           <h3>{{ e.engin.indicatif }} {% if e.armable %}{% etat "ok" "Armé" %}{% else %}{% etat "alerte" "Non armé" %}{% endif %}</h3>
-          <ul>{% for l in e.lignes %}<li><span class="kiosque-poste">{{ l.poste }}</span> {% if l.affectation %}{{ l.affectation.agent.nom|upper }} {{ l.affectation.agent.prenom }}{% else %}<span class="kiosque-vacant">{% if l.obligatoire %}à pourvoir{% else %}—{% endif %}</span>{% endif %}</li>{% endfor %}</ul>
+          <ul>{% for l in e.lignes %}<li><span class="kiosque-poste">{{ l.poste }}</span> {% if l.affectation %}{{ l.affectation.agent.nom|upper }} {{ l.affectation.agent.prenom }}{% if l.affectation.indisponibilite %} <span class="kiosque-indispo">indisponible : {{ l.affectation.indisponibilite.libelle }}</span>{% endif %}{% else %}<span class="kiosque-vacant">{% if l.obligatoire %}à pourvoir{% else %}—{% endif %}</span>{% endif %}</li>{% endfor %}</ul>
         </article>
         {% endfor %}
-        {% if g.renforts %}<article class="kiosque-engin"><h3>Renforts</h3><ul>{% for a in g.renforts %}<li>{{ a.agent.nom|upper }} {{ a.agent.prenom }}</li>{% endfor %}</ul></article>{% endif %}
+        {% if g.renforts %}<article class="kiosque-engin"><h3>Renforts</h3><ul>{% for a in g.renforts %}<li>{{ a.agent.nom|upper }} {{ a.agent.prenom }}{% if a.indisponibilite %} <span class="kiosque-indispo">indisponible : {{ a.indisponibilite.libelle }}</span>{% endif %}</li>{% endfor %}</ul></article>{% endif %}
       </div>
     {% empty %}
       <p class="kiosque-vide">Aucune garde publiée en cours.</p>

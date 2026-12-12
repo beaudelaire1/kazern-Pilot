@@ -1,0 +1,16 @@
+{% load kazern %}{% comment %}RF-35 : présent mais indisponible. Attendu : affectation (avec .indisponibilite), declarer, motifs_indisponibilite, retour facultatif.{% endcomment %}
+{% if affectation.indisponibilite %}
+  <span class="puce puce--attente" title="Depuis {{ affectation.indisponibilite.debut|date:'H:i' }}">Présent, indisponible : {{ affectation.indisponibilite.libelle }}</span>
+  {% if declarer %}<form class="ecran-seulement" method="post" action="{% url 'planning:indisponible' affectation.pk %}">{% csrf_token %}<input type="hidden" name="lever" value="1">{% if retour %}<input type="hidden" name="retour" value="{{ retour }}">{% endif %}<button class="bouton bouton--discret bouton--petit" type="submit">De nouveau disponible</button></form>{% endif %}
+{% elif declarer %}
+  <details class="indisponibilite-garde ecran-seulement">
+    <summary class="bouton bouton--discret bouton--petit">Indisponible…</summary>
+    <form class="formulaire-en-ligne" method="post" action="{% url 'planning:indisponible' affectation.pk %}">{% csrf_token %}{% if retour %}<input type="hidden" name="retour" value="{{ retour }}">{% endif %}
+      <label class="sr-only" for="motif-{{ affectation.pk }}">Motif</label>
+      <select id="motif-{{ affectation.pk }}" name="motif">{% for valeur, libelle in motifs_indisponibilite %}<option value="{{ valeur }}">{{ libelle }}</option>{% endfor %}</select>
+      <label class="sr-only" for="precision-{{ affectation.pk }}">Précision</label>
+      <input id="precision-{{ affectation.pk }}" name="precision" maxlength="150" placeholder="Précision (facultatif)">
+      <button class="bouton bouton--principal bouton--petit" type="submit">Valider</button>
+    </form>
+  </details>
+{% endif %}

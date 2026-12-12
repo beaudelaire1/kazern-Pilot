@@ -1,0 +1,15 @@
+{# Note de service (eebc layouts/memo) : bandeau, numéro, grille date / émetteur / objet. #}
+<section class="doc-heading">
+  <div class="doc-memo__bar">
+    <div class="doc-memo__title">{{ definition.libelle }}</div>
+    <div class="doc-memo__number"><span>N°</span> {{ document.reference|default:"en projet" }}</div>
+  </div>
+  <table class="doc-grid">
+    <tr><th scope="row">Date</th><td>{% if charte.ville %}{{ charte.ville }}, le{% else %}Le{% endif %} {{ date_longue }}</td></tr>
+    <tr><th scope="row">Émetteur</th><td>{{ document.signataire|default:"Le chef de centre" }}{% if document.qualite_signataire %}, {{ document.qualite_signataire }}{% endif %}</td></tr>
+    <tr><th scope="row">Objet</th><td><strong>{{ document.objet }}</strong></td></tr>
+    {% for libelle, valeur in lignes_sans_objet %}<tr><th scope="row">{{ libelle }}</th><td>{{ valeur|linebreaksbr }}</td></tr>{% endfor %}
+  </table>
+</section>
+{% include "documents/feuille/_corps.html" %}
+{% include "documents/feuille/_signature.html" with variante="left" lieu=False %}

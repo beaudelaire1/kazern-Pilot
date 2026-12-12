@@ -1,0 +1,20 @@
+{# En-tête de lettre (eebc doc-letterhead, doublet de filets iteag) : répété sur chaque page du PDF. #}
+<header class="doc-letterhead">
+  <div class="doc-letterhead__main">
+    {% if charte.logo_pompiers %}<img class="doc-letterhead__logo" src="{{ charte.logo_pompiers_uri }}" alt="Logo des sapeurs-pompiers">{% endif %}
+    <div class="doc-letterhead__identity">
+      {% if charte.intitule %}<div class="doc-letterhead__intitule">{{ charte.intitule }}</div>{% endif %}
+      <div class="doc-letterhead__name">Centre d'incendie et de secours de {{ document.cis.nom }}</div>
+      <div class="doc-letterhead__groupement">{{ document.cis.groupement.nom }}</div>
+    </div>
+    {% if charte.adresse or charte.telephone or charte.courriel %}
+    <div class="doc-letterhead__contact">
+      {% if charte.adresse %}{{ charte.adresse|linebreaksbr }}<br>{% endif %}
+      {% if charte.telephone %}Tél. {{ charte.telephone }}{% endif %}{% if charte.telephone and charte.courriel %}<br>{% endif %}{% if charte.courriel %}{{ charte.courriel }}{% endif %}
+    </div>
+    {% endif %}
+    {% if charte.logo_cis %}<img class="doc-letterhead__logo" src="{{ charte.logo_cis_uri }}" alt="Logo du centre">{% endif %}
+  </div>
+  <div class="doc-rule"></div>
+  <div class="doc-rule doc-rule--fine"></div>
+</header>

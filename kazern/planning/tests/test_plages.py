@@ -80,9 +80,28 @@ def test_ajouter_plage_refuse_un_chevauchement_de_meme_nature(centre):
     assert Disponibilite.objects.filter(agent=agent, modele__isnull=True).count() == 3
 
 
-def test_saisie_close_refusee(centre):
-    with pytest.raises(services.ErreurBloquante, match="saisie close"):
-        services.ajouter_plage(centre["agents"][0], centre["cis"], MOIS, "jour", aujourd_hui=MOIS)
+def test_apres_la_date_limite_on_se_declare_encore_mais_on_ne_retire_plus(centre, horloge):
+    """Demande du 12/12 : même le jour même, le sapeur se déclare disponible pour ce qui n'est pas terminé."""
+    agent, cis = centre["agents"][0], centre["cis"]
+    horloge(datetime.combine(MOIS + timedelta(days=4), time(10, 0)))  # date limite passée, garde du jour en cours
+    jour = MOIS + timedelta(days=4)
+    plage = services.ajouter_plage(agent, cis, jour, "libre", heure_debut=time(11), heure_fin=time(19))
+    assert services.basculer_disponibilite(agent, cis, centre["modele"], jour, True)  # garde 07:30 en cours
+    with pytest.raises(services.ErreurBloquante, match="contactez votre chef de centre"):
+        services.basculer_disponibilite(agent, cis, centre["modele"], jour, False)
+    with pytest.raises(services.ErreurBloquante, match="contactez votre chef de centre"):
+        services.supprimer_plage(agent, plage.pk)
+    with pytest.raises(services.ErreurBloquante, match="terminée"):
+        services.basculer_disponibilite(agent, cis, centre["modele"], jour - timedelta(days=2), True)
+
+
+def test_page_des_disponibilites_apres_la_date_limite(client, centre, horloge):
+    horloge(datetime.combine(MOIS + timedelta(days=4), time(10, 0)))
+    connecter(client, centre["agents"][0].utilisateur)
+    page = client.get(reverse("planning:disponibilites") + f"?cis={centre['cis'].pk}&mois={MOIS:%Y-%m}")
+    contenu = page.content.decode()
+    assert "vous pouvez encore vous déclarer disponible" in contenu
+    assert "Ajouter la plage" in contenu
 
 
 def test_plages_jour_et_nuit_couvrent_la_garde_24h(centre):

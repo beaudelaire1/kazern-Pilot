@@ -1,0 +1,27 @@
+{# Convocation (eebc layouts/convocation) : mot, filet, méta, destinataire, objet ; encadré du rendez-vous (Kazern). #}
+<section class="doc-heading">
+  <div class="doc-convocation__head">
+    <div class="doc-convocation__mark">
+      <div class="doc-convocation__word">{{ definition.libelle }}</div>
+      <div class="doc-rule"></div>
+      <div class="doc-convocation__meta">{% if document.reference %}Réf. {{ document.reference }}{% else %}Projet{% endif %} · {% if charte.ville %}{{ charte.ville }}, le{% else %}le{% endif %} {{ date_longue }}</div>
+    </div>
+    {% if infos.Destinataire %}
+    <address class="doc-recipient"><div class="doc-kicker">Destinataire</div><div class="doc-recipient__name">{{ infos.Destinataire }}</div></address>
+    {% endif %}
+  </div>
+  <div class="doc-convocation__object">
+    <div class="doc-kicker">Objet</div>
+    <div class="doc-convocation__title">{{ document.objet }}</div>
+  </div>
+  {% if valeurs.rendez_vous or valeurs.lieu or valeurs.motif or valeurs.a_prevoir %}
+  <div class="doc-rdv"><table>
+    {% if valeurs.rendez_vous %}<tr><th scope="row">Date et heure</th><td>{{ valeurs.rendez_vous }}</td></tr>{% endif %}
+    {% if valeurs.lieu %}<tr><th scope="row">Lieu</th><td>{{ valeurs.lieu }}</td></tr>{% endif %}
+    {% if valeurs.motif %}<tr><th scope="row">Motif</th><td>{{ valeurs.motif }}</td></tr>{% endif %}
+    {% if valeurs.a_prevoir %}<tr class="a-prevoir"><th scope="row">À prévoir</th><td>{{ valeurs.a_prevoir|linebreaksbr }}</td></tr>{% endif %}
+  </table></div>
+  {% endif %}
+</section>
+{% include "documents/feuille/_corps.html" %}
+{% include "documents/feuille/_signature.html" with variante="right" lieu=False %}

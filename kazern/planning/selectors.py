@@ -33,6 +33,7 @@ def exigence_du_poste(poste) -> Exigence:
         competences=tuple(sorted(c.id for c in poste.competences.all())),
         titres=tuple(sorted(t.id for t in poste.titres.all())),
         fonction=poste.get_fonction_display().lower(),
+        noms_titres=tuple((t.id, t.libelle) for t in poste.titres.all()),
     )
 
 
@@ -279,10 +280,23 @@ class EnginArme:
     def armable(self) -> bool:
         return all(ligne.affectation for ligne in self.lignes if ligne.obligatoire)
 
+    @property
+    def indisponibles(self) -> int:
+        """Agents présents mais indisponibles (RF-35) : l'engin reste armé, son départ en dépend."""
+        return sum(
+            1 for ligne in self.lignes if ligne.affectation and getattr(ligne.affectation, "indisponibilite", None)
+        )
+
 
 def armement(creneau: Creneau) -> tuple[list[EnginArme], list[AffectationGarde]]:
     """Feuille de garde d'un créneau : par engin, chaque poste et son titulaire ; puis les renforts."""
+    from .garde_du_jour import indisponibilites_en_cours
+
     affectations = list(affectations_du_creneau(creneau))
+    # RF-35 : présent mais indisponible (déclaré par le chef de garde), visible partout où la garde s'affiche.
+    indisponibles = indisponibilites_en_cours(affectations)
+    for a in affectations:
+        a.indisponibilite = indisponibles.get(a.pk)
     par_poste = {(a.engin_id, a.poste_id): a for a in affectations if a.poste_id}
     engins = []
     for engin in creneau.engins.select_related("type").prefetch_related("type__postes").order_by("ordre", "indicatif"):

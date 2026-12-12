@@ -15,6 +15,7 @@
     <dt>Convocation</dt><dd>{% if visite.convocation %}<a class="lien-fort" href="{% url 'documents:document' visite.convocation.uid %}">{% if visite.convocation.reference %}{{ visite.convocation.reference }}{% else %}Brouillon à relire et diffuser{% endif %}</a>{% else %}Pas encore générée{% endif %}</dd>
     {% if aptitude %}<dt>Décision</dt><dd>{{ decision }} · le {{ aptitude.decide_le|date:"d/m/Y" }}{% if aptitude.valide_jusqu_au %} · valable jusqu'au {{ aptitude.valide_jusqu_au|date:"d/m/Y" }}{% endif %}{% if aptitude.prochaine_visite %} · prochaine visite le {{ aptitude.prochaine_visite|date:"d/m/Y" }}{% endif %}</dd>{% endif %}
   </dl>
+  {% if visite.etat == "planifiee" %}<p class="note-info">{% icone "info" %} Tant que la décision n'est pas enregistrée par le référent aptitude, les gardes continuent d'utiliser l'aptitude précédente : modifier le rendez-vous ne change pas l'aptitude de l'agent.</p>{% endif %}
   {% if gestion and visite.etat == "planifiee" %}
   <div class="actions-page">
     {% if not visite.convocation %}<form method="post" action="{% url 'rh:action_visite' visite.uid 'convocation' %}">{% csrf_token %}<button class="bouton bouton--principal" type="submit">{% icone "message" %}Générer la convocation</button></form>{% endif %}
