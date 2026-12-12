@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 import pytest
 from django.core.exceptions import ValidationError
@@ -309,7 +309,9 @@ def test_suivi(base):
 # --- Vues ------------------------------------------------------------------------------------
 
 
-def test_synchro_par_http_et_perimetre(client, base, fabrique, org):
+def test_synchro_par_http_et_perimetre(client, base, fabrique, org, horloge):
+    # En pleine garde (relève à 07:30) : la saisie n'est ouverte qu'à l'agent de garde.
+    horloge(datetime.combine(timezone.localdate(), time(10, 0)))
     jour = timezone.localdate()
     _garde_du_jour(base, jour)
     Planification.objects.create(gabarit=base["gabarit"], cis=base["cis"], periodicite=Periodicite.PRISE_DE_GARDE)

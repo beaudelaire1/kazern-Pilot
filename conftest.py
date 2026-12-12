@@ -77,3 +77,50 @@ def connecter(client, utilisateur):
     session["kp_2fa"] = True
     session.save()
     return client
+
+
+# --- Horloge des tests (ADR-11, RNF-14) -------------------------------------------------------
+# Le code lit l'heure par `django.utils.timezone.now()` ; `localtime()` et `localdate()` en découlent.
+# On décale cette horloge plutôt que de la figer : le temps continue de s'écouler pendant le test.
+
+
+def _decaler_horloge(monkeypatch, instant):
+    from datetime import datetime
+
+    from django.utils import timezone
+
+    from kazern.core.temps import fuseau
+
+    if isinstance(instant, str):
+        instant = datetime.fromisoformat(instant)
+    if timezone.is_naive(instant):
+        instant = instant.replace(tzinfo=fuseau())
+    reelle = _HORLOGE_REELLE
+    ecart = instant - reelle()
+    monkeypatch.setattr(timezone, "now", lambda: reelle() + ecart)
+    return instant
+
+
+def _horloge_reelle():
+    from django.utils import timezone
+
+    return timezone.now
+
+
+_HORLOGE_REELLE = _horloge_reelle()
+
+
+@pytest.fixture(autouse=True)
+def _heure_simulee(monkeypatch):
+    """`KAZERN_HEURE_TEST=2026-12-12T00:30` rejoue toute la suite à cette heure murale du CIS."""
+    import os
+
+    valeur = os.environ.get("KAZERN_HEURE_TEST")
+    if valeur:
+        _decaler_horloge(monkeypatch, valeur)
+
+
+@pytest.fixture
+def horloge(monkeypatch):
+    """`horloge(datetime(...))` place l'horloge à cet instant (heure murale du CIS si naïf)."""
+    return lambda instant: _decaler_horloge(monkeypatch, instant)
