@@ -270,7 +270,6 @@ class ImportPersonnel(Import):
                 agent=agent, cis=cis, principale=True, debut=agent.date_entree or timezone.localdate()
             )
         # Pour une fiche existante, l'import ne réécrit jamais les affectations.
-
         journaliser(
             EvenementAudit.Action.CREATION if creation else EvenementAudit.Action.MODIFICATION,
             acteur=ctx.utilisateur,

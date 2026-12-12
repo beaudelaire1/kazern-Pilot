@@ -107,9 +107,8 @@ def deposer_document(agent: Agent, acteur, fichier, *, type, titre, date_documen
 
 def lire_document(document: Document, acteur) -> bytes:
     agent = document.agent
-    if not (selectors.peut_gerer(acteur, agent) or (
-        selectors.peut_voir(acteur, agent, None) and agent.utilisateur_id == acteur.pk
-    )):
+    est_soi = selectors.peut_voir(acteur, agent, None) and agent.utilisateur_id == acteur.pk
+    if not (selectors.peut_gerer(acteur, agent) or est_soi):
         raise PermissionError("Lecture de document hors périmètre.")
     journaliser(EvenementAudit.Action.CONSULTATION, acteur=acteur, objet=document)
     return dechiffrer_octets(bytes(document.contenu_chiffre))

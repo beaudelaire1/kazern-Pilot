@@ -109,3 +109,13 @@ lueurs fixes, aux couleurs de la charte (rouge feu, nuit, marine, jaune haute vi
 Le style reste au service de la lecture : contrastes testés automatiquement, repli opaque
 si le navigateur ne gère pas le flou ou si l'utilisateur réduit la transparence, aucune
 animation décorative, cibles tactiles de 48 px, mode clair, sombre ou automatique.
+
+## Recette technique isolée sans GitHub Actions
+
+Depuis un checkout propre sous Linux/WSL, avec Docker opérationnel et accès réseau aux registres de dépendances :
+
+```bash
+bash scripts/recette_locale.sh
+```
+
+La commande construit l'image du SHA courant (CSS incluse), démarre un PostgreSQL 16 jetable sans port publié, installe les dépendances de développement dans un conteneur de test, lance lint, format, migrations, contrôle de déploiement, tests et couverture, puis les audits Python/npm. Les journaux, versions, rapports XML et SHA sont conservés dans le dossier temporaire annoncé. Un échec entraîne un code de sortie non nul ; aucun échec n'est assimilé à une validation. La base de recette est supprimée en fin de commande, pas les preuves. L'image de recette reste disponible localement. La recette métier et les validations V01–V10 restent distinctes.
