@@ -18,13 +18,15 @@ from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from kazern.organisation.valeurs_par_defaut import defaut
+
 from .canaux import ErreurEnvoi, envoyer_push, fournisseur_sms, normaliser_numero
 from .models import AbonnementPush, Canal, Envoi, ModeleMessage, Notification, Preferences
 
 journal = logging.getLogger("kazern.notifications")
 
 REPLI_SMS_MINUTES = 15
-PLAFOND_SMS_DEFAUT = 300
+PLAFOND_SMS_DEFAUT = defaut("sms.plafond_mensuel")
 
 
 def preferences(utilisateur) -> Preferences:

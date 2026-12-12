@@ -187,7 +187,10 @@ def test_menu_de_pilotage_sans_terrain(client, centre):
     ):
         assert f'href="{interdit}' not in html, interdit
     planning = client.get(reverse("planning:calendrier")).content.decode()
-    assert "Mes gardes" not in planning and "Disponibilités" not in planning
+    assert "Mes gardes" not in planning
+    # Pas de saisie personnelle pour le chef de centre, mais la vue des disponibilités du centre (12/12).
+    assert f'href="{reverse("planning:disponibilites")}"' not in planning
+    assert "Disponibilités du centre" in planning
     parc = client.get(reverse("materiel:parc")).content.decode()
     assert "Faire une vérification" not in parc and "Vérifications du jour" not in parc
     engin = client.get(reverse("materiel:engin", args=[centre["fpt"].pk])).content.decode()

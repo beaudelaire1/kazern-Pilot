@@ -38,11 +38,12 @@ from kazern.core.temps import instant_local
 from kazern.materiel import services as materiel
 from kazern.materiel.models import Anomalie, Engin, Fonction, StatutEngin
 from kazern.notifications.services import notifier
+from kazern.organisation.valeurs_par_defaut import defaut
 from kazern.planning.models import AffectationGarde, Creneau, Planning
 
 from .models import Conflit, Fiche, Gabarit, Periodicite, PhotoFiche, Planification, TypeElement, VersionGabarit
 
-HEURE_DEFAUT = time(7, 30)
+HEURE_DEFAUT = time.fromisoformat(defaut("planning.heure_releve"))
 TAILLE_MAX_PHOTO = 2 * 1024 * 1024
 TAILLE_MAX_SIGNATURE = 200 * 1024
 

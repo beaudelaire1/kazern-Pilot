@@ -4,18 +4,20 @@ from dataclasses import dataclass
 from datetime import date
 
 from kazern.organisation.selectors import valeurs_parametres
+from kazern.organisation.valeurs_par_defaut import defauts
 
-DEFAUTS = {
-    "planning.repos_min_heures": 11,
-    "planning.plafond_heures_7j": 72,
-    "planning.ecart_equite": 3,
-    "planning.feries_locaux": ["06-10"],
-    "disponibilites.jour_limite": 15,
-    "confirmation.delai_jours": 5,
-    "confirmation.relance_heures": 6,
-    "poj.horizon_jours": 30,
-    "poj.anticipation_jours": 7,
-}
+# Valeurs techniques non validées, déclarées dans l'inventaire unique (T92, RF-25).
+DEFAUTS = defauts(
+    "planning.repos_min_heures",
+    "planning.plafond_heures_7j",
+    "planning.ecart_equite",
+    "planning.feries_locaux",
+    "disponibilites.jour_limite",
+    "confirmation.delai_jours",
+    "confirmation.relance_heures",
+    "poj.horizon_jours",
+    "poj.anticipation_jours",
+)
 BORNES_POJ = {"poj.horizon_jours": (1, 60), "poj.anticipation_jours": (1, 30)}
 
 

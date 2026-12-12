@@ -26,18 +26,40 @@ class GardeEnCours:
 
 @dataclass
 class ProchaineGarde:
+    """Confirmations d'une garde à venir, rapportées aux affectations actuelles (T49, A19).
+
+    Une affectation sans demande émise n'est pas une confirmation : « Tous confirmés » n'apparaît que si
+    chaque agent affecté a confirmé. Un refus libère le poste (affectation supprimée) mais reste compté.
+    """
+
     creneau: object
+    affectes: int = 0
     confirmees: int = 0
     en_attente: int = 0
     refusees: int = 0
 
     @property
+    def sans_demande(self) -> int:
+        return max(self.affectes - self.confirmees - self.en_attente, 0)
+
+    @property
     def etat(self) -> tuple[str, str]:
         if self.refusees:
             return "alerte", f"{self.refusees} refus"
+        if not self.affectes:
+            return "inactif", "Aucun agent affecté"
         if self.en_attente:
             return "attente", f"{self.en_attente} en attente"
+        if self.sans_demande:
+            return (
+                "a_faire",
+                f"{self.sans_demande} demande{'s' if self.sans_demande > 1 else ''} non émise{'s' if self.sans_demande > 1 else ''}",
+            )
         return "ok", "Tous confirmés"
+
+    @property
+    def detail(self) -> str:
+        return f"{self.confirmees}/{self.affectes} confirmé{'s' if self.confirmees > 1 else ''}"
 
 
 @dataclass
@@ -54,7 +76,7 @@ class Ecran:
 
 def ecran(cis) -> Ecran:
     from kazern.materiel.models import Engin, StatutEngin
-    from kazern.planning.models import Confirmation, Creneau, Planning
+    from kazern.planning.models import AffectationGarde, Confirmation, Creneau, Planning
     from kazern.planning.selectors import armement
     from kazern.registre.models import EvenementMainCourante
     from kazern.verifications.models import Fiche
@@ -89,14 +111,26 @@ def ecran(cis) -> Ecran:
         .order_by("debut")[:6]
     )
     comptes = {c.pk: ProchaineGarde(c) for c in a_venir}
-    for creneau_id, etat in Confirmation.objects.filter(creneau__in=a_venir).values_list("creneau_id", "etat"):
-        ligne = comptes[creneau_id]
+    actuelles = dict(AffectationGarde.objects.filter(creneau__in=a_venir).values_list("pk", "creneau_id"))
+    for creneau_id in actuelles.values():
+        comptes[creneau_id].affectes += 1
+    # Dernier état connu par affectation actuelle ; les refus (affectation supprimée) comptent par créneau.
+    derniere = {}
+    for affectation_id, creneau_id, etat in (
+        Confirmation.objects.filter(creneau__in=a_venir)
+        .order_by("demandee_le", "pk")
+        .values_list("affectation_id", "creneau_id", "etat")
+    ):
+        if etat in (Confirmation.Etat.REFUSEE, Confirmation.Etat.NON_CONFIRMEE):
+            comptes[creneau_id].refusees += 1
+        elif affectation_id in actuelles:
+            derniere[affectation_id] = etat
+    for affectation_id, etat in derniere.items():
+        ligne = comptes[actuelles[affectation_id]]
         if etat == Confirmation.Etat.CONFIRMEE:
             ligne.confirmees += 1
         elif etat == Confirmation.Etat.ATTENTE:
             ligne.en_attente += 1
-        elif etat in (Confirmation.Etat.REFUSEE, Confirmation.Etat.NON_CONFIRMEE):
-            ligne.refusees += 1
     resultat.prochaines = list(comptes.values())
     return resultat
 

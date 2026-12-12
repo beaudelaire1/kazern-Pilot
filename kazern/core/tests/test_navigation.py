@@ -56,3 +56,18 @@ def test_chaque_module_a_sa_propre_icone_presente_dans_le_sprite():
     assert len(icones) == len(set(icones)), "deux entrées du volet partagent une icône"
     for icone in icones:
         assert f'id="i-{icone}"' in sprite, icone
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", ["referent_aptitude", "referent_formation", "gestionnaire_rh"])
+def test_aucune_entree_de_menu_ne_redirige(client, fabrique, org, role):
+    """T106 (A32) : pour le profil qui la voit, chaque entrée du menu ouvre une page (200), sans redirection."""
+    from conftest import connecter
+    from kazern.core.navigation import modules_pour
+
+    utilisateur = fabrique.utilisateur(role, cis=org["a"])
+    connecter(client, utilisateur)
+    urls = [m.url for m in modules_pour(utilisateur) if m.url]
+    assert len(urls) == len(set(urls))
+    for url in urls:
+        assert client.get(reverse(url)).status_code == 200, url

@@ -1,0 +1,7 @@
+{% load kazern %}<details class="menu-actions"><summary class="bouton bouton--discret bouton--petit" aria-label="Actions sur cette ligne">{% icone "plus" %}<span>Modifier</span></summary>
+  <div class="menu-actions-liste">
+    <a href="{% url 'personnel:corriger' agent.uid nature pk 'corriger' %}">Corriger</a>
+    <a href="{% url 'personnel:corriger' agent.uid nature pk 'terminer' %}">Terminer par anticipation</a>
+    <a href="{% url 'personnel:corriger' agent.uid nature pk 'annuler' %}">Annuler (saisie erronée)</a>
+  </div>
+</details>

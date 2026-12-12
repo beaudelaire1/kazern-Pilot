@@ -1,0 +1,21 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}{{ titre }}{% endblock %}
+{% block titre_page %}{{ titre }}{% endblock %}
+{% block contenu %}
+<a class="lien-retour" href="{% url 'personnel:fiche' agent.uid %}">{% icone "fleche-gauche" %}Retour à la fiche de {{ agent.nom_complet }}</a>
+<section class="verre carte carte--formulaire">
+  <p class="surtitre">{{ agent.nom_complet }} · {{ objet }}</p>
+  {% if action == "annuler" %}<p class="note-info">{% icone "alerte" %} La ligne disparaît du planning et des prévisions. Son contenu reste consultable dans l'historique des corrections de la fiche.</p>{% endif %}
+  {% if action == "terminer" %}<p class="texte-doux">La nouvelle fin doit précéder la fin prévue. Pour une autre modification, utilisez « Corriger ».</p>{% endif %}
+  <form method="post" class="formulaire formulaire--grille" novalidate>
+    {% csrf_token %}
+    {% if formulaire %}{% include "partials/formulaire.html" %}{% endif %}
+    {% with formulaire=justification %}{% include "partials/formulaire.html" %}{% endwith %}
+    <div class="actions-formulaire">
+      <button class="bouton {% if action == 'annuler' %}bouton--danger{% else %}bouton--principal{% endif %}" type="submit">{% if action == "annuler" %}Annuler la saisie{% else %}Enregistrer{% endif %}</button>
+      <a class="bouton bouton--discret" href="{% url 'personnel:fiche' agent.uid %}">Retour</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

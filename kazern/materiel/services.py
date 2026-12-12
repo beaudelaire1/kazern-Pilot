@@ -24,6 +24,7 @@ from kazern.audit.services import journaliser
 from kazern.comptes.models import Role
 from kazern.comptes.perimetre import utilisateurs_du_cis
 from kazern.notifications.services import notifier
+from kazern.organisation.valeurs_par_defaut import defaut
 
 from .models import (
     Anomalie,
@@ -39,8 +40,8 @@ from .models import (
     SuiviAnomalie,
 )
 
-PALIERS_PEREMPTION = (7, 30, 60)
-PALIERS_ECHEANCE = (7, 30)
+PALIERS_PEREMPTION = defaut("materiel.paliers_peremption")
+PALIERS_ECHEANCE = defaut("materiel.paliers_echeance")
 ENTRANTS = {Mouvement.Nature.ENTREE}
 SORTANTS = {Mouvement.Nature.SORTIE, Mouvement.Nature.CONSOMMATION, Mouvement.Nature.PERTE, Mouvement.Nature.REFORME}
 

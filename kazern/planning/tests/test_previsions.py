@@ -85,10 +85,32 @@ def test_absence_posee_depuis_fait_tomber_le_poj(garde):
 
 
 def test_derogation_justifiee_reste_comptee(garde):
+    """Une dérogation de planning (repos, plafond, équité) justifiée n'empêche pas de compter l'agent."""
     a = garde["affectations"][0]
     AffectationGarde.objects.filter(pk=a.pk).update(justification_derogation="Accord du chef de centre")
-    _absence(a.agent, garde["creneau"], garde["chef"])
     assert not previsions.prevoir(garde["cis"], timezone.localdate(), 7).sous_poj
+
+
+@pytest.mark.parametrize("cause", ["absence", "inaptitude", "competence"])
+def test_derogation_ne_masque_pas_une_ineligibilite(garde, org, cause):
+    """T31 (A07) : affecté avec dérogation, puis absent, inapte ou sans compétence valide → n'est plus compté."""
+    from kazern.competences.models import CompetenceAgent
+    from kazern.personnel.models import Aptitude
+
+    a = garde["affectations"][0]
+    AffectationGarde.objects.filter(pk=a.pk).update(justification_derogation="Repos réduit, accord du chef")
+    if cause == "absence":
+        _absence(a.agent, garde["creneau"], garde["chef"])
+    elif cause == "inaptitude":
+        Aptitude.objects.create(
+            agent=a.agent, statut="inapte_temporaire", decide_le=timezone.localdate(), saisi_par=garde["chef"]
+        )
+    else:
+        CompetenceAgent.objects.filter(agent=a.agent).delete()
+    prevu = previsions.prevoir(garde["cis"], timezone.localdate(), 7).sous_poj[0]
+    assert (prevu.affectes, prevu.manque) == (1, 1)
+    assert [p.agent for p in prevu.perdus] == [a.agent.nom_complet]
+    assert prevu.perdus[0].motif
 
 
 def test_competence_qui_expire_avant_la_garde(garde, org):
@@ -227,3 +249,42 @@ def test_kiosque_hors_perimetre(client, garde, fabrique, org):
     connecter(client, ailleurs)
     page = client.get(reverse("core:kiosque")).content.decode()
     assert garde["cis"].nom not in page
+
+
+def _confirmer(garde, rang, etat, affectation=True):
+    Confirmation.objects.create(
+        affectation=garde["affectations"][rang] if affectation else None,
+        creneau=garde["creneau"],
+        agent=garde["agents"][rang],
+        debut=garde["creneau"].debut,
+        etat=etat,
+    )
+
+
+def test_kiosque_confirmations_rapportees_aux_affectations(garde):
+    """T49 (A19) : zéro demande n'est jamais « Tous confirmés » ; partiel, attente, refus et complet."""
+    E = Confirmation.Etat
+
+    def ligne():
+        (p,) = kiosque.ecran(garde["cis"]).prochaines
+        return p.etat, p.detail
+
+    assert ligne() == (("a_faire", "2 demandes non émises"), "0/2 confirmé")
+    _confirmer(garde, 0, E.CONFIRMEE)
+    assert ligne() == (("a_faire", "1 demande non émise"), "1/2 confirmé")
+    _confirmer(garde, 1, E.ATTENTE)
+    assert ligne()[0] == ("attente", "1 en attente")
+    Confirmation.objects.filter(agent=garde["agents"][1]).update(etat=E.CONFIRMEE)
+    assert ligne() == (("ok", "Tous confirmés"), "2/2 confirmés")
+    # Refus : l'affectation est supprimée, la trace demeure.
+    garde["affectations"][1].delete()
+    Confirmation.objects.filter(agent=garde["agents"][1]).update(etat=E.REFUSEE)
+    assert ligne()[0] == ("alerte", "1 refus")
+
+
+def test_kiosque_garde_sans_affectation_et_planning_non_publie(garde):
+    AffectationGarde.objects.filter(creneau=garde["creneau"]).delete()
+    (p,) = kiosque.ecran(garde["cis"]).prochaines
+    assert p.etat == ("inactif", "Aucun agent affecté")
+    Planning.objects.filter(pk=garde["planning"].pk).update(etat=Planning.Etat.BROUILLON)
+    assert kiosque.ecran(garde["cis"]).prochaines == []

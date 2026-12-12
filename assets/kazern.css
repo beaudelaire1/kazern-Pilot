@@ -583,6 +583,7 @@
   .kiosque-engin { border: 1px solid rgb(127 127 127 / 0.25); border-radius: 1rem; padding: 0.9rem 1.1rem; }
   .kiosque-engin h3 { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 1.7rem; font-weight: 800; margin-bottom: 0.4rem; }
   .kiosque-engin li, .kiosque-liste li { padding: 0.25rem 0; }
+  .kiosque-detail { font-size: 0.95rem; opacity: 0.75; margin-left: 0.4rem; }
   .kiosque-poste { display: inline-block; min-width: 7rem; font-size: 1rem; font-weight: 700; text-transform: uppercase; opacity: 0.7; }
   .kiosque-vacant { font-weight: 800; @apply text-red-700 dark:text-red-300; }
   .kiosque-indispo { font-weight: 700; @apply text-amber-700 dark:text-amber-300; }
@@ -675,6 +676,13 @@
   .poste-actions { display: flex; align-items: center; gap: 0.25rem; }
   .bouton-icone--fort { background: var(--verre-fond-plein); border: 1px solid var(--verre-bord); box-shadow: var(--verre-ombre); }
   .poste--vide .bouton-icone--fort { background: var(--color-brand-600); color: #fff; }
+  .menu-actions { position: relative; margin-left: auto; }
+  .menu-actions > summary { list-style: none; cursor: pointer; }
+  .menu-actions > summary::-webkit-details-marker { display: none; }
+  .menu-actions-liste { position: absolute; right: 0; z-index: 20; display: flex; flex-direction: column; min-width: 15rem; margin-top: 0.3rem; padding: 0.35rem; border-radius: 0.75rem; background: var(--verre-fond-plein); border: 1px solid var(--verre-bord); box-shadow: var(--verre-ombre); }
+  .menu-actions-liste a { padding: 0.6rem 0.8rem; border-radius: 0.5rem; text-decoration: none; color: inherit; }
+  .menu-actions-liste a:hover, .menu-actions-liste a:focus-visible { background: var(--ok-doux, rgb(0 0 0 / 0.06)); }
+  .sous-titre-carte { margin: 1rem 0 0.4rem; font-size: 0.95rem; font-weight: 700; }
   .bouton--petit { min-height: 2.75rem; padding: 0.4rem 0.8rem; font-size: 0.88rem; }
   .panneau-candidats { scroll-margin-top: 5rem; }
   .liste-candidats { display: flex; flex-direction: column; gap: 0.5rem; }
@@ -1140,6 +1148,10 @@
   }
   @media print { .graphique { break-inside: avoid; } .donnees-graphique { display: none; } }
   .plage-form { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: end; margin-top: 0.75rem; }
+  .dispo-du-jour { border-left: 4px solid var(--color-etat-ok); }
+  .liste-dispo-jour { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.75rem 0; padding: 0; list-style: none; }
+  .liste-dispo-jour .dispo { width: auto; min-width: 7rem; padding-inline: 1rem; }
+  .liste-dispo-jour li { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
   .liste-plages { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.75rem; }
   .ligne-plage { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
   .ligne-plage form { display: inline-flex; }

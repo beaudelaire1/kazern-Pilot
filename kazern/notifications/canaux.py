@@ -14,6 +14,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import struct
 import time
 import urllib.error
@@ -50,8 +51,21 @@ class SMSConsole(FournisseurSMS):
 
     def envoyer(self, numero, texte):
         SMSConsole.envoyes.append((numero, texte))
-        journal.info("SMS vers %s : %s", numero[:-4] + "****", texte)
+        # RF-27 (CA-27b) : ni lien signé ni numéro complet dans les journaux.
+        journal.info("SMS vers %s : %s", masquer_numero(numero), masquer_liens(texte))
         return f"console-{len(SMSConsole.envoyes)}"
+
+
+_LIEN = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+
+
+def masquer_liens(texte: str) -> str:
+    return _LIEN.sub("[lien masqué]", texte)
+
+
+def masquer_numero(numero: str) -> str:
+    """Seuls les deux derniers chiffres restent visibles."""
+    return "*" * max(len(numero) - 2, 0) + numero[-2:] if len(numero) > 2 else "**"
 
 
 @lru_cache

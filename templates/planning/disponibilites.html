@@ -4,6 +4,7 @@
 {% block titre_page %}Mes disponibilités{% endblock %}
 {% block contenu %}
 {% include "planning/_onglets.html" %}
+{% if onglets_cadre %}<p class="texte-doux note-info">{% icone "info" %} Cette page sert à déclarer vos propres disponibilités. Pour voir celles des agents du centre : <a href="{% url 'planning:disponibilites_centre' %}{% if cis %}?cis={{ cis.pk }}{% endif %}">Disponibilités du centre</a>.</p>{% endif %}
 {% if not agent or not centres %}
   <section class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span>
     <h3 class="carte-titre">Saisie indisponible</h3><p class="texte-doux">Votre compte n'est rattaché à aucune fiche agent ou à aucun centre.</p></section>
@@ -21,6 +22,19 @@
   {% include "planning/_choix_cis.html" %}
   <div class="compteur-dispos"><span class="tuile-valeur">{{ nb }}</span><span class="tuile-aide">créneau{{ nb|pluralize:"x" }} déclaré{{ nb|pluralize }}</span></div>
 </section>
+{% if aujourdhui %}
+<section class="verre carte dispo-du-jour" aria-labelledby="titre-dispo-jour">
+  <h3 class="carte-titre" id="titre-dispo-jour">{% icone "coche" %} Libre aujourd'hui en cas de besoin ?</h3>
+  <p class="texte-doux">Appuyez sur la garde pour vous déclarer disponible : le chef vous voit aussitôt parmi les candidats.</p>
+  <ul class="liste-dispo-jour">
+    {% for c in aujourdhui %}
+    <li>{% with jour=c.jour nature="garde" %}{% include "planning/_dispo_bouton.html" %}{% endwith %}
+      <span>{{ c.modele.libelle }} : {{ c.debut|date:"D j/m H:i" }} → {{ c.fin|date:"D j/m H:i" }}{% if c.en_cours %} <span class="puce">en cours</span>{% endif %}{% if c.dispo %} · <strong>vous êtes déclaré disponible</strong>{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+  <p class="texte-doux">Libre seulement quelques heures ? Utilisez une plage « Heures choisies » plus bas, à la date d'aujourd'hui.</p>
+</section>
+{% endif %}
 {% if tardive %}<p class="note-info">{% icone "info" %} La date limite du {{ limite|date:"d/m/Y" }} est passée : vous pouvez encore vous déclarer disponible, même pour la garde du jour tant qu'elle n'est pas terminée. Pour retirer une disponibilité, contactez votre chef de centre.</p>{% endif %}
 <p class="texte-doux note-info">{% icone "alerte" %} Ces disponibilités servent à construire le planning du mois. Votre disponibilité instantanée, elle, reste à déclarer dans mySTART+.</p>
 
@@ -36,7 +50,7 @@
   {% if ouverte or tardive %}
   <form class="formulaire-en-ligne plage-form" method="post" action="{% url 'planning:ajouter_plage' %}">{% csrf_token %}
     <input type="hidden" name="cis" value="{{ cis.pk }}">
-    <label>Jour <input type="date" name="jour" required min="{{ mois|date:'Y-m-d' }}" value="{{ mois|date:'Y-m-d' }}"></label>
+    <label>Jour <input type="date" name="jour" required min="{{ jour_aujourdhui|date:'Y-m-d' }}" value="{{ jour_min_plage|date:'Y-m-d' }}"></label>
     <label>Plage
       <select name="type">{% for cle, libelle in types_plage.items %}<option value="{{ cle }}">{{ libelle }}</option>{% endfor %}</select>
     </label>

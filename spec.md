@@ -4,6 +4,12 @@
 Maître d'œuvre : Trait d'Union Studio — traitdunion.studio
 Version 2.0 — 08/12/2026 — Projet pour validation client
 
+> **Note d'alignement (12/12/2026, T105).** Ce cahier des charges reste la référence d'intention. Les
+> règles chiffrées qu'il propose (repos, plafonds, délais, seuils, POJ) ne sont pas validées pour le CIS de
+> Matoury : les valeurs réellement appliquées et leur statut sont dans `docs/specs/valeurs-par-defaut.md`,
+> l'état vérifié de chaque fonction dans `docs/specs/tasks.md` (PARTIE 0). Les exigences liées au changement
+> d'heure sont sans objet à Cayenne (pas d'heure d'été) et ne servent qu'à un déploiement en métropole.
+
 **Légende**
 [▪︎] indispensable — livré dans le lot initial  
 [-] complémentaire — livré si la charge le permet  
@@ -93,7 +99,7 @@ Version 2.0 — 08/12/2026 — Projet pour validation client
 
 ### 1.4 - Dates et fuseaux horaires
 [▪︎] Horodatages stockés en UTC, affichés dans le fuseau de l'instance (America/Cayenne pour le pilote)  
-[▪︎] Durée juste des gardes qui traversent un changement d'heure (23 h ou 25 h en métropole)  
+[▪︎] Durée juste des gardes qui traversent un changement d'heure (23 h ou 25 h en métropole) — *sans objet à Cayenne, voir la note d'alignement*  
 
 ---
 
@@ -924,7 +930,7 @@ sequenceDiagram
 | Rapport déclarant 2 attelles consommées | Stock décrémenté ; seuil franchi → alerte |
 | Import du lot d'interventions terminées de la veille | Aucun doublon, horaires repris, personnel pré-rempli, rapports « à rédiger » listés |
 | Utilisateur du CIS A appelant l'URL d'un agent du CIS B | Refus 403, tentative journalisée |
-| Garde de 24 h traversant un changement d'heure | 23 h ou 25 h, compteurs justes |
+| Garde de 24 h traversant un changement d'heure (métropole ; sans objet à Cayenne) | 23 h ou 25 h, compteurs justes |
 | Rapport d'activité annuel | PDF à la charte en < 60 s |
 
 ### 22.3 - Définition de « terminé » (chaque incrément)

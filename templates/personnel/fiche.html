@@ -94,7 +94,8 @@
       {% if peut_gerer %}<a class="bouton bouton--discret" href="{% url 'personnel:ajouter' agent.uid 'titre' %}">{% icone "plus" %}Ajouter</a>{% endif %}</div>
     <ul class="liste-lignes">
       {% for t in titres %}
-        <li class="ligne"><div class="ligne-texte"><strong>{{ t.type.libelle }}</strong><span class="texte-doux">{% if t.valide_jusqu_au %}Valable jusqu'au {{ t.valide_jusqu_au|date:"d/m/Y" }}{% else %}Sans limite{% endif %}</span></div></li>
+        <li class="ligne"><div class="ligne-texte"><strong>{{ t.type.libelle }}</strong><span class="texte-doux">{% if t.valide_jusqu_au %}Valable jusqu'au {{ t.valide_jusqu_au|date:"d/m/Y" }}{% else %}Sans limite{% endif %}</span></div>
+          {% if peut_gerer %}{% include "personnel/_actions_correction.html" with nature="titre" pk=t.pk %}{% endif %}</li>
       {% empty %}<li class="vide">Aucun permis ni habilitation.</li>{% endfor %}
     </ul>
   </section>
@@ -111,6 +112,15 @@
       <a class="bouton bouton--discret" href="{% url 'personnel:ajouter' agent.uid 'grade' %}">Changer de grade</a>
       {% if agent.statut == "spv" %}<a class="bouton bouton--discret" href="{% url 'personnel:ajouter' agent.uid 'engagement' %}">Renouveler l'engagement</a>{% endif %}
     </div>{% endif %}
+    {% if engagements %}
+    <h4 class="sous-titre-carte">Engagements</h4>
+    <ul class="liste-lignes">
+      {% for e in engagements %}
+        <li class="ligne"><div class="ligne-texte"><strong>Du {{ e.debut|date:"d/m/Y" }} au {{ e.fin|date:"d/m/Y" }}</strong></div>
+          {% if peut_gerer %}{% include "personnel/_actions_correction.html" with nature="engagement" pk=e.pk %}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
   </section>
 
   <section class="verre carte">
@@ -118,10 +128,25 @@
       {% if peut_gerer or est_moi %}<a class="bouton bouton--discret" href="{% url 'personnel:ajouter' agent.uid 'absence' %}">{% icone "plus" %}Déclarer</a>{% endif %}</div>
     <ul class="liste-lignes">
       {% for a in absences %}
-        <li class="ligne"><div class="ligne-texte"><strong>{{ a.motif.libelle }}</strong><span class="texte-doux">Du {{ a.debut|date:"d/m/Y H:i" }} au {{ a.fin|date:"d/m/Y H:i" }}</span></div></li>
+        <li class="ligne"><div class="ligne-texte"><strong>{{ a.motif.libelle }}</strong><span class="texte-doux">Du {{ a.debut|date:"d/m/Y H:i" }} au {{ a.fin|date:"d/m/Y H:i" }}</span></div>
+          {% if peut_gerer or est_moi and a.saisie_par_id == request.user.id %}{% include "personnel/_actions_correction.html" with nature="absence" pk=a.pk %}{% endif %}</li>
       {% empty %}<li class="vide">Aucune absence déclarée.</li>{% endfor %}
     </ul>
   </section>
+
+  {% if corrections %}
+  <section class="verre carte">
+    <div class="carte-entete"><h3 class="carte-titre">{% icone "registre" %} Historique des corrections</h3>
+      {% infobulle "Corrections, fins anticipées et annulations d'absences, de permis et d'engagements, avec l'état d'avant." "Aide : historique" %}</div>
+    <ul class="liste-lignes">
+      {% for ev in corrections %}
+        <li class="ligne"><div class="ligne-texte"><strong>{{ ev.apres.operation|capfirst }} · {{ ev.avant.libelle }}</strong>
+          <span class="texte-doux">{{ ev.horodatage|date:"d/m/Y H:i" }}{% if ev.acteur %} par {{ ev.acteur.get_full_name|default:ev.acteur.username }}{% endif %} · motif : {{ ev.apres.motif }}</span>
+          {% if ev.apres.libelle and ev.apres.libelle != ev.avant.libelle %}<span class="texte-doux">Devenu : {{ ev.apres.libelle }}</span>{% endif %}</div></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
 
   {% if peut_gerer or est_moi %}
   <section class="verre carte">

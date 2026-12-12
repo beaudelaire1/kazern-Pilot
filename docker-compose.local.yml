@@ -1,6 +1,6 @@
 # Essai complet sur un poste (Windows, macOS ou Linux) avec Docker Desktop.
 #   docker compose -f docker-compose.local.yml up --build
-# puis ouvrir http://localhost:8000 — comptes de démonstration, mot de passe Demo-Kazern-973.
+# puis ouvrir http://localhost:8000 — comptes de démonstration ; leur mot de passe est affiché dans le journal du conteneur (« Démo prête »), ou fixé par KAZERN_DEMO_MOT_DE_PASSE.
 # Données fictives uniquement. Repartir de zéro : docker compose -f docker-compose.local.yml down -v
 services:
   db:

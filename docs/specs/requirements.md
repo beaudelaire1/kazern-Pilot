@@ -273,6 +273,12 @@ Demande du porteur (12/12, 10:26) : « même à la date du jour il faut que le s
 - CA-37b : après la date limite, retirer une disponibilité reste refusé avec « contactez votre chef de centre » (lecture retenue, à confirmer : la date limite protège le planning déjà construit).
 - CA-37c : l'écran des disponibilités l'indique et garde actifs les boutons utiles.
 
+### RF-38 — Disponibilités déclarées, vues par le chef (P1)
+Question du porteur (12/12, 13:49) : sur `/planning/disponibilites/`, on ne voit pas si un agent est disponible. Cette page sert à la saisie personnelle. Le chef de centre, le chef de garde et l'administrateur ont besoin d'une vue du centre : pour chaque jour et chaque créneau type du mois, les agents qui se sont déclarés disponibles (créneau coché ou plages couvrant toute la garde, même règle que les candidats).
+- CA-38a : la vue liste, par jour et par créneau, le nombre et les noms des agents disponibles, pour la nature choisie (garde, astreinte…).
+- CA-38b : un filtre par agent n'affiche que les créneaux où il s'est déclaré, ou un message s'il n'en a aucun.
+- CA-38c : un agent sans rôle de cadre n'y a pas accès (403) ; la page de saisie renvoie le cadre vers cette vue.
+
 ### RF-36 — Documents mis en page selon les modèles iteag et eebc (P1)
 Exigence du porteur, sans dérogation : les documents produits par l'application reprennent les modèles de mise en page des applications `iteag` (`src/apps/documents`) et `eebc_project` (`apps/documents`) : en-tête répété sur chaque page, gabarit par nature de document (note de service, lettre, compte rendu, rapport, attestation…), bloc de signature selon la nature, pied de page avec référence et pagination, même feuille de style à l'écran et en PDF. La charte du centre (intitulé, logos, couleur, adresse) alimente ces gabarits.
 - CA-36a : chaque type de document de Kazern est rattaché à un gabarit ; l'aperçu écran et le PDF sont identiques.

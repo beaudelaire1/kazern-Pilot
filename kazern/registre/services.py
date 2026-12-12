@@ -30,6 +30,7 @@ from kazern.materiel import services as materiel
 from kazern.materiel.models import Anomalie, Engin, Mouvement, StatutEngin
 from kazern.notifications.services import notifier
 from kazern.organisation.selectors import valeur_parametre
+from kazern.organisation.valeurs_par_defaut import defaut
 from kazern.planning.models import AffectationGarde, Creneau, Planning
 
 from .models import (
@@ -43,7 +44,7 @@ from .models import (
 )
 
 ESPACE_MOUVEMENTS = uuid.UUID("6f1c3a4e-8b7d-4f0a-9a51-2c3d4e5f6a7b")
-DELAI_RAPPORT_HEURES = 24
+DELAI_RAPPORT_HEURES = defaut("rapport.delai_heures")
 
 
 # --- Pré-remplissage depuis la feuille de garde (spec 7.1) ------------------------------------

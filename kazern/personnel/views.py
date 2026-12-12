@@ -1,3 +1,4 @@
+from django import forms as django_forms
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -22,7 +23,7 @@ from kazern.core.vues import refuser
 from kazern.organisation.models import CIS
 from kazern.organisation.selectors import cis_du_perimetre, sdis_de_l_instance
 
-from . import espace, forms, photos, selectors, services
+from . import corrections, espace, forms, photos, selectors, services
 from .models import AffectationCIS, Agent, DemandeRectification, Document, Statut
 
 
@@ -102,6 +103,10 @@ def _contexte_fiche(request, agent) -> dict:
         "affectations": agent.affectations.select_related("cis"),
         "titres": agent.titres.select_related("type"),
         "absences": agent.absences.select_related("motif")[:20],
+        "engagements": agent.engagements.all()[:10],
+        "corrections": corrections.historique(agent)
+        if selectors.peut_gerer(request.user, agent) or agent.utilisateur_id == request.user.id
+        else [],
         "documents": agent.documents.defer("contenu_chiffre")
         if selectors.peut_gerer(request.user, agent) or agent.utilisateur_id == request.user.id
         else [],
@@ -261,6 +266,84 @@ def ajouter(request, uid, nature):
             messages.success(request, "Enregistré.")
             return redirect("personnel:fiche", uid=agent.uid)
     return render(request, "personnel/formulaire.html", {"formulaire": formulaire, "titre": titre, "agent": agent})
+
+
+class FormulaireMotif(django_forms.Form):
+    motif = django_forms.CharField(
+        label="Motif",
+        max_length=300,
+        widget=django_forms.Textarea(attrs={"rows": 2}),
+        help_text="Obligatoire : il reste dans l'historique de la fiche.",
+    )
+
+
+def _formulaire_fin(nature):
+    from kazern.core.formulaires import DateHeureInput, DateInput
+
+    if nature == "absence":
+        champ = django_forms.DateTimeField(
+            label="Nouvelle fin", widget=DateHeureInput(), input_formats=["%Y-%m-%dT%H:%M"]
+        )
+    else:
+        champ = django_forms.DateField(label="Nouvelle fin", widget=DateInput())
+    return type("FormulaireFin", (FormulaireMotif,), {"fin": champ, "field_order": ["fin", "motif"]})
+
+
+@login_required
+def corriger(request, uid, nature, pk, action):
+    """Corriger, terminer par anticipation ou annuler une absence, un titre, un engagement (T104, RF-29)."""
+    if nature not in corrections.NATURES or action not in corrections.ACTIONS:
+        return redirect("personnel:fiche", uid=uid)
+    agent = _agent(request, uid)
+    spec = corrections.NATURES[nature]
+    objet = get_object_or_404(spec.modele, pk=pk, agent=agent)
+    if not corrections.peut_corriger(request.user, objet):
+        refuser(request, f"{action} d'une ligne {nature} non autorisée", objet)
+    donnees = request.POST or None
+    if action == "corriger":
+        formulaire = spec.formulaire(donnees, instance=objet)
+        if nature == "titre":
+            formulaire.fields["type"].queryset = agent.sdis.types_titres.all()
+        elif nature == "absence":
+            formulaire.fields["motif"].queryset = agent.sdis.motifs_absence.all()
+        justification = FormulaireMotif(donnees, prefix="correction")
+    elif action == "terminer":
+        formulaire, justification = None, _formulaire_fin(nature)(donnees)
+    else:
+        formulaire, justification = None, FormulaireMotif(donnees)
+    if request.method == "POST" and justification.is_valid() and (formulaire is None or formulaire.is_valid()):
+        motif = justification.cleaned_data["motif"]
+        try:
+            if action == "corriger":
+                corrections.corriger(objet, request.user, formulaire, motif)
+            elif action == "terminer":
+                corrections.terminer(objet, request.user, justification.cleaned_data["fin"], motif)
+            else:
+                corrections.annuler(objet, request.user, motif)
+        except ValidationError as erreur:
+            (formulaire or justification).add_error(None, erreur)
+        else:
+            messages.success(
+                request,
+                {
+                    "corriger": "Correction enregistrée.",
+                    "terminer": "Fin anticipée enregistrée.",
+                    "annuler": "Saisie annulée.",
+                }[action],
+            )
+            return redirect("personnel:fiche", uid=agent.uid)
+    return render(
+        request,
+        "personnel/correction.html",
+        {
+            "agent": agent,
+            "objet": objet,
+            "titre": f"{corrections.ACTIONS[action]} : {spec.libelle}",
+            "action": action,
+            "formulaire": formulaire,
+            "justification": justification,
+        },
+    )
 
 
 @login_required

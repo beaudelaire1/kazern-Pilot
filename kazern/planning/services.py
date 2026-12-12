@@ -24,6 +24,7 @@ from kazern.competences.selectors import charger_contextes, charger_regles
 from kazern.core.temps import duree_heures, fuseau, periode_creneau
 from kazern.materiel.models import Engin, PosteArmement, StatutEngin
 from kazern.notifications.services import notifier
+from kazern.organisation.valeurs_par_defaut import defaut
 
 from . import selectors
 from .models import AffectationGarde, Creneau, ModeleCreneau, Planning
@@ -513,7 +514,7 @@ DUREE_MAX_PLAGE = timedelta(hours=48)
 
 def heure_releve(cis) -> time:
     modele = ModeleCreneau.objects.filter(cis=cis, actif=True).order_by("ordre", "pk").first()
-    return modele.heure_debut if modele else time(7, 30)
+    return modele.heure_debut if modele else time.fromisoformat(defaut("planning.heure_releve"))
 
 
 def bornes_plage(jour: date, type_plage: str, releve: time, heure_debut=None, heure_fin=None):

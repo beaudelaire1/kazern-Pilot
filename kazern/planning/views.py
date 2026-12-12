@@ -638,6 +638,7 @@ def disponibilites(request):
             )
             jour += timedelta(days=1)
         semaines.append(semaine)
+    aujourdhui = _dispos_du_jour(agent, cis, modeles, maintenant)
     limite = services.date_limite_disponibilites(cis, mois)
     # Après la date limite, on peut encore se déclarer disponible pour ce qui n'est pas terminé (12/12).
     tardive = not ouverte and mois + relativedelta(months=1) > timezone.localdate()
@@ -671,6 +672,71 @@ def disponibilites(request):
             "plages": plages,
             "types_plage": services.TYPES_PLAGE,
             "releve": services.heure_releve(cis),
+            "aujourdhui": aujourdhui,
+            "jour_aujourdhui": timezone.localdate(),
+            "jour_min_plage": max(mois, timezone.localdate()),
+        },
+    )
+
+
+def _dispos_du_jour(agent, cis, modeles, maintenant) -> list[dict]:
+    """Gardes d'hier et d'aujourd'hui pas encore terminées, quel que soit le mois affiché (demande du 12/12).
+
+    Le sapeur se déclare libre « en cas de besoin » sans devoir revenir au mois en cours dans la grille.
+    """
+    from kazern.core.temps import periode_creneau
+
+    aujourd_hui = timezone.localdate(maintenant)
+    jours = (aujourd_hui - timedelta(days=1), aujourd_hui)
+    deja = set(
+        Disponibilite.objects.filter(
+            agent=agent, cis=cis, nature="garde", modele__isnull=False, jour__in=jours
+        ).values_list("modele_id", "jour")
+    )
+    cases = []
+    for jour in jours:
+        ouverte = services.saisie_ouverte(cis, jour.replace(day=1))
+        for modele in modeles:
+            if modele.jours[jour.weekday()] != "1":
+                continue
+            debut, fin = periode_creneau(jour, modele.heure_debut, timedelta(hours=modele.duree_heures))
+            if fin <= maintenant:
+                continue
+            case = _case_dispo(modele, jour, (modele.pk, jour) in deja, ouverte, maintenant)
+            case.update(jour=jour, debut=debut, fin=fin, en_cours=debut <= maintenant)
+            cases.append(case)
+    return cases
+
+
+@login_required
+def disponibilites_centre(request):
+    """Disponibilités déclarées par les agents du centre (demande du 12/12) : chef de centre, chef de garde, admin."""
+    cis, centres = _cis(request, ROLES_PREVISIONS)
+    _exiger(request, ROLES_PREVISIONS, cis.pk)
+    mois = _mois(request) if request.GET.get("mois") else timezone.localdate().replace(day=1)
+    nature = request.GET.get("nature") if request.GET.get("nature") in Disponibilite.Nature.values else "garde"
+    jours, agents = selectors.disponibles_du_mois(cis, mois, nature)
+    choisi = next((a for a in agents if str(a.pk) == request.GET.get("agent", "")), None)
+    if choisi is not None:
+        for j in jours:
+            j.lignes = [(m, presents) for m, presents in j.lignes if choisi in presents]
+        jours = [j for j in jours if j.lignes]
+    return render(
+        request,
+        "planning/disponibilites_centre.html",
+        {
+            "cis": cis,
+            "centres": centres,
+            "mois": mois,
+            "libelle_mois": libelle_mois(mois),
+            "precedent": mois - relativedelta(months=1),
+            "suivant": mois + relativedelta(months=1),
+            "nature": nature,
+            "natures": Disponibilite.Nature.choices,
+            "jours": jours,
+            "agents": agents,
+            "choisi": choisi,
+            "aujourd_hui": timezone.localdate(),
         },
     )
 

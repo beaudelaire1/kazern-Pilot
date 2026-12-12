@@ -193,3 +193,27 @@ def test_chevauchement_ignore_le_fuseau():
     """Les bornes sont des instants UTC : une nuit qui traverse minuit reste un seul intervalle."""
     debut = datetime(2026, 3, 1, 23, 30, tzinfo=None)
     assert services.chevauche(debut, debut + timedelta(hours=8), debut + timedelta(hours=7), debut + timedelta(hours=9))
+
+
+def test_libre_aujourd_hui_depuis_n_importe_quel_mois(client, centre, horloge):
+    """Demande du 12/12 : même en affichant le mois suivant (page par défaut), le sapeur se déclare libre
+    pour la garde du jour en cours, et la date du jour reste permise dans les plages."""
+    jour = MOIS + timedelta(days=4)
+    horloge(datetime.combine(jour, time(11, 20)))
+    agent = centre["agents"][0]
+    connecter(client, agent.utilisateur)
+    page = client.get(reverse("planning:disponibilites"), {"cis": centre["cis"].pk})
+    assert page.context["mois"] == MOIS + relativedelta(months=1)
+    (case,) = page.context["aujourdhui"]  # la garde d'hier est finie, celle du jour est en cours
+    assert case["jour"] == jour and case["en_cours"] and case["modifiable"] and not case["dispo"]
+    contenu = page.content.decode()
+    assert "Libre aujourd&#x27;hui en cas de besoin" in contenu or "Libre aujourd'hui en cas de besoin" in contenu
+    assert f'min="{jour:%Y-%m-%d}"' in contenu
+    reponse = client.post(
+        reverse("planning:basculer_disponibilite"),
+        {"modele": centre["modele"].pk, "jour": f"{jour:%Y-%m-%d}", "dispo": "1", "nature": "garde"},
+        HTTP_HX_REQUEST="true",
+    )
+    assert reponse.status_code == 200 and 'aria-pressed="true"' in reponse.content.decode()
+    assert Disponibilite.objects.filter(agent=agent, jour=jour, modele=centre["modele"]).exists()
+    assert client.get(reverse("planning:disponibilites")).context["aujourdhui"][0]["dispo"]

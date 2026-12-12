@@ -56,7 +56,7 @@
   <section class="kiosque-bloc verre" aria-labelledby="k-prochaines">
     <h2 id="k-prochaines" class="kiosque-bloc-titre">{% icone "calendrier" %} Prochaines gardes</h2>
     <ul class="kiosque-liste">
-      {% for p in ecran.prochaines %}<li><span class="kiosque-poste">{{ p.creneau.debut|date:"D d/m H:i" }}</span> {{ p.creneau.modele.libelle }} {% with e=p.etat %}{% etat e.0 e.1 %}{% endwith %}</li>
+      {% for p in ecran.prochaines %}<li><span class="kiosque-poste">{{ p.creneau.debut|date:"D d/m H:i" }}</span> {{ p.creneau.modele.libelle }} {% with e=p.etat %}{% etat e.0 e.1 %}{% endwith %}{% if p.affectes %} <span class="kiosque-detail">{{ p.detail }}</span>{% endif %}</li>
       {% empty %}<li class="kiosque-vide">Aucune garde publiée dans les trois prochains jours.</li>{% endfor %}
     </ul>
   </section>

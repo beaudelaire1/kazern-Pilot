@@ -176,3 +176,14 @@ def test_pages_preferences_et_abonnement(client, agent_joignable):
         == 400
     )
     assert AbonnementPush.objects.filter(utilisateur=agent_joignable).count() == 1
+
+
+def test_sms_console_ne_journalise_ni_lien_ni_numero(caplog):
+    """T95 / RF-27 (CA-27b) : la console masque les liens signés et les numéros."""
+    import logging
+
+    with caplog.at_level(logging.INFO):
+        canaux.SMSConsole().envoyer("+594694123456", "Confirmez : https://kazern.example/c/abc.def-123 merci")
+    journal = caplog.text
+    assert "abc.def-123" not in journal and "https://" not in journal and "[lien masqué]" in journal
+    assert "694123456" not in journal and journal.count("*") >= 10 and "56" in journal
