@@ -194,6 +194,23 @@ def test_gardes_enchainees_enregistree_directement(client, garde):
 
 
 def test_recue_pendant_une_garde_ulterieure_attend_aussi(client, garde, horloge):
-    _garde_suivante(garde, garde["creneau"].fin + timedelta(days=2))
-    horloge(datetime(2026, 12, 13, 10, 0))
+    _garde_suivante(garde, garde["creneau"].fin + timedelta(hours=5))
+    horloge(datetime(2026, 12, 11, 13, 0))
     assert _envoyer(client, garde, _tardive(garde["fiche"])).json()["etat"] == "a_valider"
+
+
+@pytest.mark.parametrize("de_nouveau_de_garde", [False, True])
+def test_refusee_plus_de_12_h_apres_la_garde(client, garde, horloge, de_nouveau_de_garde):
+    """La garde finit à 7 h 30 : acceptée jusqu'à 19 h 30, puis refusée d'office."""
+    if de_nouveau_de_garde:
+        _garde_suivante(garde, garde["creneau"].fin + timedelta(hours=5))
+    a_temps = _tardive(garde["fiche"])
+    horloge(datetime(2026, 12, 11, 19, 25))
+    assert _envoyer(client, garde, a_temps).json()["etat"] == "a_valider"
+    horloge(datetime(2026, 12, 11, 19, 35))
+    reponse = _envoyer(client, garde, _tardive(garde["fiche"]))
+    assert reponse.status_code == 422 and "plus de 12 h" in reponse.json()["erreur"]
+    assert _envoyer(client, garde, a_temps).json()["etat"] == "a_valider"  # reçue à temps, renvoyée plus tard
+    _decider(client, Conflit.objects.get(), "validee", garde["chef_garde"])  # le chef n'est pas tenu par ce délai
+    garde["fiche"].refresh_from_db()
+    assert garde["fiche"].signee

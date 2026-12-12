@@ -1,7 +1,7 @@
 """Inventaire unique des valeurs appliquées par défaut (T92, RF-25, A27).
 
 Chaque valeur qui influence une décision et qui s'applique quand aucun `Parametre` daté n'existe est
-déclarée ici, avec sa source. Aucune de ces valeurs n'a été validée pour Matoury : elles restent des
+déclarée ici, avec sa source. Sauf décision citée en source, aucune n'est validée pour Matoury : ce sont des
 valeurs techniques de départ, à faire valider (V04 planning, V05 confirmations et notifications,
 V03 matériel, V06 registre, V10 hors ligne) puis à dater par l'autorité désignée (V01).
 
@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 NON_VALIDEE = "Valeur technique par défaut, non validée"
+PORTEUR = "Décision du porteur, 12/12/2026"
 
 
 @dataclass(frozen=True)
@@ -106,6 +107,17 @@ _VALEURS = (
         "h",
         "V10",
         parametrable=False,
+    ),
+    # Fiche signée pendant la garde, reçue après (verifications/services.py, T41)
+    ValeurParDefaut(
+        "verifications.delai_reception_heures",
+        12,
+        "Délai après la fin de la garde au-delà duquel une fiche reçue est refusée d'office",
+        "Vérifications",
+        "h",
+        "V10",
+        parametrable=False,
+        source=PORTEUR,
     ),
     # Relève (planning/services.py, verifications/services.py) quand le centre n'a aucun créneau type
     ValeurParDefaut(

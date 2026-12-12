@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from kazern.organisation.valeurs_par_defaut import INVENTAIRE, NON_VALIDEE, defaut
+from kazern.organisation.valeurs_par_defaut import INVENTAIRE, NON_VALIDEE, PORTEUR, defaut
 from kazern.planning.regles import DEFAUTS
 
 RACINE = Path(__file__).resolve().parents[2]
@@ -30,7 +30,9 @@ def test_toute_cle_lue_est_inventoriee():
 
 
 def test_aucune_valeur_n_est_presentee_comme_validee():
-    assert {v.source for v in INVENTAIRE.values()} == {NON_VALIDEE}
+    """Seules exceptions : les valeurs que le porteur a fixées lui-même, nommées ici une par une."""
+    decidees = {"verifications.delai_reception_heures": PORTEUR}
+    assert {cle: v.source for cle, v in INVENTAIRE.items() if v.source != NON_VALIDEE} == decidees
     assert all(v.validation for v in INVENTAIRE.values())
 
 

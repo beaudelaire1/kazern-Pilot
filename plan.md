@@ -590,4 +590,5 @@ Suite bloquée par des décisions métier (V01–V12) : liste et questions dans 
 - L'heure de signature vient de l'appareil : elle ne suffit jamais. Le serveur vérifie qu'à cette heure l'agent figurait sur la feuille de garde et était qualifié ; sinon, refus comme avant. Accès au centre retiré : refus. Deux gardes qui se suivent : enregistrement direct.
 - Décision réservée à un chef de garde du centre, jamais pour sa propre saisie ; tracée dans l'audit et notifiée à l'auteur. Validée : fiche signée au nom de l'auteur et anomalies ouvertes à ce moment. Refusée : la fiche prévue reste à faire, la fiche ponctuelle est annulée. Si un collègue a signé entre-temps, les deux fiches sont gardées.
 - L'onglet « Conflits » devient « À valider » et réunit les deux cas.
-- Limites : pas de délai maximal de réception (V10) ; une version de gabarit remplacée avant la réception reste un refus. T41 [*].
+- Délai (décision du porteur) : reçue plus de 12 h après la fin de la garde, la fiche est refusée d'office et l'agent en voit le motif ; elle reste sur son appareil. Le chef, lui, n'est pas limité pour valider une fiche reçue à temps.
+- Limite : une version de gabarit remplacée avant la réception reste un refus. T41 [*].

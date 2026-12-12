@@ -45,6 +45,7 @@ from kazern.planning.models import AffectationGarde, Creneau, Planning
 from .models import Conflit, Fiche, Gabarit, Periodicite, PhotoFiche, Planification, TypeElement, VersionGabarit
 
 HEURE_DEFAUT = time.fromisoformat(defaut("planning.heure_releve"))
+DELAI_RECEPTION = timedelta(hours=defaut("verifications.delai_reception_heures"))
 TAILLE_MAX_PHOTO = 2 * 1024 * 1024
 TAILLE_MAX_SIGNATURE = 200 * 1024
 
@@ -689,12 +690,13 @@ def _verrouiller_saisie(saisie, uid):
             curseur.execute("SELECT pg_advisory_xact_lock(%s)", [cle])
 
 
-def _autoriser_saisie(fiche, par, peut_saisir, signee_le=None) -> bool:
+def _autoriser_saisie(fiche, par, peut_saisir, signee_le=None, *, deja_recue=False) -> bool:
     """Refuse la saisie, ou dit si elle est arrivée après la garde pendant laquelle elle a été signée.
 
     L'heure de signature vient de l'appareil : elle ne suffit jamais à enregistrer la fiche. La feuille
     de garde et l'éligibilité à cette heure, relues ici, ouvrent seulement la voie à une validation
-    par le chef de garde (T41).
+    par le chef de garde (T41), jusqu'à `DELAI_RECEPTION` après la fin de la garde. Une saisie déjà
+    reçue à temps (`deja_recue`) garde sa réponse si l'appareil la renvoie plus tard.
     """
     refus = ValidationError("Saisie inconnue, non autorisée ou incompatible.")
     if fiche.cis_id not in cis_accessibles(par):
@@ -707,11 +709,15 @@ def _autoriser_saisie(fiche, par, peut_saisir, signee_le=None) -> bool:
             return False
         # L'agent est de garde, mais la fiche date d'une garde finie : sans objet s'il a enchaîné.
         actuelle = garde_de_l_agent(agent, fiche.cis_id, maintenant)
-        return actuelle is not None and actuelle.debut > garde.fin
-    if garde is None or not droit_de_saisie(
+        if actuelle is None or actuelle.debut <= garde.fin:
+            return False
+    elif garde is None or not droit_de_saisie(
         agent, cis_id=fiche.cis_id, engin=fiche.engin, fonction=fiche.fonction, instant=signee_le
     ):
         raise refus
+    if not deja_recue and maintenant > garde.fin + DELAI_RECEPTION:
+        heures = defaut("verifications.delai_reception_heures")
+        raise ValidationError(f"Reçue plus de {heures} h après la fin de votre garde, elle n'est plus acceptée.")
     return True
 
 
@@ -761,7 +767,7 @@ def synchroniser(donnees: dict, par, *, peut_saisir, validee: bool = False) -> R
     if deja is not None or conflit is not None:
         cible = deja if deja is not None else conflit.fiche
         auteur_id = deja.auteur_id if deja is not None else conflit.auteur_id
-        _autoriser_saisie(cible, par, peut_saisir, signee_le)
+        _autoriser_saisie(cible, par, peut_saisir, signee_le, deja_recue=True)
         if auteur_id != par.pk or cible.uid != uid:
             raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
         ancienne = deja.empreinte_saisie if deja is not None else _empreinte_saisie(conflit.donnees)
