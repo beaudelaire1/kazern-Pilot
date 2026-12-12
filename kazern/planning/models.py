@@ -269,6 +269,47 @@ class AffectationGarde(models.Model):
         return f"{self.agent} — {self.creneau}"
 
 
+class IndisponibiliteGarde(models.Model):
+    """Agent de garde présent mais indisponible pour un départ (RF-35, demande du 12/12/2026).
+
+    Déclarée par le chef de garde pendant la garde ; levée en renseignant la fin. L'affectation
+    reste : l'agent est compté de garde, seul son engagement immédiat est suspendu.
+    """
+
+    class Motif(models.TextChoices):
+        CASERNE = "caserne", "Occupé à la caserne"
+        AUTRE = "autre", "Autre motif"
+
+    affectation = models.ForeignKey(AffectationGarde, on_delete=models.CASCADE, related_name="indisponibilites")
+    debut = models.DateTimeField()
+    fin = models.DateTimeField(null=True, blank=True)
+    motif = models.CharField(max_length=20, choices=Motif.choices, default=Motif.CASERNE)
+    precision = models.CharField(max_length=150, blank=True, help_text="Ex. réception d'une livraison, formation")
+    declaree_par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    levee_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-debut"]
+        verbose_name = "indisponibilité en garde"
+        constraints = [
+            models.CheckConstraint(
+                name="indisponibilite_garde_fin_apres_debut", condition=Q(fin__isnull=True) | Q(fin__gt=F("debut"))
+            ),
+            models.UniqueConstraint(
+                fields=["affectation"], condition=Q(fin__isnull=True), name="une_indisponibilite_ouverte"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.affectation.agent} — {self.libelle}"
+
+    @property
+    def libelle(self) -> str:
+        return self.precision or self.get_motif_display()
+
+
 class Disponibilite(models.Model):
     """Disponibilité prévisionnelle d'un SPV (spec 4.2). La disponibilité instantanée reste dans mySTART+.
 

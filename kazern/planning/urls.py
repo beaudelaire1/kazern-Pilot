@@ -13,6 +13,7 @@ urlpatterns = [
     path("creneau/<int:pk>/candidats/", views.candidats, name="candidats"),
     path("creneau/<int:pk>/affecter/", views.affecter, name="affecter"),
     path("affectation/<int:pk>/retirer/", views.retirer, name="retirer"),
+    path("affectation/<int:pk>/indisponible/", views.indisponible, name="indisponible"),
     path("affectation/<int:pk>/echange/", views.demander_echange, name="demander_echange"),
     path("jour/", views.feuille_du_jour, name="jour"),
     path("mes-gardes/", views.mes_gardes, name="mes_gardes"),

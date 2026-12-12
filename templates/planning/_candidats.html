@@ -1,12 +1,12 @@
 {% load kazern %}
 <div class="carte-entete">
-  <h3 class="carte-titre">{{ engin.indicatif }} — {{ poste.libelle }}</h3>
+  <h3 class="carte-titre">{% if poste %}{{ engin.indicatif }} — {{ poste.libelle }}{% else %}Renfort sur la garde{% endif %}</h3>
   {% if occupant %}<span class="puce">Titulaire : {{ occupant.agent }}</span>{% endif %}
 </div>
 <p class="texte-doux">Tout l'effectif du centre est listé. Un agent « non affectable » porte son motif en clair (inapte, UV manquante, indisponible…) ; une alerte demande une justification, conservée au journal.</p>
 <div class="champ-filtre">
-  <label for="filtre-candidats-{{ poste.pk }}">Chercher un agent</label>
-  <input id="filtre-candidats-{{ poste.pk }}" type="search" autocomplete="off" placeholder="Nom ou prénom" data-filtre-candidats>
+  <label for="filtre-candidats">Chercher un agent</label>
+  <input id="filtre-candidats" type="search" autocomplete="off" placeholder="Nom ou prénom" data-filtre-candidats>
 </div>
 {% for groupe in groupes %}{% if groupe.lignes %}
 <details class="groupe-candidats" open data-groupe-candidats>
@@ -30,7 +30,7 @@
       </div>
       {% if not l.bloquants and not l.titulaire %}
         <form class="candidat-action formulaire-en-ligne" method="post" action="{% url 'planning:affecter' creneau.pk %}">{% csrf_token %}
-          <input type="hidden" name="engin" value="{{ engin.pk }}"><input type="hidden" name="poste" value="{{ poste.pk }}"><input type="hidden" name="agent" value="{{ l.agent.pk }}">
+          {% if poste %}<input type="hidden" name="engin" value="{{ engin.pk }}"><input type="hidden" name="poste" value="{{ poste.pk }}">{% else %}<input type="hidden" name="renfort" value="1">{% endif %}{% if retour %}<input type="hidden" name="retour" value="{{ retour }}">{% endif %}<input type="hidden" name="agent" value="{{ l.agent.pk }}">
           {% if l.alertes %}<label class="sr-only" for="justif-{{ l.agent.pk }}">Justification</label><input id="justif-{{ l.agent.pk }}" name="justification" required placeholder="Justification obligatoire">{% endif %}
           <button class="bouton bouton--principal bouton--petit" type="submit">{% icone "coche" %}<span>Affecter</span></button>
         </form>

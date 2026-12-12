@@ -350,8 +350,8 @@ La fiche d'un type d'engin dans le paramétrage liste ses postes avec un lien de
 ### 8.5 Garde du jour (RF-35)
 
 - Modèle : `IndisponibiliteGarde` (affectation, début, fin facultative, motif `caserne` | `autre`, précision, déclarée par). Une affectation est indisponible à l'instant t si une période la couvre. Migration additive.
-- Services (`planning/garde_du_jour.py`) : `ajouter`, `retirer`, `declarer_indisponible`, `lever_indisponibilite`. `ajouter` réutilise `services.affecter` (mêmes contrôles) puis, si la garde est commencée, avance le début de l'affectation à l'instant d'ajout. `retirer` clôt l'affectation à l'instant du retrait si la garde est commencée, sinon délègue à `services.retirer`.
-- Droits : rôles `CHEF_GARDE`, `CHEF_CENTRE`, `ADMINISTRATEUR` sur le CIS, et seulement pour un créneau en cours ou commençant aujourd'hui.
+- Services (`planning/garde_du_jour.py`) : `ajouter`, `retirer`, `declarer_indisponible`, `lever_indisponibilite`. `ajouter` réutilise `services.affecter` (mêmes contrôles) puis, si la garde est commencée, avance le début de l'affectation à l'instant d'ajout. `retirer` exige un motif si la garde est commencée et délègue à `services.retirer` (suppression journalisée avec l'heure et le motif). Clore l'affectation à l'heure du retrait supposerait de remplacer la contrainte unique (créneau, engin, poste) par une exclusion temporelle, ce qui touche le POJ, les prévisions et l'assignation des fiches : écarté tant que la règle de décompte des heures (V-RF35) n'est pas validée.
+- Droits : rôles `CHEF_GARDE`, `CHEF_CENTRE`, `ADMINISTRATEUR` sur le CIS, et seulement pour un créneau publié en cours ou commençant aujourd'hui (`garde_du_jour.peut_modifier`, `peut_declarer`). Les écrans de la planification (créneau, candidats, affecter, retirer) sont réutilisés avec ce contrôle, sans écran parallèle ; un renfort s'ajoute depuis le créneau.
 - Écran : la feuille de garde du jour (`planning/feuille_du_jour`) gagne, pour ces rôles, les actions par ligne (indisponible / disponible, retirer) et un ajout par poste libre ou en renfort, en fragments htmx avec repli pleine page.
 
 ### 8.6 Documents (RF-36)
