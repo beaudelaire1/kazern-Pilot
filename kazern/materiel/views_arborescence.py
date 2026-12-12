@@ -239,11 +239,7 @@ def appliquer(request, pk):
 
 
 def _cis_lisibles(request) -> set[int]:
-    ids = set(cis_accessibles(request.user))
-    agent = getattr(request.user, "agent", None)
-    if agent is not None:
-        ids |= set(agent.affectations.values_list("cis_id", flat=True))
-    return ids
+    return cis_accessibles(request.user)
 
 
 @login_required

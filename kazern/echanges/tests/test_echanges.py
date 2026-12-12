@@ -194,3 +194,26 @@ def test_reserve_aux_rh_et_admin(client, org, fabrique):
     connecter(client, fabrique.utilisateur(Role.CHEF_CENTRE, cis=org["a"]))
     assert client.get(reverse("echanges:index")).status_code == 403
     assert client.get(reverse("echanges:exporter", args=["personnel"])).status_code == 403
+
+
+
+def test_import_personnel_ne_transfere_pas_un_agent_hors_perimetre(client, fabrique, org):
+    rh_a = fabrique.utilisateur(Role.GESTIONNAIRE_RH, cis=org["a"])
+    agent_b = fabrique.agent(org["b"], matricule="9876", nom="Initial")
+    connecter(client, rh_a)
+    import_ = _importer(client, [["9876", "Modifie", "Test", "SPV", "", "A", "test@exemple.fr", "", ""]])
+    assert import_.bilan["rejets"] == 1
+    client.post(reverse("echanges:confirmer", args=[import_.uid]))
+    agent_b.refresh_from_db()
+    assert agent_b.nom == "Initial"
+    assert agent_b.affectations.get().cis_id == org["b"].pk
+
+
+def test_import_personnel_ne_change_pas_les_affectations_historiques(client, rh, fabrique, org):
+    agent = fabrique.agent(org["a"], matricule="9876", nom="Initial")
+    affectation = agent.affectations.get()
+    import_ = _importer(client, [["9876", "Modifie", "Test", "SPV", "", "B", "test@exemple.fr", "", ""]])
+    assert import_.bilan["rejets"] == 1
+    client.post(reverse("echanges:confirmer", args=[import_.uid]))
+    affectation.refresh_from_db()
+    assert affectation.principale and affectation.cis_id == org["a"].pk

@@ -12,17 +12,22 @@ from django.utils import timezone
 from .models import INCLUSIONS, ROLES_DOUBLE_AUTHENTIFICATION, Habilitation, Role
 
 
+def _compte_actif(utilisateur) -> bool:
+    return bool(getattr(utilisateur, "is_authenticated", False) and utilisateur.is_active)
+
+
 def _habilitations(utilisateur):
-    if not getattr(utilisateur, "is_authenticated", False) or not utilisateur.is_active:
+    if not _compte_actif(utilisateur):
         return Habilitation.objects.none()
-    if not hasattr(utilisateur, "_cache_habilitations"):
-        jour = timezone.localdate()
-        utilisateur._cache_habilitations = list(
-            Habilitation.objects.filter(utilisateur=utilisateur, debut__lte=jour)
-            .filter(Q(fin__isnull=True) | Q(fin__gte=jour))
-            .select_related("groupement", "cis__groupement")
-        )
-    return utilisateur._cache_habilitations
+    jour = timezone.localdate()
+    # Une décision d'autorisation ne réutilise pas un cache d'habilitations potentiellement révoquées.
+    return (
+        Habilitation.objects.filter(utilisateur=utilisateur, debut__lte=jour)
+        .filter(Q(fin__isnull=True) | Q(fin__gte=jour))
+        .filter(Q(cis__isnull=True) | Q(cis__actif=True, cis__groupement__actif=True))
+        .filter(Q(groupement__isnull=True) | Q(groupement__actif=True))
+        .select_related("groupement", "cis__groupement")
+    )
 
 
 def roles_effectifs(utilisateur) -> set[str]:
@@ -30,7 +35,7 @@ def roles_effectifs(utilisateur) -> set[str]:
     for habilitation in _habilitations(utilisateur):
         roles.add(habilitation.role)
         roles |= set(INCLUSIONS.get(habilitation.role, ()))
-    if getattr(utilisateur, "is_superuser", False):
+    if _compte_actif(utilisateur) and getattr(utilisateur, "is_superuser", False):
         roles.add(Role.ADMINISTRATEUR)
     return roles
 
@@ -38,7 +43,7 @@ def roles_effectifs(utilisateur) -> set[str]:
 def roles_directs(utilisateur) -> set[str]:
     """Rôles accordés tels quels, sans ceux qu'ils incluent : ils disent le profil de l'utilisateur."""
     roles = {h.role for h in _habilitations(utilisateur)}
-    if getattr(utilisateur, "is_superuser", False):
+    if _compte_actif(utilisateur) and getattr(utilisateur, "is_superuser", False):
         roles.add(Role.ADMINISTRATEUR)
     return roles
 
@@ -61,9 +66,12 @@ def cis_accessibles(utilisateur, roles: Iterable[str] | None = None) -> set[int]
     """Identifiants des CIS où l'utilisateur détient au moins un des `roles` (tous si None)."""
     from kazern.organisation.models import CIS
 
-    roles = set(roles) if roles else None
+    if not _compte_actif(utilisateur):
+        return set()
+    roles = set(roles) if roles is not None else None
+    actifs = CIS.objects.filter(actif=True, groupement__actif=True)
     if getattr(utilisateur, "is_superuser", False) and (roles is None or Role.ADMINISTRATEUR in roles):
-        return set(CIS.objects.values_list("id", flat=True))
+        return set(actifs.values_list("id", flat=True))
     sdis_ids, groupement_ids, cis_ids = set(), set(), set()
     for habilitation in _habilitations(utilisateur):
         couverts = {habilitation.role} | set(INCLUSIONS.get(habilitation.role, ()))
@@ -81,7 +89,7 @@ def cis_accessibles(utilisateur, roles: Iterable[str] | None = None) -> set[int]
                 "id", flat=True
             )
         )
-    return cis_ids
+    return set(actifs.filter(pk__in=cis_ids).values_list("pk", flat=True))
 
 
 def a_role(utilisateur, roles: Iterable[str], cis_id: int | None = None) -> bool:
@@ -102,6 +110,8 @@ def oublier_cache(utilisateur) -> None:
 
 def utilisateurs_du_cis(cis, roles: Iterable[str]) -> list:
     """Utilisateurs actifs détenant un des `roles` sur ce CIS (directement, par groupement ou SDIS)."""
+    if not cis.actif or not cis.groupement.actif:
+        return []
     jour = timezone.localdate()
     roles = set(roles)
     englobants = {r for r, inclus in INCLUSIONS.items() if set(inclus) & roles} | roles

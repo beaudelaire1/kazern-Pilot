@@ -32,11 +32,7 @@ def _agent(request):
 
 
 def _cis_lisibles(request) -> set[int]:
-    ids = cis_accessibles(request.user)
-    agent = _agent(request)
-    if agent is not None:
-        ids |= set(agent.affectations.values_list("cis_id", flat=True))
-    return ids
+    return cis_accessibles(request.user)
 
 
 def droit(request, objet, cache: dict | None = None) -> services.DroitSaisie:

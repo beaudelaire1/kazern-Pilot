@@ -99,7 +99,7 @@ def test_engin_du_centre_cree_puis_reforme_et_remis_en_service(client, org, donn
 def test_pas_d_acces_aux_engins_d_un_autre_centre(client, org, donnees):
     connecter(client, donnees["chef"])
     assert client.get(_url("edition", "engins", donnees["engin_b"].pk, cis=org["a"])).status_code == 404
-    assert client.get(_url("liste", "engins", cis=org["b"])).context["cis"] == org["a"]
+    assert client.get(_url("liste", "engins", cis=org["b"])).status_code == 403
 
 
 def test_suppression_refusee_quand_des_donnees_sont_rattachees(client, donnees):

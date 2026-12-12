@@ -39,42 +39,56 @@ class AccesRoleMixin(LoginRequiredMixin):
             refuser(self.request, "hors périmètre", objet)
 
 
-def _cis_par_defaut(agent) -> int | None:
-    """Le centre où l'agent est de garde en ce moment, sinon son affectation principale."""
+def _cis_par_defaut(agent, cis_ids) -> int | None:
+    """Centre autorisé de garde ou d'affectation principale en cours."""
     if agent is None:
         return None
+    from django.db.models import Q
     from django.utils import timezone
 
     from kazern.planning.models import AffectationGarde
 
     maintenant = timezone.now()
+    jour = timezone.localdate()
+    affectations = agent.affectations.filter(cis_id__in=cis_ids, debut__lte=jour).filter(
+        Q(fin__isnull=True) | Q(fin__gte=jour)
+    )
+    affectes = affectations.values_list("cis_id", flat=True)
     garde = (
         AffectationGarde.objects.filter(
-            agent=agent, creneau__debut__lte=maintenant, creneau__fin__gt=maintenant, creneau__planning__etat="publie"
+            agent=agent, debut__lte=maintenant, fin__gt=maintenant,
+            creneau__planning__etat="publie", creneau__planning__cis_id__in=affectes,
         )
+        .order_by("debut", "pk")
         .values_list("creneau__planning__cis_id", flat=True)
         .first()
     )
-    if garde:
-        return garde
-    return agent.affectations.order_by("-principale", "-debut").values_list("cis_id", flat=True).first()
+    return garde or affectations.order_by("-principale", "-debut", "pk").values_list("cis_id", flat=True).first()
 
 
 def choisir_cis(request, roles=None):
-    """CIS choisi dans le périmètre : paramètre, sinon mémorisé en session, sinon celui de l'agent
-    (de garde, sinon affectation principale), sinon le premier."""
-    from kazern.organisation.models import CIS
+    """Sélection de contexte, jamais une délégation d'autorisation."""
+    from kazern.organisation.selectors import cis_du_perimetre
     from kazern.personnel.models import Agent
 
     ids = cis_accessibles(request.user, roles)
-    agent = Agent.objects.filter(utilisateur=request.user).first()
-    if roles is None and agent:
-        ids |= set(agent.affectations.values_list("cis_id", flat=True))
-    centres = list(CIS.objects.filter(pk__in=ids).select_related("groupement").order_by("nom"))
+    centres = list(cis_du_perimetre(ids).select_related("groupement").order_by("nom", "pk"))
     if not centres:
         refuser(request, "aucun centre dans le périmètre")
-    voulu = request.GET.get("cis") or request.POST.get("cis") or request.session.get("kp_cis") or _cis_par_defaut(agent)
-    choisi = next((c for c in centres if str(c.pk) == str(voulu)), centres[0])
+    par_id = {str(c.pk): c for c in centres}
+    explicites = [source.get("cis") for source in (request.GET, request.POST) if "cis" in source]
+    if explicites:
+        if len(set(explicites)) != 1 or explicites[0] not in par_id:
+            refuser(request, "centre explicite hors périmètre ou contradictoire")
+        choisi = par_id[explicites[0]]
+    else:
+        memorise = request.session.get("kp_cis")
+        choisi = par_id.get(str(memorise))
+        if choisi is None:
+            if request.method not in ("GET", "HEAD", "OPTIONS") and (memorise is not None or len(centres) > 1):
+                refuser(request, "centre de travail à sélectionner de nouveau avant mutation")
+            agent = Agent.objects.filter(utilisateur=request.user).first()
+            choisi = par_id.get(str(_cis_par_defaut(agent, ids))) or centres[0]
     request.session["kp_cis"] = choisi.pk
     return choisi, centres
 
