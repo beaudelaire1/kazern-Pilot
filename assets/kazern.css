@@ -583,6 +583,7 @@
   .kiosque-engin { border: 1px solid rgb(127 127 127 / 0.25); border-radius: 1rem; padding: 0.9rem 1.1rem; }
   .kiosque-engin h3 { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 1.7rem; font-weight: 800; margin-bottom: 0.4rem; }
   .kiosque-engin li, .kiosque-liste li { padding: 0.25rem 0; }
+  .kiosque-detail { font-size: 0.95rem; opacity: 0.75; margin-left: 0.4rem; }
   .kiosque-poste { display: inline-block; min-width: 7rem; font-size: 1rem; font-weight: 700; text-transform: uppercase; opacity: 0.7; }
   .kiosque-vacant { font-weight: 800; @apply text-red-700 dark:text-red-300; }
   .kiosque-indispo { font-weight: 700; @apply text-amber-700 dark:text-amber-300; }

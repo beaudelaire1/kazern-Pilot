@@ -249,3 +249,42 @@ def test_kiosque_hors_perimetre(client, garde, fabrique, org):
     connecter(client, ailleurs)
     page = client.get(reverse("core:kiosque")).content.decode()
     assert garde["cis"].nom not in page
+
+
+def _confirmer(garde, rang, etat, affectation=True):
+    Confirmation.objects.create(
+        affectation=garde["affectations"][rang] if affectation else None,
+        creneau=garde["creneau"],
+        agent=garde["agents"][rang],
+        debut=garde["creneau"].debut,
+        etat=etat,
+    )
+
+
+def test_kiosque_confirmations_rapportees_aux_affectations(garde):
+    """T49 (A19) : zéro demande n'est jamais « Tous confirmés » ; partiel, attente, refus et complet."""
+    E = Confirmation.Etat
+
+    def ligne():
+        (p,) = kiosque.ecran(garde["cis"]).prochaines
+        return p.etat, p.detail
+
+    assert ligne() == (("a_faire", "2 demandes non émises"), "0/2 confirmé")
+    _confirmer(garde, 0, E.CONFIRMEE)
+    assert ligne() == (("a_faire", "1 demande non émise"), "1/2 confirmé")
+    _confirmer(garde, 1, E.ATTENTE)
+    assert ligne()[0] == ("attente", "1 en attente")
+    Confirmation.objects.filter(agent=garde["agents"][1]).update(etat=E.CONFIRMEE)
+    assert ligne() == (("ok", "Tous confirmés"), "2/2 confirmés")
+    # Refus : l'affectation est supprimée, la trace demeure.
+    garde["affectations"][1].delete()
+    Confirmation.objects.filter(agent=garde["agents"][1]).update(etat=E.REFUSEE)
+    assert ligne()[0] == ("alerte", "1 refus")
+
+
+def test_kiosque_garde_sans_affectation_et_planning_non_publie(garde):
+    AffectationGarde.objects.filter(creneau=garde["creneau"]).delete()
+    (p,) = kiosque.ecran(garde["cis"]).prochaines
+    assert p.etat == ("inactif", "Aucun agent affecté")
+    Planning.objects.filter(pk=garde["planning"].pk).update(etat=Planning.Etat.BROUILLON)
+    assert kiosque.ecran(garde["cis"]).prochaines == []
