@@ -195,3 +195,28 @@ def test_parc_propose_faire_une_verification_aux_agents(client, centre):
     connecter(client, compte)
     page = client.get(reverse("materiel:parc")).content.decode()
     assert reverse("verifications:choisir_engin") in page
+
+
+
+def test_saisie_ponctuelle_conducteur_non_qualifie_refuse(client, centre):
+    compte, _ = centre["agent"](["EQ_SAP"])
+    connecter(client, compte)
+    donnees = {
+        "saisie": str(uuid.uuid4()),
+        "fiche": str(uuid.uuid4()),
+        "version": centre["vsav_conducteur"].version_publiee().pk,
+        "engin": centre["vsav"].pk,
+        "reponses": {"e": {"etat": "ok"}},
+        "signature": SIGNATURE,
+    }
+    reponse = client.post(reverse("verifications:synchro"), json.dumps(donnees), content_type="application/json")
+    assert reponse.status_code == 422
+    assert set(reponse.json()) == {"erreur"}
+    assert not Fiche.objects.exists()
+
+
+def test_poste_absent_ne_confere_pas_de_qualification(centre):
+    _, equipier = centre["agent"](["EQ_SAP"])
+    type_engin = centre["vsav"].type
+    type_engin.postes.filter(fonction="conducteur").delete()
+    assert not _droit(equipier, centre["vsav"], "conducteur")
