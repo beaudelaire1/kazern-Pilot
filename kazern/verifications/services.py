@@ -277,16 +277,20 @@ def garde_de_l_agent(agent, cis_id: int, instant: datetime | None = None) -> Cre
     return affectation.creneau if affectation else None
 
 
-def postes_qualifiants(type_engin_id: int, fonction: str) -> list:
-    """Les postes d'armement du type d'engin depuis lesquels on peut faire cette partie."""
+def postes_qualifiants(type_engin_id: int, fonction: str, postes: list | None = None) -> list:
+    """Les postes d'armement du type d'engin depuis lesquels on peut faire cette partie.
+
+    `postes` : tous les postes du type, déjà chargés (évite de les relire pour chaque partie).
+    """
     from kazern.materiel.models import PosteArmement
 
-    postes = list(
-        PosteArmement.objects.filter(type_engin_id=type_engin_id)
-        .select_related("type_engin")
-        .prefetch_related("competences", "titres")
-        .order_by("ordre")
-    )
+    if postes is None:
+        postes = list(
+            PosteArmement.objects.filter(type_engin_id=type_engin_id)
+            .select_related("type_engin")
+            .prefetch_related("competences", "titres")
+            .order_by("ordre")
+        )
     voulues = FONCTIONS_QUALIFIANTES.get(fonction)
     if voulues:
         retenus = [p for p in postes if p.fonction in voulues]
@@ -295,32 +299,63 @@ def postes_qualifiants(type_engin_id: int, fonction: str) -> list:
     return postes
 
 
-def droit_de_saisie(agent, *, cis_id: int, engin: Engin | None, fonction: str = "", instant=None) -> DroitSaisie:
+def droit_de_saisie(
+    agent, *, cis_id: int, engin: Engin | None, fonction: str = "", instant=None, memo: dict | None = None
+) -> DroitSaisie:
     """Seuls les agents de garde au moment de la vérification la font, chacun selon sa formation.
 
     1. L'agent est sur la feuille de garde d'une garde en cours du CIS (jour, nuit ou 24 h).
     2. Il est éligible, à cet instant, à au moins un poste de ce type d'engin qui qualifie pour
        la partie (compétences, titres et aptitude, par le moteur d'éligibilité). Un équipier VSAV
        vérifie donc un VSAV, pas un CCF.
+
+    `memo` (un dict par requête) garde la garde, le contexte d'éligibilité de l'agent et les verdicts
+    par poste : une page qui teste plusieurs engins ne recharge pas tout pour chacun.
     """
-    from kazern.competences.selectors import evaluer_agent
+    from kazern.competences.eligibilite import evaluer
+    from kazern.competences.selectors import charger_contextes, charger_regles
     from kazern.planning.selectors import exigence_du_poste
 
     if agent is None:
         return DroitSaisie(False, "Votre compte n'est rattaché à aucun agent du centre.")
-    instant = instant or timezone.now()
-    if garde_de_l_agent(agent, cis_id, instant) is None:
+    memo = {} if memo is None else memo
+    instant = memo.setdefault("instant", instant or timezone.now())
+    cle_garde = ("garde", agent.pk, cis_id)
+    if cle_garde not in memo:
+        memo[cle_garde] = garde_de_l_agent(agent, cis_id, instant)
+    if memo[cle_garde] is None:
         return DroitSaisie(False, "Vous n'êtes pas de garde en ce moment dans ce centre.")
     if engin is None:
         return DroitSaisie(True)
-    postes = postes_qualifiants(engin.type_id, fonction)
+    cle_postes = ("postes", cis_id)
+    if cle_postes not in memo:
+        # Les postes de tous les types d'engins du centre, en 3 requêtes pour toute la page.
+        from kazern.materiel.models import PosteArmement
+
+        par_type = {}
+        for p in (
+            PosteArmement.objects.filter(type_engin_id__in=Engin.objects.filter(cis_id=cis_id).values("type_id"))
+            .select_related("type_engin")
+            .prefetch_related("competences", "titres")
+            .order_by("ordre")
+        ):
+            par_type.setdefault(p.type_engin_id, []).append(p)
+        memo[cle_postes] = par_type
+    postes = list(postes_qualifiants(engin.type_id, fonction, memo[cle_postes].get(engin.type_id, [])))
     if not postes:
         return DroitSaisie(True)
+    cle_contexte = ("contexte", agent.pk)
+    if cle_contexte not in memo:
+        memo[cle_contexte] = (charger_regles(agent.sdis_id), charger_contextes([agent.id], instant, instant)[agent.id])
+    regles, contexte = memo[cle_contexte]
     motifs = []
     # Le motif affiché est celui du poste le plus proche de la partie (l'équipier pour la cellule).
     postes.sort(key=lambda p: p.fonction != fonction)
     for poste in postes:
-        verdict = evaluer_agent(agent, exigence_du_poste(poste), instant, instant)
+        cle_verdict = ("verdict", agent.pk, poste.pk)
+        if cle_verdict not in memo:
+            memo[cle_verdict] = evaluer(contexte, exigence_du_poste(poste), instant, instant, regles)
+        verdict = memo[cle_verdict]
         if verdict:
             return DroitSaisie(True)
         motifs.append(f"{poste.libelle} : {verdict.motifs[0]}" if verdict.motifs else poste.libelle)

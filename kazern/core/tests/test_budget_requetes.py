@@ -21,7 +21,10 @@ pytestmark = pytest.mark.django_db
 BUDGETS = {
     # Accueil du chef : +1 requête fixe (P9.2), les séances de formation comptées comme indisponibilités.
     "chef": {"/": 54, "/planning/": 27, "/materiel/": 22, "/personnel/": 17, "/rh/": 46},
-    "garde": {"/": 36, "/verifications/": 39, "/verifications/faire/": 18, "/confirmations/": 24},
+    # Garde : mesuré le 2026-12-11, compte « garde » sur la feuille de garde du jour (droits de saisie évalués).
+    # Le 2026-12-09 il n'était pas de garde : la page s'arrêtait avant l'éligibilité. Un N+1 sur les droits de
+    # saisie (133 et 202 requêtes) a été corrigé : contexte d'éligibilité et postes chargés une fois par page.
+    "garde": {"/": 50, "/verifications/": 44, "/verifications/faire/": 39, "/confirmations/": 24},
     "agent": {"/": 30, "/planning/": 27, "/personnel/mes-competences/": 36},
     "rh": {"/rh/": 51, "/rh/formations/": 44},
 }

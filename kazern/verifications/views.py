@@ -51,7 +51,9 @@ def droit(request, objet, cache: dict | None = None) -> services.DroitSaisie:
     cle = (objet.cis_id, engin.type_id if engin else None, fonction)
     if cache is not None and cle in cache:
         return cache[cle]
-    resultat = services.droit_de_saisie(_agent(request), cis_id=objet.cis_id, engin=engin, fonction=fonction)
+    resultat = services.droit_de_saisie(
+        _agent(request), cis_id=objet.cis_id, engin=engin, fonction=fonction, memo=cache
+    )
     if cache is not None:
         cache[cle] = resultat
     return resultat
