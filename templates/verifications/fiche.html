@@ -20,7 +20,16 @@
   <div class="actions-page"><button class="bouton bouton--discret" type="button" data-imprimer>{% icone "imprimer" %}Imprimer</button></div>
 </section>
 
-{% if autorisation is not None and not autorisation %}
+{% if attend_validation %}
+<section class="verre carte" role="status">
+  <h3 class="carte-titre">{% icone "horloge" %} En attente du chef de garde</h3>
+  <p>Une saisie de {{ attend_validation.auteur|default:"—" }} est arrivée après sa garde, le {{ attend_validation.recu_le|date:"d/m/Y à H:i" }}. Elle ne compte pas tant qu'un chef de garde ne l'a pas validée.</p>
+</section>
+{% elif validation %}
+<p class="note-info">{% icone "coche" %} Reçue après la garde, validée par {{ validation.arbitre_par|default:"—" }} le {{ validation.arbitre_le|date:"d/m/Y à H:i" }}. Heure de fin indiquée par l'appareil : {{ fiche.fin|date:"d/m/Y H:i" }}.</p>
+{% endif %}
+
+{% if autorisation is not None and not autorisation and not attend_validation %}
 <section class="verre carte note-lecture-seule" role="status">
   <h3 class="carte-titre">{% icone "cadenas" %} Fiche en lecture seule</h3>
   <p>{{ autorisation.motif }}</p>

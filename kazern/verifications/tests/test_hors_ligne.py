@@ -17,6 +17,7 @@ from django.utils import timezone
 from conftest import MDP, connecter, envoyer_saisie
 from kazern.comptes.hors_ligne import ANONYME, ENTETE_CENTRE, ENTETE_COMPTE
 from kazern.comptes.models import Role
+from kazern.planning.models import AffectationGarde, Creneau
 from kazern.verifications.models import Fiche, Periodicite, Planification
 
 from .test_verifications import _garde_du_jour, _payload
@@ -238,6 +239,39 @@ def test_fiche_signee_hors_ligne_puis_session_expiree_jamais_envoyee_par_b(appar
     appareil.connecter(de_garde["a"])
     _attendre_statut(appareil, fiche, Fiche.Statut.SIGNEE)
     assert fiche.auteur == de_garde["a"] and fiche.hors_ligne
+
+
+def test_reseau_revenu_apres_la_releve_le_chef_de_garde_valide(appareil, de_garde):
+    """T41 : signée sans réseau pendant la garde, reçue après ; elle ne compte qu'une fois validée."""
+    appareil.connecter(de_garde["a"])
+    appareil.preparer()
+    fiche = Fiche.objects.get()
+    appareil.contexte.set_offline(True)
+    appareil.remplir(fiche)
+    appareil.signer()
+    appareil.page.wait_for_selector("text=Fiche signée et gardée sur l'appareil")
+
+    releve = timezone.now()
+    AffectationGarde.objects.update(fin=releve)
+    Creneau.objects.update(fin=releve)
+    appareil.contexte.set_offline(False)
+    appareil.page.evaluate("window.KazernHorsLigne.envoyer()")
+    appareil.page.wait_for_selector("text=Fiche reçue après votre garde")
+    assert appareil.saisies_locales() == []
+    fiche.refresh_from_db()
+    assert fiche.statut == Fiche.Statut.A_FAIRE
+
+    appareil.aller(reverse("verifications:a_faire"))
+    appareil.se_deconnecter()
+    appareil.page.wait_for_url(re.compile("connexion"))
+    appareil.connecter(de_garde["chef_garde"])
+    appareil.page.set_viewport_size({"width": 390, "height": 844})
+    appareil.aller(reverse("verifications:conflits"))
+    if dossier := os.environ.get("KAZERN_CAPTURES"):
+        appareil.page.screenshot(path=f"{dossier}/t41.png", full_page=True)
+    appareil.page.click("text=Valider la vérification")
+    _attendre_statut(appareil, fiche, Fiche.Statut.SIGNEE)
+    assert fiche.auteur == de_garde["a"]
 
 
 def test_deconnexion_sans_reseau_garde_le_brouillon_et_ferme_la_session_au_retour(appareil, de_garde):

@@ -583,3 +583,11 @@ Suite bloquée par des décisions métier (V01–V12) : liste et questions dans 
 - Les anciennes saisies en `localStorage` sont effacées sans être envoyées : leur auteur est inconnu.
 - Limites : durée de 24 h par défaut à valider (V10) ; saisies gardées non chiffrées sur l'appareil (lisibles avec des outils de développement) ; essais sur téléphones réels à faire. T40 [*].
 - Preuves : `verifications/tests/test_hors_ligne.py` (3 tests serveur, 8 scénarios dans Chrome) et suite complète.
+
+### T41 — fiche reçue après la garde (12 décembre 2026)
+
+- Règle donnée par le porteur : « Il faut le signaler en attendant la validation du chef de garde ». La saisie est conservée (`Conflit`, motif `hors_garde`, migration 0004 additive), la fiche reste à faire avec la mention « Attend le chef de garde », l'agent est averti et les chefs de garde du centre sont notifiés (notification critique si un point critique est non conforme).
+- L'heure de signature vient de l'appareil : elle ne suffit jamais. Le serveur vérifie qu'à cette heure l'agent figurait sur la feuille de garde et était qualifié ; sinon, refus comme avant. Accès au centre retiré : refus. Deux gardes qui se suivent : enregistrement direct.
+- Décision réservée à un chef de garde du centre, jamais pour sa propre saisie ; tracée dans l'audit et notifiée à l'auteur. Validée : fiche signée au nom de l'auteur et anomalies ouvertes à ce moment. Refusée : la fiche prévue reste à faire, la fiche ponctuelle est annulée. Si un collègue a signé entre-temps, les deux fiches sont gardées.
+- L'onglet « Conflits » devient « À valider » et réunit les deux cas.
+- Limites : pas de délai maximal de réception (V10) ; une version de gabarit remplacée avant la réception reste un refus. T41 [*].

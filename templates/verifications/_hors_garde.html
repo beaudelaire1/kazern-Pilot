@@ -1,0 +1,23 @@
+{% load kazern %}
+<li class="verre carte">
+  <div class="carte-entete"><h3 class="carte-titre">{{ c.fiche.engin|default:c.fiche.cis }} · {{ c.fiche.version.gabarit.nom }}</h3>{% etat c.statut c.get_statut_display %}</div>
+  <p class="texte-doux">Reçue après la garde. Signée par {{ c.auteur|default:"—" }} le {{ c.signee_le|date:"d/m à H:i" }} (heure de l'appareil), reçue le {{ c.recu_le|date:"d/m à H:i" }}.{% if c.arbitre_par %} Décision de {{ c.arbitre_par }} le {{ c.arbitre_le|date:"d/m à H:i" }}.{% endif %}</p>
+  {% if c.statut == "a_arbitrer" %}
+    {% if c.fiche.statut == "signee" %}<p class="note-info">{% icone "alerte" %} Entre-temps, {{ c.fiche.auteur|default:"un collègue" }} a signé cette vérification : si vous validez, les deux fiches seront gardées.</p>{% endif %}
+    {% if c.ecarts %}
+    <ul class="liste-lignes">
+      {% for e in c.ecarts %}<li class="ligne"><span class="ligne-texte"><strong>{{ e.element.libelle }}</strong><span class="texte-doux">{{ e.ecart }}{% if e.commentaire %} · « {{ e.commentaire }} »{% endif %}</span></span>{% if e.element.critique %}{% etat "alerte" "Critique" %}{% else %}{% etat "alerte" "NOK" %}{% endif %}</li>{% endfor %}
+    </ul>
+    {% else %}<p>{% etat "ok" "Tout conforme" %}</p>{% endif %}
+    {% for p in c.photos %}<img class="apercu-photo" src="{{ p }}" alt="Photo {{ forloop.counter }} jointe à la saisie">{% endfor %}
+    <img class="signature-image" src="{{ c.donnees.signature }}" alt="Signature de {{ c.auteur|default:'l\'auteur' }}">
+    {% if c.decidable %}
+    <div class="actions-formulaire">
+      <form method="post" action="{% url 'verifications:arbitrer' c.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="refusee"><button class="bouton bouton--discret" type="submit" data-confirmer="La saisie ne sera pas enregistrée. Son auteur en sera informé." data-confirmer-titre="Refuser cette vérification ?" data-confirmer-action="Refuser">{% icone "croix" %}Refuser</button></form>
+      <form method="post" action="{% url 'verifications:arbitrer' c.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="validee"><button class="bouton bouton--principal" type="submit">{% icone "coche" %}Valider la vérification</button></form>
+    </div>
+    {% else %}<p class="texte-doux">{% icone "cadenas" %} {% if c.auteur_id == user.pk %}Vous avez signé cette fiche : un autre chef de garde doit la valider.{% else %}La décision revient à un chef de garde.{% endif %}</p>{% endif %}
+  {% elif c.fiche_creee and c.statut == "validee" %}
+    <div class="actions-formulaire"><a class="bouton bouton--discret" href="{% url 'verifications:fiche' c.fiche_creee.uid %}">Voir la fiche enregistrée</a></div>
+  {% endif %}
+</li>

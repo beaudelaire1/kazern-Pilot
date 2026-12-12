@@ -10,7 +10,7 @@
     <label>Période <select name="periode" data-soumission-auto>{% for k, v in periodes.items %}<option value="{{ k }}"{% if k == periode %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
     <noscript><button class="bouton bouton--discret" type="submit">Afficher</button></noscript>
   </form>
-  {% if conflits %}<a class="etat etat--attente" href="{% url 'verifications:conflits' %}?cis={{ cis.pk }}">{% icone "alerte" %}<span>{{ conflits }} conflit{{ conflits|pluralize }} à arbitrer</span></a>{% endif %}
+  {% if conflits %}<a class="etat etat--attente" href="{% url 'verifications:conflits' %}?cis={{ cis.pk }}">{% icone "alerte" %}<span>{{ conflits }} saisie{{ conflits|pluralize }} à contrôler</span></a>{% endif %}
 </div>
 <ul class="grille-tuiles grille-tuiles--compacte">
   <li class="tuile verre"><p class="tuile-aide">Réalisées</p><p class="tuile-valeur">{{ total.taux }}<small> %</small></p><div class="jauge" aria-hidden="true"><progress max="100" value="{{ total.taux }}"></progress></div><p class="texte-doux chiffres">{{ total.realisees }} / {{ total.attendues }}</p></li>

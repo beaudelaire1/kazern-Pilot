@@ -8,6 +8,9 @@
   {% include "planning/_choix_cis.html" %}
   <p class="etat etat--ok hors-ligne-info" data-etat-boite-envoi>{% icone "hors-ligne" %}<span>Les fiches de cette page restent utilisables sans réseau.</span></p>
 </div>
+{% if a_valider %}
+<p class="note-info verre carte">{% icone "horloge" %}<span><strong>{{ a_valider }} vérification{{ a_valider|pluralize }} reçue{{ a_valider|pluralize }} après la garde</strong> : à valider par un chef de garde. <a class="lien-fort" href="{% url 'verifications:conflits' %}?cis={{ cis.pk }}">Contrôler</a></span></p>
+{% endif %}
 {% if not de_garde %}
 <p class="note-info verre carte">{% icone "cadenas" %}<span>Vous n'êtes pas de garde en ce moment à {{ cis.nom }} : les vérifications s'affichent en lecture seule. Elles sont faites par les agents de garde, chacun selon sa formation.</span></p>
 {% endif %}
@@ -50,7 +53,7 @@
             <strong>{{ f.version.gabarit.nom }}</strong>
             <span class="texte-doux">{{ f.poste_libelle }}{% if f.assignee_a %} · {{ f.assignee_a }}{% endif %}{% if f.creneau %} · {{ f.creneau.modele.code }}{% endif %}</span>
           </a>
-          {% if f.statut == "signee" %}{% if f.nb_non_conformes %}{% etat "alerte" f.nb_non_conformes|stringformat:"d"|add:" NOK" %}{% else %}{% etat "ok" "Conforme" %}{% endif %}{% elif f.retard %}{% etat "alerte" "En retard" %}{% else %}{% etat "a_faire" "À faire" %}{% endif %}
+          {% if f.statut == "signee" %}{% if f.nb_non_conformes %}{% etat "alerte" f.nb_non_conformes|stringformat:"d"|add:" NOK" %}{% else %}{% etat "ok" "Conforme" %}{% endif %}{% elif f.a_valider %}{% etat "attente" "Attend le chef de garde" %}{% elif f.retard %}{% etat "alerte" "En retard" %}{% else %}{% etat "a_faire" "À faire" %}{% endif %}
         </li>
         {% endfor %}
       </ul>

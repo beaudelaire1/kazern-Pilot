@@ -250,15 +250,26 @@ class PhotoFiche(models.Model):
 
 
 class Conflit(models.Model):
-    """Saisie reçue pour une fiche déjà signée : conservée telle quelle, à arbitrer (spec 10.3, 21.5)."""
+    """Saisie reçue mais pas enregistrée d'office : conservée telle quelle, un chef décide (spec 10.3, 21.5).
+
+    - doublon : la fiche était déjà signée ;
+    - hors garde (T41) : signée pendant la garde, reçue après ; le chef de garde la valide ou la refuse.
+    """
+
+    class Motif(models.TextChoices):
+        DOUBLON = "doublon", "Fiche déjà signée"
+        HORS_GARDE = "hors_garde", "Reçue après la garde"
 
     class Statut(models.TextChoices):
-        A_ARBITRER = "a_arbitrer", "À arbitrer"
+        A_ARBITRER = "a_arbitrer", "En attente"
+        VALIDEE = "validee", "Validée par le chef de garde"
+        REFUSEE = "refusee", "Refusée par le chef de garde"
         ECARTEE = "ecartee", "Écartée : la fiche signée fait foi"
         AJOUTEE = "ajoutee", "Enregistrée comme fiche distincte"
 
     fiche = models.ForeignKey(Fiche, on_delete=models.PROTECT, related_name="conflits")
     saisie_uid = models.UUIDField(unique=True)
+    motif = models.CharField(max_length=12, choices=Motif.choices, default=Motif.DOUBLON)
     donnees = models.JSONField()
     auteur = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
     recu_le = models.DateTimeField(auto_now_add=True)

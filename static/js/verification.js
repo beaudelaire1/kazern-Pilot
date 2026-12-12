@@ -352,6 +352,7 @@
     var d = evenement.detail || {};
     if (!d.corps || d.corps.fiche !== donnees.fiche) return;
     if (d.etat === "erreur") { dire("Fiche refusée : " + d.message, "alerte"); return; }
+    if (d.etat === "a_valider") { dire("Fiche reçue après votre garde : elle est signalée au chef de garde et comptera quand il l'aura validée.", "attente"); return; }
     if (d.etat === "conflit") { dire("Cette fiche avait déjà été signée sur un autre appareil : votre saisie est conservée pour arbitrage par le chef de garde.", "attente"); return; }
     var texte = d.reponse && d.reponse.non_conformes
       ? "Fiche enregistrée. " + d.reponse.non_conformes + " non-conformité(s) : anomalies ouvertes et chef de garde prévenu si nécessaire."

@@ -7,7 +7,7 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Q
+from django.db.models import Case, Q, When
 from django.http import FileResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -109,11 +109,13 @@ def a_faire(request):
         .order_by("statut", "echeance")
     )
     fiches = [f for f in fiches if f.statut == Fiche.Statut.A_FAIRE or f.prevue_le == aujourd_hui]
+    en_attente = set(services.en_attente_de_validation().filter(fiche__cis=cis).values_list("fiche_id", flat=True))
     services.reassigner_lot(fiches)  # la feuille de garde a pu changer depuis la création des fiches
     postes = services.postes_tenus(agent, {f.creneau_id for f in fiches if f.creneau_id})
     droits = {}
     for f in fiches:
-        f.retard = f.en_retard(maintenant)
+        f.a_valider = f.statut == Fiche.Statut.A_FAIRE and f.pk in en_attente
+        f.retard = f.en_retard(maintenant) and not f.a_valider
         f.a_moi = services.fiche_de_l_agent(f, agent, postes)
         f.droit = droit(request, f, droits) if f.statut == Fiche.Statut.A_FAIRE else None
         f.saisissable = bool(f.droit)
@@ -130,6 +132,7 @@ def a_faire(request):
         "avancement": _avancement(fiches, engins) if voit_avancement else [],
         "autres": [] if voit_avancement else [f for f in a_faire if not f.a_moi],
         "faites": [] if voit_avancement else [f for f in fiches if f.statut == Fiche.Statut.SIGNEE],
+        "a_valider": len(en_attente) if a_role(request.user, (Role.CHEF_GARDE,), cis.pk) else 0,
         "de_garde": de_garde,
         "engins": [e for e in engins if peut_saisir(request, e, droits)] if de_garde else [],
         "compte": {
@@ -358,7 +361,13 @@ def fiche(request, uid):
         "anomalies": Anomalie.objects.filter(
             origine=Anomalie.Origine.VERIFICATION, reference_origine__startswith=f"{fiche.uid}:"
         ),
-        "conflits": fiche.conflits.all(),
+        "conflits": [c for c in fiche.conflits.all() if c.motif == Conflit.Motif.DOUBLON],
+        "attend_validation": fiche.conflits.filter(
+            motif=Conflit.Motif.HORS_GARDE, statut=Conflit.Statut.A_ARBITRER
+        ).first(),
+        "validation": Conflit.objects.filter(fiche_creee=fiche, statut=Conflit.Statut.VALIDEE)
+        .select_related("arbitre_par")
+        .first(),
         "autorisation": autorisation,
     }
     return render(request, "verifications/fiche.html", contexte)
@@ -407,15 +416,39 @@ def suivi(request):
     return render(request, "verifications/suivi.html", contexte)
 
 
+def _preparer_controle(conflit, utilisateur, chef_de_garde: bool) -> None:
+    """Ce que le chef de garde doit voir avant de valider une saisie reçue après la garde."""
+    donnees, fiche = conflit.donnees, conflit.fiche
+    reponses = donnees.get("reponses") or {}
+    conflit.signee_le = services._instant(donnees.get("fin"))
+    conflit.ecarts = [
+        {
+            "element": e,
+            "ecart": services.ecart(e, reponses.get(e["id"], {}), fiche.attendus),
+            "commentaire": reponses.get(e["id"], {}).get("commentaire", ""),
+        }
+        for e in services.evaluer(fiche.version, reponses, fiche.attendus).non_conformes
+    ]
+    photos = donnees.get("photos")
+    conflit.photos = [
+        p for p in (photos.values() if isinstance(photos, dict) else ()) if str(p).startswith("data:image/")
+    ]
+    conflit.decidable = chef_de_garde and conflit.auteur_id != utilisateur.pk
+
+
 @login_required
 def conflits(request):
     cis, centres = choisir_cis(request, ROLES_SUIVI)
-    contexte = _onglets(request, cis) | {
-        "centres": centres,
-        "conflits": Conflit.objects.filter(fiche__cis=cis).select_related(
-            "fiche__engin", "fiche__version__gabarit", "fiche__auteur", "auteur", "arbitre_par"
-        )[:50],
-    }
+    liste = list(
+        Conflit.objects.filter(fiche__cis=cis)
+        .select_related("fiche__engin", "fiche__version__gabarit", "fiche__auteur", "auteur", "arbitre_par")
+        .order_by(Case(When(statut=Conflit.Statut.A_ARBITRER, then=0), default=1), "-recu_le")[:50]
+    )
+    chef_de_garde = a_role(request.user, (Role.CHEF_GARDE,), cis.pk)
+    for c in liste:
+        if c.motif == Conflit.Motif.HORS_GARDE:
+            _preparer_controle(c, request.user, chef_de_garde)
+    contexte = _onglets(request, cis) | {"centres": centres, "conflits": liste}
     return render(request, "verifications/conflits.html", contexte)
 
 
@@ -429,7 +462,7 @@ def arbitrer(request, pk):
     except ValidationError as erreur:
         messages.error(request, " ".join(erreur.messages))
     else:
-        messages.success(request, "Conflit arbitré.")
+        messages.success(request, "Décision enregistrée.")
     return redirect(reverse("verifications:conflits") + f"?cis={conflit.fiche.cis_id}")
 
 

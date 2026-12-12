@@ -1,12 +1,13 @@
 {% extends "base_app.html" %}
 {% load kazern %}
-{% block titre %}Conflits de saisie — {{ cis.nom }}{% endblock %}
+{% block titre %}Saisies à valider — {{ cis.nom }}{% endblock %}
 {% block titre_page %}Vérifications{% endblock %}
 {% block contenu %}
 {% include "verifications/_onglets.html" %}
-<div class="barre-outils">{% include "planning/_choix_cis.html" %}<p class="texte-doux">{% icone "hors-ligne" %} Une saisie faite hors ligne pour une fiche déjà signée ailleurs est conservée ici.</p></div>
+<div class="barre-outils">{% include "planning/_choix_cis.html" %}<p class="texte-doux">{% icone "hors-ligne" %} Saisies reçues après la garde, ou pour une fiche déjà signée : elles ne comptent qu'après décision.</p></div>
 <ul class="liste-verifs">
   {% for c in conflits %}
+    {% if c.motif == "hors_garde" %}{% include "verifications/_hors_garde.html" %}{% else %}
     <li class="verre carte">
       <div class="carte-entete"><h3 class="carte-titre">{{ c.fiche.engin|default:c.fiche.cis }} · {{ c.fiche.version.gabarit.nom }}</h3>{% etat c.statut|default:"attente" c.get_statut_display %}</div>
       <p class="texte-doux">Fiche signée par {{ c.fiche.auteur|default:"—" }} le {{ c.fiche.signee_le|date:"d/m H:i" }}. Seconde saisie reçue de {{ c.auteur|default:"—" }} le {{ c.recu_le|date:"d/m H:i" }}.</p>
@@ -20,8 +21,9 @@
         {% endif %}
       </div>
     </li>
+    {% endif %}
   {% empty %}
-    <li class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span><h3 class="carte-titre">Aucun conflit</h3><p class="texte-doux">Toutes les saisies synchronisées ont trouvé leur fiche.</p></li>
+    <li class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span><h3 class="carte-titre">Rien à valider</h3><p class="texte-doux">Toutes les saisies synchronisées ont trouvé leur fiche.</p></li>
   {% endfor %}
 </ul>
 {% endblock %}

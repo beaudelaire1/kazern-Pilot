@@ -73,6 +73,9 @@ CORRESPONDANCES = {
     "cloturee": "inactif",
     # fiches de vérification
     "signee": "ok",
+    "a_arbitrer": "attente",
+    "validee": "ok",
+    "refusee": "alerte",
     "annulee": "inactif",
     # rapports d'intervention (spec 8.4)
     "brouillon": "a_faire",

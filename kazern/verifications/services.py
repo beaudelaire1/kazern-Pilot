@@ -4,7 +4,8 @@
 - Planification : les fiches du jour sont créées une seule fois et assignées au poste
   défini (chef d'agrès par défaut) de la garde en cours.
 - Synchronisation hors ligne : chaque saisie porte un UUID client. Rejouer une saisie ne
-  crée rien ; une saisie pour une fiche déjà signée devient un conflit à arbitrer.
+  crée rien ; une saisie pour une fiche déjà signée devient un conflit à arbitrer ; une saisie
+  signée pendant la garde mais reçue après attend la validation du chef de garde (T41).
 - Suites : chaque non-conformité ouvre une anomalie ; un élément critique non conforme
   propose l'indisponibilité de l'engin et alerte le chef de garde.
 """
@@ -567,6 +568,8 @@ def actualiser_version(fiche: Fiche) -> Fiche:
         return fiche
     derniere = fiche.version.gabarit.version_publiee()
     if derniere and derniere.pk != fiche.version_id:
+        if en_attente_de_validation().filter(fiche=fiche).exists():
+            return fiche  # la saisie qui attend le chef de garde porte sur la version actuelle
         fiche.version = derniere
         fiche.attendus = attendus(derniere, fiche.engin)
         fiche.save(update_fields=["version", "attendus"])
@@ -637,7 +640,7 @@ def ecart(element: dict, reponse: dict, attendus_fiche: dict) -> str:
 
 @dataclass
 class ResultatSynchro:
-    etat: str  # enregistree | deja | conflit
+    etat: str  # enregistree | deja | conflit | a_valider
     fiche: Fiche
 
 
@@ -686,9 +689,30 @@ def _verrouiller_saisie(saisie, uid):
             curseur.execute("SELECT pg_advisory_xact_lock(%s)", [cle])
 
 
-def _autoriser_saisie(fiche, par, peut_saisir):
-    if fiche.cis_id not in cis_accessibles(par) or not peut_saisir(fiche):
-        raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
+def _autoriser_saisie(fiche, par, peut_saisir, signee_le=None) -> bool:
+    """Refuse la saisie, ou dit si elle est arrivée après la garde pendant laquelle elle a été signée.
+
+    L'heure de signature vient de l'appareil : elle ne suffit jamais à enregistrer la fiche. La feuille
+    de garde et l'éligibilité à cette heure, relues ici, ouvrent seulement la voie à une validation
+    par le chef de garde (T41).
+    """
+    refus = ValidationError("Saisie inconnue, non autorisée ou incompatible.")
+    if fiche.cis_id not in cis_accessibles(par):
+        raise refus
+    maintenant = timezone.now()
+    agent = getattr(par, "agent", None)
+    garde = garde_de_l_agent(agent, fiche.cis_id, signee_le) if signee_le and signee_le <= maintenant else None
+    if peut_saisir(fiche):
+        if garde is None or garde.fin > maintenant:
+            return False
+        # L'agent est de garde, mais la fiche date d'une garde finie : sans objet s'il a enchaîné.
+        actuelle = garde_de_l_agent(agent, fiche.cis_id, maintenant)
+        return actuelle is not None and actuelle.debut > garde.fin
+    if garde is None or not droit_de_saisie(
+        agent, cis_id=fiche.cis_id, engin=fiche.engin, fonction=fiche.fonction, instant=signee_le
+    ):
+        raise refus
+    return True
 
 
 def _verifier_gabarit(version, fiche, *, nouvelle=False):
@@ -716,8 +740,11 @@ def _verifier_gabarit(version, fiche, *, nouvelle=False):
 
 
 @transaction.atomic
-def synchroniser(donnees: dict, par, *, peut_saisir) -> ResultatSynchro:
-    """Autorise chaque réception avant toute réponse, même en cas de rejeu."""
+def synchroniser(donnees: dict, par, *, peut_saisir, validee: bool = False) -> ResultatSynchro:
+    """Autorise chaque réception avant toute réponse, même en cas de rejeu.
+
+    `validee` : un chef a déjà décidé (voir `arbitrer`), la saisie n'a plus à être soumise à validation.
+    """
     try:
         saisie = uuid.UUID(str(donnees.get("saisie")))
         uid = uuid.UUID(str(donnees.get("fiche")))
@@ -726,6 +753,7 @@ def synchroniser(donnees: dict, par, *, peut_saisir) -> ResultatSynchro:
     except (ValueError, TypeError, OverflowError) as exc:
         raise ValidationError("Identifiants de saisie invalides.") from exc
 
+    signee_le = None if validee else _instant(donnees.get("fin"))
     empreinte = _empreinte_saisie(donnees)
     _verrouiller_saisie(saisie, uid)
     deja = Fiche.objects.filter(saisie_uid=saisie).first()
@@ -733,13 +761,15 @@ def synchroniser(donnees: dict, par, *, peut_saisir) -> ResultatSynchro:
     if deja is not None or conflit is not None:
         cible = deja if deja is not None else conflit.fiche
         auteur_id = deja.auteur_id if deja is not None else conflit.auteur_id
-        _autoriser_saisie(cible, par, peut_saisir)
+        _autoriser_saisie(cible, par, peut_saisir, signee_le)
         if auteur_id != par.pk or cible.uid != uid:
             raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
         ancienne = deja.empreinte_saisie if deja is not None else _empreinte_saisie(conflit.donnees)
         if not ancienne or ancienne != empreinte:
             raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
-        return ResultatSynchro("deja" if deja is not None else "conflit", cible)
+        if deja is not None:
+            return ResultatSynchro("deja", cible)
+        return ResultatSynchro("a_valider" if conflit.motif == Conflit.Motif.HORS_GARDE else "conflit", cible)
 
     version = VersionGabarit.objects.select_related("gabarit").filter(pk=version_id, publiee_le__isnull=False).first()
     if version is None:
@@ -758,7 +788,7 @@ def synchroniser(donnees: dict, par, *, peut_saisir) -> ResultatSynchro:
             prevue_le=timezone.localdate(),
             attendus={},
         )
-    _autoriser_saisie(fiche, par, peut_saisir)
+    tardive = _autoriser_saisie(fiche, par, peut_saisir, signee_le)
     _verifier_gabarit(version, fiche, nouvelle=nouvelle)
     if (
         version.pk != fiche.version_id
@@ -784,6 +814,9 @@ def synchroniser(donnees: dict, par, *, peut_saisir) -> ResultatSynchro:
     signature = _decoder_image(donnees.get("signature", ""), TAILLE_MAX_SIGNATURE)
     if signature is None:
         raise ValidationError("La fiche doit être signée.")
+
+    if tardive:
+        return _mettre_en_attente(fiche, saisie, donnees, par, signee_le, evaluation, nouvelle=nouvelle)
 
     if fiche.statut == Fiche.Statut.SIGNEE:
         conflit = Conflit.objects.create(fiche=fiche, saisie_uid=saisie, donnees=donnees, auteur=par)
@@ -828,6 +861,35 @@ def synchroniser(donnees: dict, par, *, peut_saisir) -> ResultatSynchro:
     )
     suites(fiche, evaluation)
     return ResultatSynchro("enregistree", fiche)
+
+
+def _mettre_en_attente(fiche, saisie, donnees, par, signee_le, evaluation, *, nouvelle) -> ResultatSynchro:
+    """Saisie reçue après la garde : conservée et signalée au chef de garde, rien n'est enregistré d'office."""
+    if nouvelle:
+        fiche.prevue_le = timezone.localdate(signee_le)
+        fiche.save()
+    attente = Conflit.objects.create(
+        fiche=fiche,
+        saisie_uid=saisie,
+        donnees=donnees,
+        auteur=par,
+        motif=Conflit.Motif.HORS_GARDE,
+        fiche_creee=fiche if nouvelle else None,  # annulée avec la saisie si le chef la refuse
+    )
+    nok = len(evaluation.non_conformes)
+    notifier(
+        [u for u in materiel.chefs_de_garde(fiche.cis) if u.pk != par.pk],
+        "Vérification reçue après la garde, à valider",
+        f"{fiche} : signée par {par} le {timezone.localtime(signee_le):%d/%m à %H:%M}, reçue après sa garde. "
+        + (f"{nok} non-conformité(s) relevée(s). " if nok else "")
+        + "Elle ne compte pas tant qu'un chef de garde ne l'a pas validée.",
+        categorie="verification",
+        lien=reverse("verifications:conflits") + f"?cis={fiche.cis_id}",
+        critique=bool(evaluation.critiques),
+        cle_unicite=f"hors-garde:{attente.pk}",
+        cis=fiche.cis,
+    )
+    return ResultatSynchro("a_valider", fiche)
 
 
 # --- Suites des non-conformités (spec 10.4) -----------------------------------------------
@@ -899,7 +961,11 @@ def relancer(maintenant: datetime | None = None) -> int:
         echeance__lt=maintenant,
         relances__lt=2,
         prevue_le__gte=maintenant.date() - timedelta(days=2),
-    ).select_related("engin", "cis__groupement", "assignee_a__utilisateur", "version__gabarit")
+    )
+    # Une saisie attend déjà le chef de garde : relancer l'agent n'aurait pas de sens.
+    en_retard = en_retard.exclude(pk__in=en_attente_de_validation()).select_related(
+        "engin", "cis__groupement", "assignee_a__utilisateur", "version__gabarit"
+    )
     for fiche in en_retard:
         lien = reverse("verifications:saisie", args=[fiche.uid])
         if fiche.relances == 0:
@@ -929,35 +995,82 @@ def relancer(maintenant: datetime | None = None) -> int:
 
 @transaction.atomic
 def arbitrer(conflit: Conflit, decision: str, par) -> Conflit:
-    """Le chef garde la fiche signée (la saisie est écartée) ou l'enregistre comme fiche distincte."""
+    """Décision du chef sur une saisie conservée : doublon (écarter, ajouter) ou hors garde (valider, refuser)."""
     conflit = Conflit.objects.select_for_update(of=("self",)).get(pk=conflit.pk)
     if not a_role(par, (Role.CHEF_GARDE, Role.REFERENT_MATERIEL, Role.ADMINISTRATEUR), conflit.fiche.cis_id):
         raise ValidationError("Arbitrage hors périmètre.")
     if conflit.statut != Conflit.Statut.A_ARBITRER:
-        raise ValidationError("Ce conflit est déjà arbitré.")
-    if decision == Conflit.Statut.AJOUTEE:
-        origine = conflit.fiche
-        donnees = dict(conflit.donnees)
-        if str(donnees.get("version")) != str(origine.version_id):
-            raise ValidationError("La version de la saisie diffère de la fiche : arbitrage manuel nécessaire.")
-        copie = Fiche.objects.create(
-            version=origine.version,
-            cis=origine.cis,
-            engin=origine.engin,
-            prevue_le=origine.prevue_le,
-            attendus=origine.attendus,
-        )
-        # La clé du conflit reste stable ; la fiche issue de l'arbitrage reçoit sa propre clé.
-        donnees.update({"fiche": str(copie.uid), "saisie": str(uuid.uuid4()), "version": origine.version_id})
-        resultat = synchroniser(donnees, conflit.auteur, peut_saisir=lambda _: True)
-        conflit.fiche_creee = resultat.fiche
+        raise ValidationError("Cette saisie a déjà reçu une décision.")
+    if conflit.motif == Conflit.Motif.HORS_GARDE:
+        _decider_hors_garde(conflit, decision, par)
+    elif decision == Conflit.Statut.AJOUTEE:
+        conflit.fiche_creee = _enregistrer_saisie(conflit, distincte=True)
     elif decision != Conflit.Statut.ECARTEE:
         raise ValidationError("Décision inconnue.")
     conflit.statut = decision
     conflit.arbitre_par = par
     conflit.arbitre_le = timezone.now()
     conflit.save()
+    journaliser(
+        EvenementAudit.Action.MODIFICATION,
+        acteur=par,
+        objet=conflit.fiche,
+        apres={"saisie": str(conflit.saisie_uid), "motif": conflit.motif, "decision": decision},
+    )
     return conflit
+
+
+def en_attente_de_validation():
+    """Clés des fiches dont une saisie, reçue après la garde, attend le chef de garde."""
+    return Conflit.objects.filter(motif=Conflit.Motif.HORS_GARDE, statut=Conflit.Statut.A_ARBITRER).values("fiche_id")
+
+
+def _decider_hors_garde(conflit: Conflit, decision: str, par) -> None:
+    """Seul un chef de garde décide, et jamais pour sa propre saisie."""
+    fiche = Fiche.objects.select_for_update(of=("self",)).get(pk=conflit.fiche_id)
+    if not a_role(par, (Role.CHEF_GARDE,), fiche.cis_id):
+        raise ValidationError("Seul un chef de garde du centre valide une fiche reçue après la garde.")
+    if conflit.auteur_id == par.pk:
+        raise ValidationError("Vous avez signé cette fiche : un autre chef de garde doit la valider.")
+    if decision == Conflit.Statut.VALIDEE:
+        # Entre-temps, un collègue a pu faire la vérification : les deux fiches sont alors gardées.
+        conflit.fiche_creee = _enregistrer_saisie(conflit, distincte=fiche.statut != Fiche.Statut.A_FAIRE)
+    elif decision == Conflit.Statut.REFUSEE:
+        if conflit.fiche_creee_id == fiche.pk and fiche.statut == Fiche.Statut.A_FAIRE:
+            fiche.statut = Fiche.Statut.ANNULEE
+            fiche.save(update_fields=["statut"])
+    else:
+        raise ValidationError("Décision inconnue.")
+    notifier(
+        [conflit.auteur],
+        f"Vérification {'validée' if decision == Conflit.Statut.VALIDEE else 'refusée'} par le chef de garde",
+        f"{fiche} : votre saisie, reçue après votre garde, a été "
+        f"{'validée et enregistrée' if decision == Conflit.Statut.VALIDEE else 'refusée'} par {par}.",
+        categorie="verification",
+        lien=reverse("verifications:fiche", args=[(conflit.fiche_creee or fiche).uid]),
+        cle_unicite=f"hors-garde-decision:{conflit.pk}",
+        cis=fiche.cis,
+    )
+
+
+def _enregistrer_saisie(conflit: Conflit, *, distincte: bool) -> Fiche:
+    """Enregistre la saisie conservée, sur sa fiche ou sur une fiche distincte."""
+    origine = conflit.fiche
+    donnees = dict(conflit.donnees)
+    if str(donnees.get("version")) != str(origine.version_id):
+        raise ValidationError("La version de la saisie diffère de la fiche : arbitrage manuel nécessaire.")
+    cible = origine
+    if distincte:
+        cible = Fiche.objects.create(
+            version=origine.version,
+            cis=origine.cis,
+            engin=origine.engin,
+            prevue_le=origine.prevue_le,
+            attendus=origine.attendus,
+        )
+    # La clé d'origine reste celle du conflit ; la fiche enregistrée reçoit sa propre clé.
+    donnees.update({"fiche": str(cible.uid), "saisie": str(uuid.uuid4()), "version": origine.version_id})
+    return synchroniser(donnees, conflit.auteur, peut_saisir=lambda _: True, validee=True).fiche
 
 
 def prochain_numero(gabarit: Gabarit) -> int:
