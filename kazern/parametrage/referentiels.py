@@ -734,6 +734,10 @@ REFERENTIELS = (
         ),
         rattacher=_fixer(sdis="sdis"),
         widgets={"prerequis": forms.CheckboxSelectMultiple, "titres_requis": forms.CheckboxSelectMultiple},
+        labels={"prerequis": "Prérequis (compétences couvertes)"},
+        aide="Une compétence détenue vaut aussi ses prérequis, de proche en proche : un chef d'équipe incendie "
+        "est proposé sur les postes d'équipier incendie sans qu'il faille lui saisir l'équipier. Pour qu'une "
+        "compétence couvre un poste d'un autre domaine (ex. équipier SAP), ajoutez-la à ses prérequis.",
     ),
     Referentiel(
         cle="articles-tenue",

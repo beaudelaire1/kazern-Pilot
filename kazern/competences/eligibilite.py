@@ -113,11 +113,25 @@ def heures_maintien(ctx: ContexteAgent, regle: RegleCompetence, a_la_date: date)
 
 
 def etat_competence(
-    ctx: ContexteAgent, regle: RegleCompetence, regles: dict[int, RegleCompetence], a_la_date: date, _vus=None
+    ctx: ContexteAgent,
+    regle: RegleCompetence,
+    regles: dict[int, RegleCompetence],
+    a_la_date: date,
+    _vus=None,
+    *,
+    couverture: bool = True,
 ) -> tuple[str, str]:
-    """(état, précision lisible) de la compétence pour l'agent à la date donnée."""
+    """(état, précision lisible) de la compétence pour l'agent à la date donnée.
+
+    Une compétence que l'agent ne détient pas est « couverte » par une compétence détenue valide qui
+    l'a dans ses prérequis, de proche en proche (RF-31, ADR-14) : un chef d'équipe tient l'équipier.
+    """
     detenue = ctx.competences.get(regle.id)
     if detenue is None or detenue.obtenue_le > a_la_date:
+        if couverture:
+            couvrante = _couvrante(ctx, regle, regles, a_la_date)
+            if couvrante is not None:
+                return couvrante
         return NON_DETENUE, "non détenue"
     if detenue.suspendue:
         return SUSPENDUE, "suspendue"
@@ -129,7 +143,10 @@ def etat_competence(
         prerequis = regles.get(prerequis_id)
         if prerequis is None or prerequis_id in vus:
             continue
-        etat, _ = etat_competence(ctx, prerequis, regles, a_la_date, vus)
+        tenu = ctx.competences.get(prerequis_id)
+        if tenu is None or tenu.obtenue_le > a_la_date:
+            continue  # prérequis non saisi : la compétence supérieure le vaut (RF-31).
+        etat, _ = etat_competence(ctx, prerequis, regles, a_la_date, vus, couverture=False)
         if etat not in (VALIDE, A_MAINTENIR):
             return SUSPENDUE, f"prérequis « {prerequis.libelle} » non valide"
     if regle.fmpa_heures and heures_maintien(ctx, regle, a_la_date) < regle.fmpa_heures:
@@ -138,6 +155,34 @@ def etat_competence(
             f"FMPA insuffisante ({heures_maintien(ctx, regle, a_la_date):g} h sur {regle.fmpa_heures:g} h)",
         )
     return VALIDE, f"valide jusqu'au {expiration:%d/%m/%Y}" if expiration else "valide"
+
+
+def prerequis_inclus(regle: RegleCompetence, regles: dict[int, RegleCompetence]) -> set[int]:
+    """Fermeture transitive des prérequis : les compétences que `regle` couvre."""
+    inclus, a_voir = set(), list(regle.prerequis)
+    while a_voir:
+        cid = a_voir.pop()
+        if cid in inclus or cid == regle.id:
+            continue
+        inclus.add(cid)
+        if cid in regles:
+            a_voir.extend(regles[cid].prerequis)
+    return inclus
+
+
+def _couvrante(ctx, regle, regles, a_la_date) -> tuple[str, str] | None:
+    """Meilleur état parmi les compétences détenues qui couvrent `regle` (valide d'abord)."""
+    meilleur = None
+    for cid in ctx.competences:
+        superieure = regles.get(cid)
+        if superieure is None or cid == regle.id or regle.id not in prerequis_inclus(superieure, regles):
+            continue
+        etat, _ = etat_competence(ctx, superieure, regles, a_la_date, couverture=False)
+        if etat == VALIDE:
+            return VALIDE, f"couverte par {superieure.libelle}"
+        if etat == A_MAINTENIR and meilleur is None:
+            meilleur = (A_MAINTENIR, f"couverte par {superieure.libelle} (à maintenir)")
+    return meilleur
 
 
 # --- Évaluation ----------------------------------------------------------------------------------
@@ -166,8 +211,10 @@ def evaluer(
     elif aptitude.statut not in (APTE, APTE_RESTRICTIONS):
         motifs.append("inapte")
     else:
-        if aptitude.valide_jusqu_au and aptitude.valide_jusqu_au < jour_fin:
+        if aptitude.valide_jusqu_au and aptitude.valide_jusqu_au < jour_debut:
             motifs.append(f"aptitude expirée le {aptitude.valide_jusqu_au:%d/%m/%Y}")
+        elif aptitude.valide_jusqu_au and aptitude.valide_jusqu_au < jour_fin:
+            motifs.append(f"aptitude valable jusqu'au {aptitude.valide_jusqu_au:%d/%m/%Y} (visite à renouveler)")
         if (
             aptitude.statut == APTE_RESTRICTIONS
             and exigence.fonction
@@ -184,7 +231,8 @@ def evaluer(
             continue
         etat_fin, precision_fin = etat_competence(ctx, regle, regles, jour_fin)
         if etat_fin in (EXPIREE, SUSPENDUE, NON_DETENUE):
-            expiration = date_expiration(ctx.competences[competence_id], regle)
+            detenue = ctx.competences.get(competence_id)
+            expiration = date_expiration(detenue, regle) if detenue else None
             motifs.append(
                 f"{regle.libelle} expire le {expiration:%d/%m/%Y}" if expiration else f"{regle.libelle} {precision_fin}"
             )

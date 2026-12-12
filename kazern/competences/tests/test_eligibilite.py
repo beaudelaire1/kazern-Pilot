@@ -147,3 +147,87 @@ def test_propriete_determinisme(ordre):
     verdict = evaluer(ctx, CONDUCTEUR, instant(date(2026, 9, 1)), instant(date(2026, 9, 6)), REGLES)
     assert verdict.motifs == tuple(f"indisponible : abs {i}" for i in range(5))
     assert not verdict.eligible
+
+
+# --- RF-31 : une compétence supérieure vaut ses prérequis (demande du porteur, 12/12/2026) -------
+
+EQ_INC = RegleCompetence(
+    id=4, libelle="Équipier incendie", duree_validite_mois=None, fmpa_heures=None, fmpa_periode_mois=12
+)
+CE_INC = RegleCompetence(
+    id=5,
+    libelle="Chef d'équipe incendie",
+    duree_validite_mois=None,
+    fmpa_heures=None,
+    fmpa_periode_mois=12,
+    prerequis=(4,),
+)
+CA_INC = RegleCompetence(
+    id=6,
+    libelle="Chef d'agrès incendie",
+    duree_validite_mois=None,
+    fmpa_heures=None,
+    fmpa_periode_mois=12,
+    prerequis=(5,),
+)
+HIERARCHIE = {r.id: r for r in (EQ_SAP, CA_SAP, EQ_INC, CE_INC, CA_INC)}
+EQUIPIER_INC = Exigence("Équipier", competences=(4,), fonction="equipier")
+CHEF_EQUIPE_INC = Exigence("Chef d'équipe", competences=(5,), fonction="chef_equipe")
+EQUIPIER_SAP = Exigence("Équipier", competences=(2,), fonction="equipier")
+
+
+def _seul(*detenues) -> ContexteAgent:
+    ctx = agent()
+    ctx.competences = {cid: CompetenceDetenue(cid, date(2020, 1, 1), date(2020, 1, 1)) for cid in detenues}
+    return ctx
+
+
+def test_chef_d_equipe_seul_tient_l_equipier_et_son_poste():
+    debut = instant(date(2026, 9, 1))
+    ctx = _seul(5)  # « passé chef d'équipe » sans que l'équipier ait été saisi
+    assert evaluer(ctx, CHEF_EQUIPE_INC, debut, debut + timedelta(hours=24), HIERARCHIE).eligible
+    assert evaluer(ctx, EQUIPIER_INC, debut, debut + timedelta(hours=24), HIERARCHIE).eligible
+    assert etat_competence(ctx, EQ_INC, HIERARCHIE, date(2026, 9, 1)) == (VALIDE, "couverte par Chef d'équipe incendie")
+
+
+def test_couverture_de_proche_en_proche():
+    ctx = _seul(6)
+    debut = instant(date(2026, 9, 1))
+    assert evaluer(ctx, EQUIPIER_INC, debut, debut + timedelta(hours=24), HIERARCHIE).eligible
+
+
+def test_pas_de_couverture_hors_de_ses_prerequis():
+    ctx = _seul(6)
+    debut = instant(date(2026, 9, 1))
+    verdict = evaluer(ctx, EQUIPIER_SAP, debut, debut + timedelta(hours=24), HIERARCHIE)
+    assert verdict.motifs == ("Équipier SAP non détenue",)
+
+
+def test_inferieure_suspendue_reste_bloquante():
+    ctx = _seul(4, 5)
+    ctx.competences[4].suspendue = True
+    debut = instant(date(2026, 9, 1))
+    assert not evaluer(ctx, EQUIPIER_INC, debut, debut + timedelta(hours=24), HIERARCHIE).eligible
+    assert not evaluer(ctx, CHEF_EQUIPE_INC, debut, debut + timedelta(hours=24), HIERARCHIE).eligible
+
+
+def test_superieure_suspendue_ne_couvre_pas():
+    ctx = _seul(5)
+    ctx.competences[5].suspendue = True
+    debut = instant(date(2026, 9, 1))
+    assert not evaluer(ctx, EQUIPIER_INC, debut, debut + timedelta(hours=24), HIERARCHIE).eligible
+
+
+# --- RF-32 : motif d'aptitude daté --------------------------------------------------------------
+
+
+def test_aptitude_qui_arrive_a_echeance_avant_la_garde():
+    ctx = agent(aptitudes=[DecisionAptitude("apte", date(2026, 1, 1), date(2026, 12, 31))])
+    debut = instant(date(2027, 1, 5))
+    assert evaluer(ctx, CONDUCTEUR, debut, debut + timedelta(hours=24), REGLES).motifs == (
+        "aptitude expirée le 31/12/2026",
+    )
+    debut = instant(date(2026, 12, 31))
+    assert evaluer(ctx, CONDUCTEUR, debut, debut + timedelta(hours=24), REGLES).motifs == (
+        "aptitude valable jusqu'au 31/12/2026 (visite à renouveler)",
+    )
