@@ -548,3 +548,11 @@ corrigé, le cache porte l'empreinte du contenu (`core/tests/test_socle.py::test
 - Tests de régression ajoutés ; T39 [*] (non exécutés). T40/T41 restent ouverts ; pas de validation de gate. Dépendance PostgreSQL 16 déjà prescrite par le projet.
 
 - Complément T39 : test concurrent PostgreSQL (deux connexions, même UUID, une fiche et une anomalie), refus du rejeu historique sans preuve, fiche annulée et partie conducteur non qualifiée. Suppression des replis autorisant une vérification faute de poste qualifiant, contrôle de la durée réelle de l'affectation de garde et de la partie au QR/après intervention. En l'absence de référentiel de postes, refus conservateur ; à confirmer V03/V04. Aucun test exécuté.
+
+### Remise au vert de `main` — 12 décembre 2026 (T86–T91, specs v0.2)
+
+- Specs v0.2 versionnées dans `docs/specs/` (audit, exigences, conception, tâches) ; elles complètent la v0.1 remise hors dépôt.
+- T86 : `ruff format` sur les 5 fichiers signalés par la CI. T87 / ADR-12 : habilitations et CIS accessibles mémoïsés sur l'objet utilisateur (donc le temps d'une requête), clé datée, invalidés par signal à l'écriture d'une habilitation ; filtres T14 conservés ; budgets de requêtes **non relevés**. T88 : « Qui est qui » d'un autre centre → 403 (cohérent avec le complément T13/T14), test aligné. T89 / ADR-11 : fixture `horloge` et `KAZERN_HEURE_TEST` (horloge décalée, pas figée) ; deux tests placés à 10:00 ; `planning/selectors` suit `timezone.now()`.
+- T91 : `tus/g1-synchronisation-verifications` (T39) fusionnée sur cette base, 3 fichiers formatés. La vérification de périmètre par fiche ajoutait 10 requêtes la nuit sur `/verifications/` : corrigé par la mémoïsation des CIS accessibles.
+- Preuves (conteneur local, PostgreSQL 16, Python 3.12) : avant fusion T39, 514 verts / 1 ignoré à l'heure réelle et à 00:30, 07:29, 12:00, 23:59, 31/12 23:30, 01/01 00:15 (Cayenne), couverture 92 % ; après fusion T39, 527 verts / 1 ignoré à l'heure réelle et à 00:30 ; `ruff check`, `ruff format --check` et `makemigrations --check` verts. Non poussé à la demande du porteur : la CI GitHub n'a pas encore rejoué ces commits.
+- Statuts : T86–T89 [*] tant que la CI n'a pas confirmé sur `main` ; T90 (protection de branche) à faire par le porteur ; T39/T91 [*] (fusion locale, T40/T41 ouverts).
