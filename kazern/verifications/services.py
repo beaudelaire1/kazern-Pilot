@@ -740,9 +740,7 @@ def synchroniser(donnees: dict, par, *, peut_saisir) -> ResultatSynchro:
             raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
         return ResultatSynchro("deja" if deja is not None else "conflit", cible)
 
-    version = VersionGabarit.objects.select_related("gabarit").filter(
-        pk=version_id, publiee_le__isnull=False
-    ).first()
+    version = VersionGabarit.objects.select_related("gabarit").filter(pk=version_id, publiee_le__isnull=False).first()
     if version is None:
         raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
     fiche = Fiche.objects.select_for_update(of=("self",)).filter(uid=uid).order_by().first()

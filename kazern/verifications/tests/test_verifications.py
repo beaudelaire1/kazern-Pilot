@@ -375,7 +375,6 @@ def test_ecrans_cadres(client, base, fabrique):
     assert client.get(reverse("verifications:gabarits")).status_code == 403
 
 
-
 def test_rejeu_autorise_avant_tout_retour(client, base, fabrique, org):
     fiche = services.fiche_ponctuelle(base["engin"], gabarit=base["gabarit"])
     donnees = _payload(fiche, feux={"etat": "nok"})
@@ -449,7 +448,6 @@ def test_conflit_rejeu_et_arbitrage_conservent_la_cle(base, fabrique, org):
     assert Fiche.objects.count() == 2
     assert Conflit.objects.count() == 1
     assert Anomalie.objects.count() == 1
-
 
 
 @pytest.mark.django_db(transaction=True)
