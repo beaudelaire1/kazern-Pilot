@@ -371,3 +371,127 @@ def test_ecrans_cadres(client, base, fabrique):
     # Un agent ne conçoit pas de gabarit.
     connecter(client, base["u_agres"])
     assert client.get(reverse("verifications:gabarits")).status_code == 403
+
+
+
+def test_rejeu_autorise_avant_tout_retour(client, base, fabrique, org):
+    fiche = services.fiche_ponctuelle(base["engin"], gabarit=base["gabarit"])
+    donnees = _payload(fiche, feux={"etat": "nok"})
+    assert _sync(donnees, base["u_agres"]).etat == "enregistree"
+    intrus = fabrique.utilisateur(Role.AGENT, cis=org["b"])
+    with pytest.raises(ValidationError):
+        _sync(donnees, intrus)
+    with pytest.raises(ValidationError):
+        _sync(donnees, base["chef_garde"])
+    with pytest.raises(ValidationError):
+        services.synchroniser(donnees, base["u_agres"], peut_saisir=lambda _: False)
+    connecter(client, intrus)
+    reponse = client.post(reverse("verifications:synchro"), json.dumps(donnees), content_type="application/json")
+    assert reponse.status_code == 422
+    assert set(reponse.json()) == {"erreur"}
+    assert Anomalie.objects.count() == 1
+
+
+def test_meme_cle_contenu_different_refuse(base):
+    fiche = services.fiche_ponctuelle(base["engin"], gabarit=base["gabarit"])
+    donnees = _payload(fiche)
+    _sync(donnees, base["u_agres"])
+    modifiees = donnees | {"signature": "", "reponses": {}}
+    with pytest.raises(ValidationError):
+        _sync(modifiees, base["u_agres"])
+    assert _sync(donnees, base["u_agres"]).etat == "deja"
+    assert not Conflit.objects.exists()
+
+
+@pytest.mark.parametrize("incompatibilite", ["type", "cis", "sdis", "archive", "ancienne_version"])
+def test_saisie_ponctuelle_gabarit_incompatible(base, org, incompatibilite):
+    from kazern.organisation.models import SDIS
+
+    gabarit = base["gabarit"]
+    if incompatibilite == "type":
+        gabarit.type_engin = TypeEngin.objects.create(sdis=org["sdis"], code="AUTRE", libelle="Autre")
+    elif incompatibilite == "cis":
+        gabarit.cis = org["b"]
+    elif incompatibilite == "sdis":
+        gabarit.sdis = SDIS.objects.create(code="999", nom="Autre SDIS")
+    elif incompatibilite == "archive":
+        gabarit.actif = False
+    gabarit.save()
+    version = gabarit.version_publiee()
+    if incompatibilite == "ancienne_version":
+        services.publier(services.brouillon_modifiable(gabarit), base["chef"])
+    fiche = Fiche(uid=uuid.uuid4(), version=version, engin=base["engin"])
+    donnees = _payload(fiche) | {"engin": base["engin"].pk}
+    with pytest.raises(ValidationError):
+        _sync(donnees, base["u_agres"])
+    assert not Fiche.objects.exists()
+
+
+def test_conflit_rejeu_et_arbitrage_conservent_la_cle(base, fabrique, org):
+    fiche = services.fiche_ponctuelle(base["engin"], gabarit=base["gabarit"])
+    _sync(_payload(fiche), base["u_agres"])
+    seconde = _payload(fiche, feux={"etat": "nok"})
+    assert _sync(seconde, base["chef_garde"]).etat == "conflit"
+    with pytest.raises(ValidationError):
+        _sync(seconde, base["u_agres"])
+    with pytest.raises(ValidationError):
+        _sync(seconde | {"signature": ""}, base["chef_garde"])
+    conflit = Conflit.objects.get()
+    intrus = fabrique.utilisateur(Role.CHEF_GARDE, cis=org["b"])
+    with pytest.raises(ValidationError):
+        services.arbitrer(conflit, Conflit.Statut.AJOUTEE, intrus)
+    services.arbitrer(conflit, Conflit.Statut.AJOUTEE, base["chef_garde"])
+    conflit.refresh_from_db()
+    assert str(conflit.saisie_uid) == seconde["saisie"]
+    assert _sync(seconde, base["chef_garde"]).etat == "conflit"
+    assert Fiche.objects.count() == 2
+    assert Conflit.objects.count() == 1
+    assert Anomalie.objects.count() == 1
+
+
+
+@pytest.mark.django_db(transaction=True)
+def test_rejeu_concurrent_ponctuel_ne_cree_qu_une_fiche(base):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.contrib.auth import get_user_model
+    from django.db import connections
+
+    fiche = Fiche(uid=uuid.uuid4(), version=base["gabarit"].version_publiee(), engin=base["engin"])
+    donnees = _payload(fiche, feux={"etat": "nok"}) | {"engin": base["engin"].pk}
+    compte_id = base["u_agres"].pk
+    barriere = Barrier(2, timeout=15)
+
+    def envoyer():
+        try:
+            utilisateur = get_user_model().objects.get(pk=compte_id)
+            barriere.wait()
+            return _sync(donnees, utilisateur).etat
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a, b = pool.submit(envoyer), pool.submit(envoyer)
+        assert sorted([a.result(timeout=30), b.result(timeout=30)]) == ["deja", "enregistree"]
+    assert Fiche.objects.count() == 1
+    assert Anomalie.objects.count() == 1
+    assert not Conflit.objects.exists()
+
+
+def test_rejeu_historique_sans_empreinte_refuse(base):
+    fiche = services.fiche_ponctuelle(base["engin"], gabarit=base["gabarit"])
+    donnees = _payload(fiche)
+    _sync(donnees, base["u_agres"])
+    Fiche.objects.filter(pk=fiche.pk).update(empreinte_saisie="")
+    with pytest.raises(ValidationError):
+        _sync(donnees, base["u_agres"])
+
+
+def test_fiche_annulee_pas_de_conflit(base):
+    fiche = services.fiche_ponctuelle(base["engin"], gabarit=base["gabarit"])
+    fiche.statut = Fiche.Statut.ANNULEE
+    fiche.save(update_fields=["statut"])
+    with pytest.raises(ValidationError):
+        _sync(_payload(fiche), base["u_agres"])
+    assert not Conflit.objects.exists()
