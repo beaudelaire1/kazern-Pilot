@@ -86,6 +86,23 @@
   </section>
 </div>
 
+<section class="verre carte carte--table" aria-labelledby="titre-armement-engin">
+  <div class="carte-entete">
+    <h3 class="carte-titre" id="titre-armement-engin">{% icone "boite" %} Armement en matériel</h3>
+    <span class="texte-doux">{% if not armement.lignes %}aucun matériel attendu{% elif armement.propre %}armement propre à cet engin · {{ armement.lignes }} ligne{{ armement.lignes|pluralize }}{% else %}armement type {{ engin.type.code }} (fiches d'armement) · {{ armement.lignes }} ligne{{ armement.lignes|pluralize }}{% endif %}</span>
+    <a class="bouton bouton--discret" href="{% url 'materiel:arborescence' 'engin' engin.pk %}">{% icone "fleche-droite" %}Détail par emplacement</a>
+  </div>
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Emplacement</th><th scope="col">Partie</th><th scope="col" class="chiffres">Lignes</th></tr></thead>
+    <tbody>
+      {% for libelle, partie, nombre in armement.emplacements %}
+        <tr><td>{{ libelle }}</td><td>{{ partie }}</td><td class="chiffres">{{ nombre }}</td></tr>
+      {% empty %}<tr><td colspan="3"><p class="vide">Aucun armement pour le type {{ engin.type.code }}. Le chef de centre ou le référent matériel peut charger les fiches d'armement depuis l'écran du parc, ou le saisir dans « Matériel embarqué ».</p></td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+{% if dotation %}
 <section class="verre carte carte--table">
   <div class="carte-entete"><h3 class="carte-titre">Dotation</h3><span class="texte-doux">{{ dotation|length }} ligne{{ dotation|length|pluralize }} · théorique du type {{ engin.type.code }}</span></div>
   <div class="table-defilante"><table class="table">
@@ -93,10 +110,11 @@
     <tbody>
       {% for l in dotation %}
         <tr><td>{{ l.emplacement }}</td><td>{{ l.article.libelle }}{% if l.specifique %} <span class="puce">propre à l'engin</span>{% endif %}</td><td class="chiffres">{{ l.quantite }} {{ l.article.unite }}</td></tr>
-      {% empty %}<tr><td colspan="3"><p class="vide">Aucune dotation définie pour ce type d'engin.</p></td></tr>{% endfor %}
+      {% endfor %}
     </tbody>
   </table></div>
 </section>
+{% endif %}
 
 <div class="grille-fiche">
   <section class="verre carte">

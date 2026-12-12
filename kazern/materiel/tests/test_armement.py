@@ -276,3 +276,45 @@ def test_actions_de_l_ecran(client, parc):
     assert Compartiment.objects.get(libelle="Pompe").partie == "conducteur"
     page = client.get(reverse("materiel:arborescence", args=["type", parc["vsav"].pk])).content.decode()
     assert "Appliquer aux engins du type" in page and "Partie conducteur" in page and "non doté" in page
+
+
+# --- T110 / RF-34 : les fiches d'armement font l'armement par défaut ----------------------------
+
+
+def test_initialiser_referentiels_charge_les_fiches(parc):
+    """CA-34a : une instance neuve a le matériel attendu des fiches sans autre manipulation."""
+    sortie = StringIO()
+    call_command("initialiser_referentiels", code=parc["sdis"].code, stdout=sortie)
+    assert "Fiches d'armement" in sortie.getvalue()
+    assert Compartiment.objects.filter(type_engin=parc["vsav"]).exists()
+    avant = _compte()
+    call_command("initialiser_referentiels", code=parc["sdis"].code, stdout=StringIO())
+    assert _compte() == avant  # rejouable sans doublon
+    resume = arbo.resume_armement(parc["e1"])
+    assert not resume.propre and resume.lignes > 0 and resume.emplacements
+
+
+def test_initialiser_referentiels_sans_armement(parc):
+    call_command("initialiser_referentiels", code=parc["sdis"].code, sans_armement=True, stdout=StringIO())
+    assert not Compartiment.objects.filter(type_engin=parc["vsav"]).exists()
+
+
+def test_charger_les_fiches_depuis_le_parc(client, parc, fabrique):
+    """CA-34b : action du parc, réservée aux rôles qui gèrent l'armement, idempotente, bilan affiché."""
+    url = reverse("materiel:charger_fiches_armement")
+    agent = fabrique.utilisateur(Role.AGENT, cis=parc["a"])
+    connecter(client, agent)
+    assert client.post(url, {"cis": parc["a"].pk}).status_code == 403
+    assert not Compartiment.objects.exists()
+
+    connecter(client, parc["referent"])
+    reponse = client.post(url, {"cis": parc["a"].pk}, follow=True)
+    contenu = reponse.content.decode()
+    assert "Fiches d&#x27;armement chargées" in contenu or "Fiches d'armement chargées" in contenu
+    avant = _compte()
+    assert avant[0] > 0
+    reponse = client.post(url, {"cis": parc["a"].pk}, follow=True)
+    assert "déjà chargées" in reponse.content.decode() and _compte() == avant
+
+    page = client.get(reverse("materiel:engin", args=[parc["e1"].pk])).content.decode()
+    assert "armement type VSAV" in page and "Aucun armement pour le type" not in page

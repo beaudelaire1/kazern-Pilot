@@ -7,6 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -14,7 +15,7 @@ from kazern.comptes.models import Role
 from kazern.comptes.perimetre import a_role, cis_accessibles
 from kazern.core.vues import choisir_cis, exiger, refuser
 
-from . import forms, services
+from . import arborescence, forms, services
 from .arborescence import ROLES_ARBORESCENCE
 from .models import Anomalie, EcheanceEngin, Emplacement, Engin, MaterielSerialise, Mouvement, StatutEngin
 
@@ -79,6 +80,26 @@ def parc(request):
 
 
 @login_required
+@require_POST
+def charger_fiches_armement(request):
+    """RF-34 / T110 : charge les fiches d'armement type. N'ajoute que ce qui manque, ne modifie ni ne supprime."""
+    from . import armement
+
+    cis, _ = choisir_cis(request)
+    exiger(request, ROLES_ARBORESCENCE, cis.pk, cis)
+    try:
+        bilan = armement.importer(cis.groupement.sdis, armement.lire_fichier(), par=request.user)
+    except (OSError, ValueError, KeyError, ValidationError) as erreur:
+        messages.error(request, f"Fiches d'armement non chargées : {erreur}")
+    else:
+        if bilan.emplacements or bilan.lignes or bilan.types_crees:
+            messages.success(request, f"Fiches d'armement chargées : {bilan}.")
+        else:
+            messages.info(request, "Fiches d'armement déjà chargées : rien à ajouter.")
+    return redirect(f"{reverse('materiel:parc')}?cis={cis.pk}#armement-types")
+
+
+@login_required
 def engin(request, pk):
     engin = get_object_or_404(Engin.objects.select_related("type", "cis__groupement"), pk=pk)
     _lecture(request, engin.cis_id, engin)
@@ -95,6 +116,7 @@ def engin(request, pk):
         "echeances": engin.echeances.all(),
         "aujourd_hui": timezone.localdate(),
         "dotation": services.dotation(engin),
+        "armement": arborescence.resume_armement(engin),
         "materiels": engin.materiels.select_related("article"),
         "anomalies": engin.anomalies.exclude(statut=Anomalie.Statut.CLOTUREE),
         "historique": engin.historique_disponibilite.select_related("declare_par")[:10],

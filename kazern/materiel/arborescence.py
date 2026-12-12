@@ -103,6 +103,31 @@ def arborescence_effective(engin: Engin):
     return engin.type
 
 
+@dataclass
+class ResumeArmement:
+    """Matériel attendu d'un engin, tel que les fiches d'armement le fixent (RF-34)."""
+
+    propre: bool  # True : armement personnalisé de l'engin ; False : armement de son type
+    emplacements: list[tuple[str, str, int]]  # (libellé, partie, nombre de lignes, sous-emplacements compris)
+
+    @property
+    def lignes(self) -> int:
+        return sum(n for _, _, n in self.emplacements)
+
+
+def resume_armement(engin: Engin) -> ResumeArmement:
+    proprietaire = arborescence_effective(engin)
+
+    def compter(noeud: Noeud) -> int:
+        return len(noeud.attendus) + sum(compter(e) for e in noeud.enfants)
+
+    racines = arbre(proprietaire)
+    return ResumeArmement(
+        propre=proprietaire is engin,
+        emplacements=[(n.compartiment.libelle, n.compartiment.get_partie_display(), compter(n)) for n in racines],
+    )
+
+
 # --- Emplacements ---------------------------------------------------------------------------------
 
 
