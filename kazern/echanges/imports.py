@@ -11,15 +11,47 @@ from dataclasses import dataclass, field
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
 from kazern.audit.models import EvenementAudit
 from kazern.audit.services import journaliser
+from kazern.comptes.models import Role
+from kazern.comptes.perimetre import cis_accessibles
+from kazern.personnel.selectors import cis_de_l_agent
 
 from .classeurs import Colonne, _normaliser, en_date, en_texte
 
 CREER, MAJ, REJET = "creer", "maj", "rejet"
+ROLES_IMPORT = (Role.GESTIONNAIRE_RH, Role.ADMINISTRATEUR)
+
+
+def _cis_autorises(ctx) -> set[int]:
+    return {c.pk for c in ctx.centres.values()} & cis_accessibles(ctx.utilisateur, ROLES_IMPORT)
+
+
+def _verifier_agent(ctx, agent):
+    if not cis_de_l_agent(agent) & _cis_autorises(ctx):
+        raise ValueError("Matricule inconnu ou hors de votre périmètre")
+
+
+def _verifier_centre_principal(ctx, agent, cis_id):
+    """Un import n'est pas une procédure de transfert inter-centres."""
+    if cis_id not in _cis_autorises(ctx):
+        raise ValueError("Caserne inconnue ou hors de votre périmètre")
+    if agent is None:
+        return
+    _verifier_agent(ctx, agent)
+    if cis_id not in cis_de_l_agent(agent):
+        raise ValueError("Changement de centre : utilisez la procédure RH dédiée")
+    jour = timezone.localdate()
+    principales = agent.affectations.filter(principale=True, debut__lte=jour).filter(
+        Q(fin__isnull=True) | Q(fin__gte=jour)
+    )
+    if principales.exclude(cis_id=cis_id).exists():
+        raise ValueError("Changement de centre principal : utilisez la procédure RH dédiée")
+
 LIBELLES_ACTIONS = {CREER: "Création", MAJ: "Mise à jour", REJET: "Rejetée"}
 
 
@@ -186,6 +218,7 @@ class ImportPersonnel(Import):
             raise ValueError(f"E-mail invalide « {email} »")
         date_entree = en_date(valeurs.get("date_entree"), "Date d'entrée")
         agent = Agent.objects.filter(sdis=ctx.sdis, matricule=matricule).select_related("utilisateur").first()
+        _verifier_centre_principal(ctx, agent, cis.pk)
         login = identifiant(matricule, cis)
         if agent is None or agent.utilisateur is None:
             if not email:
@@ -213,13 +246,14 @@ class ImportPersonnel(Import):
     def appliquer_ligne(self, ligne, ctx):
         from datetime import date
 
-        from kazern.comptes.models import Habilitation, Role
+        from kazern.comptes.models import Habilitation
         from kazern.organisation.models import CIS
         from kazern.personnel.models import AffectationCIS, Agent
 
         d = ligne.donnees
         cis = CIS.objects.get(pk=d["cis"])
-        agent = Agent.objects.filter(sdis=ctx.sdis, matricule=d["matricule"]).select_related("utilisateur").first()
+        agent = Agent.objects.select_for_update().filter(sdis=ctx.sdis, matricule=d["matricule"]).first()
+        _verifier_centre_principal(ctx, agent, cis.pk)
         creation = agent is None
         if creation:
             agent = Agent(sdis=ctx.sdis, matricule=d["matricule"])
@@ -231,15 +265,12 @@ class ImportPersonnel(Import):
         if d["date_entree"]:
             agent.date_entree = date.fromisoformat(d["date_entree"])
         agent.save()
-        principale = agent.affectations.filter(principale=True, fin__isnull=True).first()
-        if principale is None or principale.cis_id != cis.pk:
-            agent.affectations.filter(principale=True).update(principale=False)
-            AffectationCIS.objects.update_or_create(
-                agent=agent,
-                cis=cis,
-                fin=None,
-                defaults={"principale": True, "debut": agent.date_entree or timezone.localdate()},
+        if creation:
+            AffectationCIS.objects.create(
+                agent=agent, cis=cis, principale=True, debut=agent.date_entree or timezone.localdate()
             )
+        # Pour une fiche existante, l'import ne réécrit jamais les affectations.
+
         journaliser(
             EvenementAudit.Action.CREATION if creation else EvenementAudit.Action.MODIFICATION,
             acteur=ctx.utilisateur,
@@ -308,11 +339,10 @@ class ImportCompetences(Import):
         from kazern.personnel.models import Agent
 
         matricule = _obligatoire(valeurs, "matricule", "Matricule")
-        agent = Agent.objects.filter(
-            sdis=ctx.sdis, matricule=matricule, affectations__cis__in=list(ctx.centres.values())
-        ).first()
+        agent = Agent.objects.filter(sdis=ctx.sdis, matricule=matricule).first()
         if agent is None:
             raise ValueError(f"Matricule {matricule} inconnu ou hors de votre périmètre")
+        _verifier_agent(ctx, agent)
         code = _obligatoire(valeurs, "competence", "Code compétence").upper()
         competence = Competence.objects.filter(sdis=ctx.sdis, code=code).first()
         if competence is None:
@@ -343,8 +373,13 @@ class ImportCompetences(Import):
         from datetime import date
 
         from kazern.competences.models import CompetenceAgent
+        from kazern.personnel.models import Agent
 
         d = ligne.donnees
+        agent = Agent.objects.select_for_update().filter(pk=d["agent"], sdis=ctx.sdis).first()
+        if agent is None:
+            raise ValueError("Matricule inconnu ou hors de votre périmètre")
+        _verifier_agent(ctx, agent)
         detenue, _ = CompetenceAgent.objects.update_or_create(
             agent_id=d["agent"],
             competence_id=d["competence"],

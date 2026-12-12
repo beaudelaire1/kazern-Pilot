@@ -19,6 +19,7 @@ from kazern.core.vues import choisir_cis, refuser
 from kazern.materiel.models import Engin, PosteArmement
 from kazern.organisation.models import CIS
 from kazern.personnel.models import Agent
+from kazern.personnel.selectors import cis_de_l_agent
 
 from . import forms, selectors, services
 from .models import (
@@ -534,10 +535,13 @@ def disponibilites(request):
     agent = _agent_connecte(request)
     if agent is None:
         return render(request, "planning/disponibilites.html", {"agent": None})
-    centres = list(CIS.objects.filter(affectations__agent=agent).distinct().order_by("nom"))
+    ids = cis_accessibles(request.user) & cis_de_l_agent(agent)
+    centres = list(CIS.objects.filter(pk__in=ids).order_by("nom", "pk"))
+    voulu = request.GET.get("cis")
+    if voulu is not None and voulu not in {str(c.pk) for c in centres}:
+        refuser(request, "centre hors affectation ou habilitation en cours")
     if not centres:
         return render(request, "planning/disponibilites.html", {"agent": agent, "centres": []})
-    voulu = request.GET.get("cis") or request.POST.get("cis")
     cis = next((c for c in centres if str(c.pk) == str(voulu)), centres[0])
     mois = _mois(request) if request.GET.get("mois") else timezone.localdate().replace(day=1) + relativedelta(months=1)
     nature = request.GET.get("nature") if request.GET.get("nature") in Disponibilite.Nature.values else "garde"
@@ -604,8 +608,6 @@ def basculer_disponibilite(request):
     if agent is None:
         refuser(request, "compte sans fiche agent")
     modele = get_object_or_404(ModeleCreneau.objects.select_related("cis"), pk=request.POST.get("modele"))
-    from kazern.personnel.selectors import cis_de_l_agent
-
     if modele.cis_id not in cis_accessibles(request.user) & cis_de_l_agent(agent):
         refuser(request, "centre hors affectation ou habilitation en cours", modele)
     jour = date.fromisoformat(request.POST.get("jour", ""))
@@ -648,7 +650,9 @@ def ajouter_plage(request):
     agent = _agent_connecte(request)
     if agent is None:
         refuser(request, "compte sans fiche agent")
-    cis = get_object_or_404(CIS, pk=request.POST.get("cis"), affectations__agent=agent)
+    cis = get_object_or_404(CIS, pk=request.POST.get("cis"))
+    if cis.pk not in cis_accessibles(request.user) & cis_de_l_agent(agent):
+        refuser(request, "centre hors affectation ou habilitation en cours", cis)
     nature = request.POST.get("nature", "garde")
     try:
         jour = date.fromisoformat(request.POST.get("jour", ""))
@@ -683,6 +687,8 @@ def supprimer_plage(request, pk):
     if agent is None:
         refuser(request, "compte sans fiche agent")
     plage = get_object_or_404(Disponibilite, pk=pk, agent=agent, modele__isnull=True)
+    if plage.cis_id not in cis_accessibles(request.user) & cis_de_l_agent(agent):
+        refuser(request, "centre hors affectation ou habilitation en cours", plage)
     try:
         services.supprimer_plage(agent, plage.pk)
     except services.ErreurPlanning as e:
@@ -700,7 +706,9 @@ def copier_semaine(request):
     agent = _agent_connecte(request)
     if agent is None:
         refuser(request, "compte sans fiche agent")
-    cis = get_object_or_404(CIS, pk=request.POST.get("cis"), affectations__agent=agent)
+    cis = get_object_or_404(CIS, pk=request.POST.get("cis"))
+    if cis.pk not in cis_accessibles(request.user) & cis_de_l_agent(agent):
+        refuser(request, "centre hors affectation ou habilitation en cours", cis)
     lundi = date.fromisoformat(request.POST.get("lundi", ""))
     try:
         n = services.copier_semaine(agent, cis, lundi)

@@ -125,3 +125,15 @@ def test_droit_coordonnees_exclut_affectation_non_courante(fabrique, org, decala
     assert not selectors.annoter_droit_coordonnees(
         type(agent).objects.filter(pk=agent.pk), chef
     ).get().voir_coordonnees
+
+
+
+def test_service_document_refuse_lecture_hors_perimetre(fabrique, org):
+    rh_a = fabrique.utilisateur(Role.GESTIONNAIRE_RH, cis=org["a"])
+    rh_b = fabrique.utilisateur(Role.GESTIONNAIRE_RH, cis=org["b"])
+    agent = fabrique.agent(org["b"])
+    fichier = SimpleUploadedFile("test.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+    document = services.deposer_document(agent, rh_b, fichier, type="autre", titre="Test")
+    with pytest.raises(PermissionError):
+        services.lire_document(document, rh_a)
+    assert services.lire_document(document, rh_b) == b"%PDF-1.4 test"
