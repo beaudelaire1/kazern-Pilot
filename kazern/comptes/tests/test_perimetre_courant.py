@@ -85,3 +85,36 @@ def test_superutilisateur_inactif_sans_autorisation(django_user_model, org):
     u = django_user_model.objects.create(username="inactif", is_superuser=True, is_active=False)
     assert not cis_accessibles(u)
     assert not a_role(u, [Role.ADMINISTRATEUR])
+
+
+def test_habilitations_memoisees_le_temps_d_une_requete(fabrique, org, django_assert_num_queries):
+    """ADR-12 : une seule lecture par objet utilisateur, rechargé à chaque requête."""
+    from kazern.comptes.perimetre import roles_effectifs
+
+    u = fabrique.utilisateur(Role.CHEF_CENTRE, cis=org["a"])
+    roles_effectifs(u)
+    with django_assert_num_queries(0):
+        roles_effectifs(u)
+        a_role(u, [Role.CHEF_CENTRE])
+
+
+def test_revocation_visible_a_la_requete_suivante(fabrique, org):
+    from django.contrib.auth import get_user_model
+
+    u = fabrique.utilisateur(Role.CHEF_CENTRE, cis=org["a"])
+    Habilitation.objects.create(utilisateur=u, role=Role.CHEF_CENTRE, cis=org["b"])
+    assert cis_accessibles(u) == {org["a"].pk, org["b"].pk}
+    # Révocation par un autre acteur, via un autre objet : l'objet de la requête suivante est neuf.
+    Habilitation.objects.filter(utilisateur_id=u.pk, cis=org["b"]).update(fin=timezone.localdate() - timedelta(days=1))
+    assert cis_accessibles(get_user_model().objects.get(pk=u.pk)) == {org["a"].pk}
+
+
+def test_memoisation_datee(fabrique, org, monkeypatch):
+    """Un objet de longue durée ne resert pas le lendemain une habilitation expirée la veille."""
+    u = fabrique.utilisateur(Role.AGENT, cis=org["a"])
+    aujourd_hui = timezone.localdate()
+    Habilitation.objects.filter(utilisateur=u).update(fin=aujourd_hui)
+    u = type(u).objects.get(pk=u.pk)
+    assert cis_accessibles(u) == {org["a"].pk}
+    monkeypatch.setattr(timezone, "localdate", lambda *a, **k: aujourd_hui + timedelta(days=1))
+    assert cis_accessibles(u) == set()

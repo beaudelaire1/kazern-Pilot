@@ -20,14 +20,23 @@ def _habilitations(utilisateur):
     if not _compte_actif(utilisateur):
         return Habilitation.objects.none()
     jour = timezone.localdate()
-    # Une décision d'autorisation ne réutilise pas un cache d'habilitations potentiellement révoquées.
-    return (
-        Habilitation.objects.filter(utilisateur=utilisateur, debut__lte=jour)
-        .filter(Q(fin__isnull=True) | Q(fin__gte=jour))
-        .filter(Q(cis__isnull=True) | Q(cis__actif=True, cis__groupement__actif=True))
-        .filter(Q(groupement__isnull=True) | Q(groupement__actif=True))
-        .select_related("groupement", "cis__groupement")
-    )
+    # Mémoïsation limitée à l'objet utilisateur, donc à la requête : `request.user` est rechargé
+    # à chaque requête, une révocation s'applique dès la suivante (ADR-12). Clé datée : une
+    # habilitation qui expire à minuit n'est pas resservie le lendemain par un objet de longue durée.
+    cache = getattr(utilisateur, "_cache_habilitations", None)
+    if cache is None or cache[0] != jour:
+        cache = (
+            jour,
+            list(
+                Habilitation.objects.filter(utilisateur=utilisateur, debut__lte=jour)
+                .filter(Q(fin__isnull=True) | Q(fin__gte=jour))
+                .filter(Q(cis__isnull=True) | Q(cis__actif=True, cis__groupement__actif=True))
+                .filter(Q(groupement__isnull=True) | Q(groupement__actif=True))
+                .select_related("groupement", "cis__groupement")
+            ),
+        )
+        utilisateur._cache_habilitations = cache
+    return cache[1]
 
 
 def roles_effectifs(utilisateur) -> set[str]:
