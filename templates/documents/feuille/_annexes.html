@@ -1,0 +1,19 @@
+{# Contenus propres à Kazern conservés (CA-36c) : pièces jointes, visa de l'intéressé, diffusion. #}
+{% if pieces %}
+<section class="doc-annexe"><div class="doc-kicker">Pièce{{ pieces|length|pluralize }} jointe{{ pieces|length|pluralize }}</div>
+  <ul>{% for p in pieces %}<li>{{ p.nom_fichier }} ({{ p.taille|filesizeformat }})</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% if document.type == "remarque" or document.type == "convocation" %}
+<section class="doc-annexe doc-visa">
+  {% if lecture_concerne.lu_le %}Pris connaissance par l'intéressé(e) le {{ lecture_concerne.lu_le|date:"d/m/Y à H:i" }} (accusé de lecture électronique).
+  {% elif document.reference %}Prise de connaissance par l'intéressé(e) : en attente de l'accusé de lecture.
+  {% else %}Prise de connaissance par l'intéressé(e) : le document n'est pas encore diffusé.{% endif %}
+</section>
+{% endif %}
+{% if document.type == "note_service" or document.type == "compte_rendu" %}{% if destinataires or lecteurs %}
+<section class="doc-annexe doc-diffusion"><strong>Diffusion :</strong>
+  {% if lecteurs %}{{ lecteurs|join:", " }}{% if destinataires %} · {% endif %}{% endif %}
+  {% if destinataires|length > 15 %}{{ destinataires|length }} destinataires nominatifs{% else %}{{ destinataires|join:", " }}{% endif %}
+</section>
+{% endif %}{% endif %}

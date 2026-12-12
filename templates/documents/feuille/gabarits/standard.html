@@ -1,0 +1,13 @@
+{# Autre document, dont la remarque (eebc layouts/standard) : surtitre, titre, méta, informations. #}
+<section class="doc-heading doc-standard__head">
+  <div class="doc-kicker">{{ definition.libelle }}</div>
+  <h1 class="doc-standard__title">{{ document.objet }}</h1>
+  <div class="doc-meta">
+    <span>Réf. <strong>{{ document.reference|default:"en projet" }}</strong></span>
+    <span>{% if charte.ville %}{{ charte.ville }}, le{% else %}Le{% endif %} {{ date_longue }}</span>
+  </div>
+  <div class="doc-rule"></div>
+  {% include "documents/feuille/_grille.html" with lignes=lignes_sans_objet %}
+</section>
+{% include "documents/feuille/_corps.html" %}
+{% include "documents/feuille/_signature.html" with variante="right" lieu=False %}

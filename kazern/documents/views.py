@@ -3,6 +3,7 @@ circuit de validation et de signature, versions figées, pièces jointes, aperç
 diffusion, accusés de lecture, et charte (logos, coordonnées, couleur) réglée depuis le Paramétrage."""
 
 import copy
+import functools
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -37,12 +38,15 @@ from .forms import (
 )
 from .models import Charte, DocumentCIS, ModeleDocument, PieceJointe, VersionDocument
 from .nettoyage import nettoyer
-from .types import ROLES_LECTEURS, TYPES
+from .types import ROLES_LECTEURS, TYPES, gabarit
 
 Action = EvenementAudit.Action
 LIBELLES_ROLES = dict(ROLES_LECTEURS)
 # Page d'aperçu autonome (affichée dans un cadre) : aucun script, styles du document, images en ligne.
-CSP_APERCU = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'; base-uri 'none'"
+CSP_APERCU = (
+    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; "
+    "frame-ancestors 'self'; base-uri 'none'"
+)
 
 
 def _document(uid) -> DocumentCIS:
@@ -127,7 +131,10 @@ def contexte_feuille(document: DocumentCIS, charte: Charte, *, mode: str) -> dic
         "definition": definition,
         "charte": charte,
         "valeurs": valeurs,
-        "lignes": _lignes(document, valeurs),
+        "lignes": (lignes := _lignes(document, valeurs)),
+        # Gabarits (RF-36) : l'objet est le titre ; la grille porte les autres informations.
+        "lignes_sans_objet": [(libelle, valeur) for libelle, valeur in lignes if libelle != "Objet"],
+        "infos": dict(lignes),
         "destinataires": destinataires,
         "lecteurs": [LIBELLES_ROLES.get(r, r) for r in document.roles_lecteurs or ()],
         "lecture_concerne": lecture_concerne,
@@ -136,7 +143,33 @@ def contexte_feuille(document: DocumentCIS, charte: Charte, *, mode: str) -> dic
         "signature": services.version_signee(document) if document.pk and document.fige else None,
         "pieces": list(document.pieces.order_by("deposee_le", "pk")) if document.pk else [],
         "mode": mode,
+        # RF-36 : gabarit de la nature du document et polices locales (CSP : aucune ressource externe).
+        "gabarit": gabarit(document.type),
+        "gabarit_modele": f"documents/feuille/gabarits/{gabarit(document.type)}.html",
+        "polices": polices_documents(),
     }
+
+
+@functools.cache
+def polices_documents() -> dict[str, str]:
+    """Polices livrées avec l'application, en URI data : l'aperçu (CSP font-src data:) et le PDF les lisent."""
+    import base64
+    from pathlib import Path
+
+    from django.conf import settings
+
+    dossier = Path(settings.BASE_DIR) / "static" / "fonts"
+    fichiers = {
+        "texte": "inter-latin-wght-normal.woff2",
+        "titre": "barlow-condensed-latin-600-normal.woff2",
+        "titre_gras": "barlow-condensed-latin-700-normal.woff2",
+    }
+    polices = {}
+    for cle, nom in fichiers.items():
+        chemin = dossier / nom
+        if chemin.exists():
+            polices[cle] = "data:font/woff2;base64," + base64.b64encode(chemin.read_bytes()).decode("ascii")
+    return polices
 
 
 def _rendu_feuille(request, document, *, mode: str) -> str:

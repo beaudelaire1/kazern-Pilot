@@ -1,0 +1,1 @@
+{% if lignes %}<table class="doc-grid">{% for libelle, valeur in lignes %}<tr><th scope="row">{{ libelle }}</th><td>{% if libelle == "Objet" %}<strong>{{ valeur }}</strong>{% else %}{{ valeur|linebreaksbr }}{% endif %}</td></tr>{% endfor %}</table>{% endif %}

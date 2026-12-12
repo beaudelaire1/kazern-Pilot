@@ -1,0 +1,12 @@
+{# Courrier (eebc layouts/letter) : références et destinataire, lieu et date, objet. #}
+<section class="doc-heading doc-letter__head">
+  <div class="doc-letter__refs">
+    <div><span>Nos réf.</span>{{ document.reference|default:"en projet" }}</div>
+    {% if document.signataire %}<div><span>Dossier suivi par</span>{{ document.signataire }}</div>{% endif %}
+  </div>
+  {% if valeurs.destinataire %}<address class="doc-recipient">{{ valeurs.destinataire|linebreaksbr }}</address>{% endif %}
+</section>
+<p class="doc-letter__date">{% if charte.ville %}{{ charte.ville }}, le{% else %}Le{% endif %} {{ date_longue }}</p>
+<p class="doc-letter__subject">Objet&nbsp;: {{ document.objet }}</p>
+{% include "documents/feuille/_corps.html" %}
+{% include "documents/feuille/_signature.html" with variante="right" lieu=False %}

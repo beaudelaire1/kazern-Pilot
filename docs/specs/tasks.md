@@ -212,7 +212,7 @@ Règle de statut propre à cette partie. `[v]` : les tests du domaine passent à
 - [-] **T95 (P1, RF-27, A29) — Rendre le SMS opérationnel et protéger les liens.** TUS-dev/porteur, dépend V05/V12. Masquer liens et numéros dans `SMSConsole` (immédiat) ; adaptateur du fournisseur retenu. Acceptation : CA-27a, CA-27b.
 - [-] **T96 (P1, RF-27 CA-27c, A29) — Éprouver ou remplacer le chiffrement push maison.** TUS-dev, aucune dépendance métier. Tests contre au moins deux services push réels, ou bibliothèque maintenue. Acceptation : décision documentée, envoi réel reçu sur deux navigateurs.
 
-- [-] **T112 (P1, RF-36, design § 8.6) — Mettre les documents en page selon les modèles iteag et eebc.** TUS-dev/UX, exigence du porteur sans dérogation. Gabarits par nature, en-tête et pied répétés, signature par variante, charte du centre. Acceptation : CA-36a à CA-36c ; tests de rendu (une page et plusieurs pages) et PDF généré.
+- [v] **T112 (P1, RF-36, design § 8.6) — Mettre les documents en page selon les modèles iteag et eebc.** TUS-dev/UX, exigence du porteur sans dérogation. Gabarits par nature, en-tête et pied répétés, signature par variante, charte du centre. Acceptation : CA-36a à CA-36c ; tests de rendu (une page et plusieurs pages) et PDF généré. **Fait :** gabarits `templates/documents/feuille/` (memo, minutes, report, certificate, letter, convocation, standard), en-tête et pied courants, signature par variante, polices locales en URI data ; tests `test_mise_en_page.py`.
 
 # PARTIE VII — PILOTAGE, ACTIVITÉ SPV ET STATISTIQUES
 

@@ -1,0 +1,10 @@
+{# Attestation (eebc layouts/certificate) : mot centré, ornement, bénéficiaire ; signature avec cachet. #}
+<section class="doc-heading doc-certificate__head">
+  <div class="doc-certificate__word">{{ definition.libelle }}</div>
+  <div class="doc-ornament"><span></span></div>
+  <div class="doc-certificate__nature">{{ document.objet }}</div>
+  {% if infos.Bénéficiaire %}<p class="doc-certificate__beneficiary">Bénéficiaire&nbsp;: <strong>{{ infos.Bénéficiaire }}</strong></p>{% endif %}
+  <p class="doc-certificate__ref">{% if document.reference %}Réf. {{ document.reference }}{% else %}Projet non diffusé{% endif %}</p>
+</section>
+{% include "documents/feuille/_corps.html" %}
+{% include "documents/feuille/_signature.html" with variante="certificate" lieu=True %}

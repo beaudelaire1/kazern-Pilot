@@ -1,0 +1,174 @@
+{% comment %}
+Feuille unique de l'aperçu écran et du PDF (RF-36). Architecture reprise d'eebc_project
+(documents/generated : en-tête et pied courants, gabarit par nature, signature par variante) ;
+grammaire de papeterie reprise d'iteag (_charte_institutionnelle.css) : la couleur du centre est une
+encre et un filet court, pas un aplat ; un doublet de filets ferme l'en-tête.
+Polices livrées avec l'application (Inter, Barlow Condensed), en URI data : aucune requête externe.
+{% endcomment %}
+{% if polices.texte %}@font-face { font-family: 'Kazern Texte'; font-style: normal; font-weight: 100 900; src: url('{{ polices.texte }}') format('woff2'); }{% endif %}
+{% if polices.titre %}@font-face { font-family: 'Kazern Titre'; font-style: normal; font-weight: 600; src: url('{{ polices.titre }}') format('woff2'); }{% endif %}
+{% if polices.titre_gras %}@font-face { font-family: 'Kazern Titre'; font-style: normal; font-weight: 700; src: url('{{ polices.titre_gras }}') format('woff2'); }{% endif %}
+
+/* ----- Charte du centre -------------------------------------------------- */
+.doc {
+    --doc-accent: {{ charte.couleur|default:"#B3121F" }};
+    --doc-navy: #14213d;
+    --doc-blue: #2f4a6d;
+    --doc-ink: #1b2437;
+    --doc-muted: #5b6477;
+    --doc-rule: #d6dce6;
+    --doc-display: 'Kazern Titre', 'Barlow Condensed', 'Arial Narrow', 'Liberation Sans Narrow', 'DejaVu Sans Condensed', sans-serif;
+    --doc-text: 'Kazern Texte', Inter, Arial, 'Liberation Sans', 'DejaVu Sans', sans-serif;
+    font-family: var(--doc-text);
+    font-size: 9.6pt;
+    line-height: 1.6;
+    color: var(--doc-ink);
+}
+.doc * { box-sizing: border-box; }
+.doc p, .doc h1 { margin: 0; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+/* ----- En-tête, répété sur chaque page ----------------------------------- */
+.doc .doc-letterhead { hyphens: manual; }
+.doc .doc-letterhead__main { display: flex; align-items: center; gap: 11pt; }
+.doc .doc-letterhead__logo { flex: none; width: 1.7cm; height: 1.7cm; object-fit: contain; }
+.doc .doc-letterhead__identity { flex: 1 1 auto; min-width: 0; }
+.doc .doc-letterhead__intitule { font-size: 6.8pt; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--doc-muted); }
+.doc .doc-letterhead__name { font-family: var(--doc-display); font-size: 14pt; font-weight: 700; line-height: 1.1; letter-spacing: 0.02em; text-transform: uppercase; color: var(--doc-navy); }
+.doc .doc-letterhead__groupement { margin-top: 1pt; font-size: 7.6pt; color: var(--doc-blue); }
+.doc .doc-letterhead__contact { flex: none; max-width: 6.2cm; padding-left: 9pt; border-left: 0.6pt solid var(--doc-accent); font-size: 6.8pt; line-height: 1.55; color: var(--doc-muted); }
+/* Doublet de filets (iteag) : trait marine, segment court à la couleur du centre, réglure fine. */
+.doc .doc-rule { height: 2.4pt; margin-top: 8pt; border-bottom: 0.6pt solid var(--doc-navy); background: linear-gradient(to right, var(--doc-accent) 0, var(--doc-accent) 2.2cm, transparent 2.2cm); }
+.doc .doc-rule--fine { height: 0; margin-top: 1.2pt; border-bottom: 0.25pt solid var(--doc-accent); background: none; }
+.doc .doc-rule--strong { height: 3pt; border-bottom-width: 1.3pt; }
+
+/* ----- Pied de page ------------------------------------------------------ */
+.doc .doc-footer { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; padding-top: 5pt; border-top: 0.5pt solid var(--doc-rule); font-size: 6.8pt; line-height: 1.4; color: var(--doc-muted); hyphens: manual; }
+.doc .doc-footer__org { flex: 1 1 auto; min-width: 0; }
+.doc .doc-footer__org strong { font-weight: 600; color: var(--doc-navy); }
+.doc .doc-footer__ref, .doc .doc-footer__page { flex: none; white-space: nowrap; }
+.doc .doc-footer__ref { font-weight: 600; letter-spacing: 0.04em; color: var(--doc-navy); }
+
+/* ----- Éléments communs -------------------------------------------------- */
+.doc .doc-kicker { font-size: 7.4pt; font-weight: 600; line-height: 1.4; letter-spacing: 0.22em; text-transform: uppercase; color: var(--doc-accent); }
+.doc .doc-kicker--blue { color: var(--doc-blue); }
+.doc .doc-meta { display: flex; flex-wrap: wrap; gap: 2pt 16pt; font-size: 8pt; color: var(--doc-muted); }
+.doc .doc-meta strong { font-weight: 600; color: var(--doc-navy); }
+.doc .doc-recipient { flex: none; width: 7.6cm; font-style: normal; line-height: 1.55; }
+.doc .doc-recipient .doc-kicker { margin-bottom: 3pt; }
+.doc .doc-recipient__name { font-weight: 600; color: var(--doc-navy); }
+.doc .doc-ornament { position: relative; width: 6cm; height: 0; margin: 0 auto; border-top: 0.6pt solid var(--doc-accent); }
+.doc .doc-ornament span { position: absolute; top: -2.6pt; left: 50%; width: 5pt; height: 5pt; margin-left: -2.5pt; background: var(--doc-accent); transform: rotate(45deg); }
+/* Grille d'informations (champs propres au type) : reprise de la note d'eebc. */
+.doc .doc-grid { width: 100%; margin-top: 10pt; border-collapse: collapse; }
+.doc .doc-grid th, .doc .doc-grid td { padding: 4.5pt 0; border-bottom: 0.5pt solid var(--doc-rule); text-align: left; vertical-align: baseline; }
+.doc .doc-grid th { width: 3.6cm; padding-right: 8pt; font-size: 6.8pt; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--doc-muted); }
+.doc .doc-grid td { font-size: 9pt; }
+.doc .doc-grid td strong { font-weight: 600; color: var(--doc-navy); }
+
+/* ----- Corps rédigé ------------------------------------------------------ */
+.doc .doc-body { margin-top: 16pt; overflow-wrap: break-word; }
+.doc .doc-body > :first-child { margin-top: 0; }
+.doc .doc-body p { margin: 0 0 6pt; text-align: justify; hyphens: auto; orphans: 2; widows: 2; }
+.doc .doc-body h2, .doc .doc-body h3 { font-family: var(--doc-display); font-weight: 700; line-height: 1.2; letter-spacing: 0.04em; text-transform: uppercase; color: var(--doc-navy); break-after: avoid; page-break-after: avoid; }
+.doc .doc-body h2 { margin: 14pt 0 5pt; font-size: 12.5pt; }
+.doc .doc-body h3 { margin: 12pt 0 4pt; font-size: 11pt; }
+.doc .doc-body h4 { margin: 10pt 0 3pt; font-size: 7.8pt; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--doc-navy); break-after: avoid; page-break-after: avoid; }
+.doc .doc-body ul, .doc .doc-body ol { margin: 2pt 0 8pt; padding-left: 15pt; }
+.doc .doc-body li { margin-bottom: 2pt; break-inside: avoid; page-break-inside: avoid; }
+.doc .doc-body ol > li::marker { font-weight: 600; color: var(--doc-navy); }
+.doc .doc-body ul > li::marker { color: var(--doc-accent); }
+.doc .doc-body blockquote { margin: 8pt 0 10pt; padding: 0 0 0 11pt; border-left: 2pt solid var(--doc-accent); color: var(--doc-navy); break-inside: avoid; page-break-inside: avoid; }
+.doc .doc-body strong, .doc .doc-body b { font-weight: 600; color: #111a33; }
+.doc .doc-body table { width: 100%; margin: 8pt 0 10pt; border-collapse: collapse; }
+.doc .doc-body th { padding: 4pt 6pt; border-bottom: 0.9pt solid var(--doc-navy); font-size: 7.4pt; font-weight: 600; letter-spacing: 0.08em; text-align: left; text-transform: uppercase; color: var(--doc-navy); }
+.doc .doc-body td { padding: 4pt 6pt; border-bottom: 0.5pt solid var(--doc-rule); }
+.doc .doc-body tr { break-inside: avoid; page-break-inside: avoid; }
+.doc mark.fusion-manquante { background: #fde68a; color: #7c2d12; padding: 0 1mm; }
+
+/* ----- Signature --------------------------------------------------------- */
+.doc .doc-signature { margin-top: 24pt; break-inside: avoid; page-break-inside: avoid; }
+.doc .doc-signature__inner { width: 7.2cm; margin-left: auto; }
+.doc .doc-signature--left .doc-signature__inner { margin-left: 0; }
+.doc .doc-signature--center .doc-signature__inner { margin: 0 auto; text-align: center; }
+.doc .doc-signature__place { margin-bottom: 6pt; }
+.doc .doc-signature__title { font-weight: 600; color: var(--doc-navy); }
+.doc .doc-signature__space { height: 1.5cm; }
+.doc .doc-signature__name { font-family: var(--doc-display); font-size: 12.5pt; font-weight: 600; letter-spacing: 0.03em; color: var(--doc-ink); }
+.doc .doc-signature__electronique { margin-top: 4pt; font-size: 7pt; line-height: 1.45; color: var(--doc-muted); }
+.doc .doc-signature--certificate { display: flex; justify-content: space-between; align-items: flex-end; }
+.doc .doc-signature--certificate .doc-signature__inner { margin-left: 0; }
+.doc .doc-stamp { flex: none; display: flex; align-items: center; justify-content: center; width: 3.4cm; height: 3.4cm; border: 0.8pt dashed #b7bfce; border-radius: 50%; font-size: 6.4pt; line-height: 1.5; letter-spacing: 0.14em; text-align: center; text-transform: uppercase; color: #98a1b3; }
+
+/* ----- Annexes : pièces, visa, diffusion --------------------------------- */
+.doc .doc-annexe { margin-top: 14pt; font-size: 8.4pt; break-inside: avoid; page-break-inside: avoid; }
+.doc .doc-annexe .doc-kicker { margin-bottom: 2pt; }
+.doc .doc-annexe ul { margin: 0; padding-left: 13pt; }
+.doc .doc-visa { padding: 7pt 9pt; border: 0.6pt dashed var(--doc-muted); }
+.doc .doc-diffusion { padding-top: 5pt; border-top: 0.5pt solid var(--doc-rule); color: var(--doc-muted); }
+.doc .doc-projet { position: fixed; top: 11cm; left: 0; right: 0; text-align: center; font-family: var(--doc-display); font-size: 80pt; font-weight: 700; letter-spacing: 0.12em; color: rgba(179, 18, 31, 0.09); transform: rotate(-30deg); pointer-events: none; }
+
+/* ----- Lettre (courrier) ------------------------------------------------- */
+.doc .doc-letter__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1cm; }
+.doc .doc-letter__refs { flex: 1 1 auto; min-width: 0; padding-top: 2pt; font-size: 8pt; line-height: 1.8; }
+.doc .doc-letter__refs span { display: inline-block; min-width: 3cm; font-size: 6.8pt; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--doc-muted); }
+.doc .doc-letter__head .doc-recipient { margin-top: 0.5cm; }
+.doc .doc-letter__date { margin-top: 1cm; text-align: right; }
+.doc .doc-letter__subject { margin-top: 0.7cm; font-weight: 600; color: var(--doc-navy); }
+.doc--letter .doc-body { margin-top: 0.6cm; }
+
+/* ----- Convocation ------------------------------------------------------- */
+.doc .doc-convocation__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1cm; }
+.doc .doc-convocation__mark { flex: 1 1 auto; min-width: 0; }
+.doc .doc-convocation__word { font-family: var(--doc-display); font-size: 32pt; font-weight: 700; line-height: 1; letter-spacing: 0.05em; text-transform: uppercase; color: var(--doc-navy); }
+.doc .doc-convocation__mark .doc-rule { width: 5.4cm; margin-top: 9pt; }
+.doc .doc-convocation__meta { margin-top: 7pt; font-size: 8pt; color: var(--doc-muted); }
+.doc .doc-convocation__object { display: flex; align-items: baseline; gap: 14pt; margin-top: 0.9cm; padding: 9pt 0; border-top: 0.6pt solid var(--doc-navy); border-bottom: 0.5pt solid var(--doc-rule); }
+.doc .doc-convocation__object .doc-kicker { flex: none; width: 2cm; }
+.doc .doc-convocation__title { font-family: var(--doc-display); font-size: 15pt; font-weight: 600; line-height: 1.25; color: var(--doc-navy); }
+/* Rendez-vous (Kazern) : l'encadré se lit d'un coup d'œil, la couleur reste un filet. */
+.doc .doc-rdv { margin-top: 12pt; padding: 8pt 11pt; border-left: 2.4pt solid var(--doc-accent); background: #f6f7f9; break-inside: avoid; page-break-inside: avoid; }
+.doc .doc-rdv table { width: 100%; border-collapse: collapse; }
+.doc .doc-rdv th { width: 3cm; padding: 2.5pt 8pt 2.5pt 0; font-size: 6.8pt; font-weight: 600; letter-spacing: 0.16em; text-align: left; text-transform: uppercase; vertical-align: baseline; color: var(--doc-muted); }
+.doc .doc-rdv td { padding: 2.5pt 0; font-weight: 600; color: var(--doc-navy); }
+.doc .doc-rdv .a-prevoir td { font-weight: 400; color: var(--doc-ink); }
+
+/* ----- Attestation ------------------------------------------------------- */
+.doc .doc-certificate__head { padding-top: 0.4cm; text-align: center; }
+.doc .doc-certificate__word { font-family: var(--doc-display); font-size: 38pt; font-weight: 700; line-height: 1; letter-spacing: 0.14em; text-transform: uppercase; color: var(--doc-navy); }
+.doc .doc-certificate__head .doc-ornament { margin-top: 12pt; }
+.doc .doc-certificate__nature { margin-top: 10pt; font-family: var(--doc-display); font-size: 15pt; font-weight: 600; color: var(--doc-blue); }
+.doc .doc-certificate__beneficiary { margin-top: 14pt; font-size: 9.4pt; color: var(--doc-muted); }
+.doc .doc-certificate__beneficiary strong { font-weight: 600; color: var(--doc-navy); }
+.doc .doc-certificate__ref { margin-top: 2pt; font-size: 7.4pt; letter-spacing: 0.08em; color: var(--doc-muted); }
+.doc--certificate .doc-body { width: 15cm; max-width: 100%; margin: 1.1cm auto 0; font-size: 10.6pt; line-height: 1.85; }
+.doc--certificate .doc-signature { width: 15cm; max-width: 100%; margin: 1.2cm auto 0; }
+
+/* ----- Note de service --------------------------------------------------- */
+.doc .doc-memo__bar { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; padding-bottom: 6pt; border-bottom: 1.6pt solid var(--doc-navy); }
+.doc .doc-memo__title { font-family: var(--doc-display); font-size: 24pt; font-weight: 700; line-height: 1.05; letter-spacing: 0.03em; text-transform: uppercase; color: var(--doc-navy); }
+.doc .doc-memo__number { flex: none; font-size: 8.6pt; font-weight: 600; letter-spacing: 0.06em; color: var(--doc-navy); }
+.doc .doc-memo__number span { color: var(--doc-accent); }
+.doc .doc-memo__bar + .doc-grid { margin-top: 0; }
+.doc--memo .doc-body h2, .doc--memo .doc-body h3 { padding-bottom: 3pt; border-bottom: 0.5pt solid var(--doc-rule); font-family: var(--doc-text); font-size: 8.2pt; font-weight: 600; letter-spacing: 0.16em; }
+
+/* ----- Compte rendu ------------------------------------------------------ */
+.doc .doc-minutes__title { margin: 5pt 0 10pt; font-family: var(--doc-display); font-size: 24pt; font-weight: 700; line-height: 1.1; color: var(--doc-navy); }
+.doc .doc-minutes__meta { display: flex; border-top: 1pt solid var(--doc-navy); border-bottom: 0.5pt solid var(--doc-rule); }
+.doc .doc-minutes__meta > div { flex: 1 1 0; min-width: 0; padding: 5pt 10pt; }
+.doc .doc-minutes__meta > div:first-child { padding-left: 0; }
+.doc .doc-minutes__meta > div + div { border-left: 0.5pt solid var(--doc-rule); }
+.doc .doc-minutes__meta span { display: block; font-size: 6.6pt; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--doc-muted); }
+.doc .doc-minutes__meta strong { font-size: 8.8pt; font-weight: 600; color: var(--doc-navy); }
+.doc--minutes .doc-body h2::before, .doc--minutes .doc-body h3::before { content: ''; display: inline-block; width: 5pt; height: 5pt; margin-right: 8pt; vertical-align: 2pt; background: var(--doc-accent); }
+
+/* ----- Rapport ----------------------------------------------------------- */
+.doc .doc-report__title { max-width: 15.5cm; margin: 8pt 0 4pt; font-family: var(--doc-display); font-size: 28pt; font-weight: 700; line-height: 1.05; color: var(--doc-navy); }
+.doc .doc-report__head .doc-meta { margin-top: 12pt; }
+.doc--report .doc-body { margin-top: 20pt; }
+.doc--report .doc-body h2, .doc--report .doc-body h3 { margin-top: 18pt; }
+.doc--report .doc-body h2::after, .doc--report .doc-body h3::after { content: ''; display: block; width: 1.2cm; height: 1.6pt; margin-top: 4pt; background: var(--doc-accent); }
+
+/* ----- Autre document (remarque…) ---------------------------------------- */
+.doc .doc-standard__title { margin: 6pt 0 4pt; font-family: var(--doc-display); font-size: 22pt; font-weight: 700; line-height: 1.15; color: var(--doc-navy); }
+.doc .doc-standard__head .doc-meta { margin-top: 8pt; }

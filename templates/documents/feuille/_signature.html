@@ -1,0 +1,14 @@
+{% comment %}
+Bloc de signature (eebc _signature.html) : lieu et date, qualité, place de la signature, nom, puis la
+trace de la signature électronique de Kazern. « variante » : right, left, center ou certificate (cachet).
+{% endcomment %}
+<section class="doc-signature doc-signature--{{ variante|default:'right' }}">
+  {% if variante == "certificate" %}<div class="doc-stamp">Cachet<br>du centre</div>{% endif %}
+  <div class="doc-signature__inner">
+    {% if lieu %}<p class="doc-signature__place">{% if charte.ville %}Fait à {{ charte.ville }}, le{% else %}Le{% endif %} {{ date_longue }}</p>{% endif %}
+    {% if document.qualite_signataire %}<p class="doc-signature__title">{{ document.qualite_signataire }}</p>{% endif %}
+    <div class="doc-signature__space"></div>
+    <p class="doc-signature__name">{{ document.signataire }}</p>
+    {% if signature %}<p class="doc-signature__electronique">Signé électroniquement le {{ signature.le|date:"d/m/Y à H:i" }} · version {{ signature.numero }} · empreinte SHA-256 {{ signature.empreinte|slice:":16" }}…</p>{% endif %}
+  </div>
+</section>

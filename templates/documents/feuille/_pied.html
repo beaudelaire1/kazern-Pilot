@@ -1,0 +1,6 @@
+{# Pied courant : mention de la charte, nature et référence, pagination « Page n / N » (PDF). #}
+<footer class="doc-footer">
+  <span class="doc-footer__org"><strong>CIS {{ document.cis.nom }}</strong>{% if charte.pied_de_page %} · {{ charte.pied_de_page }}{% endif %}</span>
+  <span class="doc-footer__ref">{{ definition.libelle }} · {% if document.reference %}Réf. {{ document.reference }}{% else %}Projet non diffusé{% endif %}</span>
+  <span class="doc-footer__page"></span>
+</footer>

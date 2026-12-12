@@ -152,3 +152,19 @@ ROLES_LECTEURS = (
     (R.GESTIONNAIRE_RH, "Gestionnaires RH"),
     (R.ENCADREMENT, "Encadrement"),
 )
+
+
+# Mise en page par nature (RF-36, design § 8.6) : gabarits repris des modèles eebc et iteag.
+GABARITS = {
+    "note_service": "memo",
+    "compte_rendu": "minutes",
+    "rapport": "report",
+    "attestation": "certificate",
+    "courrier": "letter",
+    "convocation": "convocation",
+    "remarque": "standard",
+}
+
+
+def gabarit(type_cle: str) -> str:
+    return GABARITS.get(type_cle, "standard")
