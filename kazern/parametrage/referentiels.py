@@ -70,6 +70,16 @@ class Contexte:
 
 
 @dataclass(frozen=True)
+class SousListe:
+    """Éléments d'un autre référentiel rattachés à l'objet, affichés et modifiables depuis sa fiche."""
+
+    cle: str  # référentiel des éléments
+    titre: str
+    champ: str  # champ des éléments qui pointe vers l'objet
+    elements: Callable  # (objet) -> QuerySet
+
+
+@dataclass(frozen=True)
 class Referentiel:
     cle: str
     groupe: str
@@ -89,6 +99,7 @@ class Referentiel:
     labels: dict = field(default_factory=dict)
     widgets: dict = field(default_factory=dict)
     lien: Callable | None = None  # (objet) -> (url, libellé) : écran détaillé existant
+    sous_liste: SousListe | None = None  # éléments rattachés, gérés depuis la fiche (ex. postes d'un type)
     est_actif: Callable | None = None  # (objet) -> bool, quand l'archivage n'est pas une simple valeur
 
     def actif(self, objet) -> bool:
@@ -398,6 +409,12 @@ REFERENTIELS = (
         aide="Un type regroupe les engins de même armement : ses postes d'armement et son arborescence "
         "de matériel valent pour tous ses engins. Archiver un type ne touche pas aux engins existants.",
         lien=_lien_type_engin,
+        sous_liste=SousListe(
+            cle="postes",
+            titre="Armement en personnel : postes de ce type",
+            champ="type_engin",
+            elements=lambda t: t.postes.order_by("ordre", "libelle").prefetch_related("competences"),
+        ),
     ),
     Referentiel(
         cle="postes",
@@ -407,7 +424,8 @@ REFERENTIELS = (
         icone="personnes",
         modele=PosteArmement,
         champs=("type_engin", "libelle", "fonction", "ordre", "obligatoire", "competences", "titres"),
-        roles=ADMIN,
+        # RF-33 : géré avec le type d'engin, par les mêmes rôles (réserve A09 / T15 au second centre).
+        roles=PARC,
         portee="sdis",
         colonnes=(
             ("Type", lambda p: p.type_engin.code),

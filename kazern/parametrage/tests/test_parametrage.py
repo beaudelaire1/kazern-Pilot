@@ -195,3 +195,73 @@ def test_planification_ayant_produit_des_fiches_non_supprimable(client, org, don
     assert not client.get(_url("edition", "planifications", planification.pk)).context["supprimable"]
     client.post(_url("supprimer", "planifications", planification.pk))
     assert Planification.objects.filter(pk=planification.pk).exists()
+
+
+def _poste(donnees, org):
+    from kazern.competences.models import Competence
+    from kazern.materiel.models import PosteArmement
+
+    eq = Competence.objects.create(sdis=org["sdis"], code="EQX", libelle="Équipier X", categorie="emploi")
+    poste = PosteArmement.objects.create(type_engin=donnees["type"], libelle="Équipier 1", fonction="equipier", ordre=3)
+    poste.competences.add(eq)
+    return poste, eq
+
+
+def test_les_postes_se_modifient_depuis_la_fiche_du_type(client, org, donnees):
+    """RF-33 / T109 : le nom d'un poste d'armement se modifie depuis le type d'engin, puis retour à la fiche."""
+    poste, eq = _poste(donnees, org)
+    connecter(client, donnees["chef"])
+    fiche = _url("edition", "types-engins", donnees["type"].pk)
+    page = client.get(fiche)
+    assert page.status_code == 200
+    contenu = page.content.decode()
+    assert "Armement en personnel" in contenu and "Équipier 1" in contenu
+    lien = reverse("parametrage:edition", args=["postes", poste.pk])
+    assert lien in contenu
+
+    reponse = client.post(
+        lien,
+        {
+            "type_engin": donnees["type"].pk,
+            "libelle": "Équipier BAT",
+            "fonction": "equipier",
+            "ordre": 3,
+            "obligatoire": "on",
+            "competences": [eq.pk],
+            "retour": fiche,
+        },
+    )
+    assert reponse.status_code == 302 and reponse["Location"] == fiche
+    poste.refresh_from_db()
+    assert poste.libelle == "Équipier BAT"
+    assert EvenementAudit.objects.filter(objet_id=str(poste.pk), apres__libelle="Équipier BAT").exists()
+
+
+def test_ajout_d_un_poste_depuis_la_fiche_du_type_pre_remplit_le_type(client, org, donnees):
+    connecter(client, donnees["materiel"])
+    page = client.get(_url("nouveau", "postes") + f"?type_engin={donnees['type'].pk}")
+    assert page.status_code == 200
+    assert page.context["formulaire"].initial.get("type_engin") == str(donnees["type"].pk)
+
+
+def test_retour_externe_ignore(client, org, donnees):
+    poste, eq = _poste(donnees, org)
+    connecter(client, donnees["chef"])
+    reponse = client.post(
+        reverse("parametrage:edition", args=["postes", poste.pk]),
+        {
+            "type_engin": donnees["type"].pk,
+            "libelle": "X",
+            "fonction": "equipier",
+            "ordre": 1,
+            "competences": [eq.pk],
+            "retour": "https://exemple.org/",
+        },
+    )
+    assert reponse.status_code == 302 and reponse["Location"].startswith("/parametrage/postes")
+
+
+def test_un_agent_ne_modifie_pas_les_postes(client, org, donnees):
+    poste, _ = _poste(donnees, org)
+    connecter(client, donnees["agent"])
+    assert client.get(reverse("parametrage:edition", args=["postes", poste.pk])).status_code == 403

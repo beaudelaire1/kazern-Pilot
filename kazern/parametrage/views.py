@@ -141,7 +141,10 @@ def edition(request, cle, pk=None):
     ctx, centres = _contexte(request, ref)
     objet = _objet(ref, ctx, pk) if pk is not None else ref.modele()
     avant = _instantane(ref, objet) if pk is not None else None
-    formulaire = formulaire_pour(ref)(request.POST or None, instance=objet)
+    # Création depuis la fiche d'un objet parent (sous-liste) : le champ de rattachement est pré-rempli.
+    initial = {} if pk is not None else {c: request.GET[c] for c in ref.champs if c in request.GET}
+    formulaire = formulaire_pour(ref)(request.POST or None, instance=objet, initial=initial)
+    retour = _retour(request)
     if ref.preparer:
         ref.preparer(formulaire, ctx)
     if request.method == "POST" and formulaire.is_valid():
@@ -166,7 +169,7 @@ def edition(request, cle, pk=None):
                     apres=_instantane(ref, objet),
                 )
             messages.success(request, f"{ref.singulier.capitalize()} enregistré : {objet}.")
-            return redirect(reverse("parametrage:liste", args=[ref.cle]) + _suffixe(ctx))
+            return redirect(retour or reverse("parametrage:liste", args=[ref.cle]) + _suffixe(ctx))
     return render(
         request,
         "parametrage/formulaire.html",
@@ -180,8 +183,39 @@ def edition(request, cle, pk=None):
             "actif": ref.actif(objet) if pk is not None else True,
             "supprimable": pk is not None and not donnees_rattachees(objet),
             "lien": ref.lien(objet) if ref.lien and pk is not None else None,
+            "sous_liste": _sous_liste(request, ref, objet, ctx) if pk is not None else None,
+            "retour": retour,
         },
     )
+
+
+def _retour(request) -> str:
+    """Page d'où l'on vient (fiche parente), si elle est interne au site."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    cible = request.POST.get("retour") or request.GET.get("retour") or ""
+    if cible and url_has_allowed_host_and_scheme(cible, {request.get_host()}, require_https=request.is_secure()):
+        return cible
+    return ""
+
+
+def _sous_liste(request, ref, objet, ctx):
+    """Éléments rattachés (ex. postes d'un type d'engin), modifiables si l'on a les droits du référentiel lié."""
+    sous = ref.sous_liste
+    if sous is None:
+        return None
+    lie = PAR_CLE[sous.cle]
+    if not a_role(request.user, lie.roles):
+        return None
+    elements = list(sous.elements(objet))
+    return {
+        "ref": lie,
+        "titre": sous.titre,
+        "colonnes": [titre for titre, _ in lie.colonnes],
+        "lignes": [{"objet": e, "valeurs": [f(e) for _, f in lie.colonnes]} for e in elements],
+        "ajout": f"{reverse('parametrage:nouveau', args=[lie.cle])}?{sous.champ}={objet.pk}",
+        "retour": request.get_full_path(),
+    }
 
 
 @login_required
