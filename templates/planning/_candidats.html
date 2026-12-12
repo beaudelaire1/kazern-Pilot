@@ -3,12 +3,17 @@
   <h3 class="carte-titre">{{ engin.indicatif }} — {{ poste.libelle }}</h3>
   {% if occupant %}<span class="puce">Titulaire : {{ occupant.agent }}</span>{% endif %}
 </div>
-<p class="texte-doux">Proposés : les agents disponibles sur toute la garde, sans autre garde qui la chevauche et éligibles au poste. Un motif bloquant interdit l'affectation ; une alerte demande une justification, conservée au journal.</p>
-{% for groupe in groupes %}{% if groupe.lignes or not groupe.replie %}
-{% if groupe.replie %}<details class="historique"><summary>{{ groupe.lignes|length }} agent{{ groupe.lignes|length|pluralize }} : {{ groupe.resume }}</summary>{% endif %}
+<p class="texte-doux">Tout l'effectif du centre est listé. Un agent « non affectable » porte son motif en clair (inapte, UV manquante, indisponible…) ; une alerte demande une justification, conservée au journal.</p>
+<div class="champ-filtre">
+  <label for="filtre-candidats-{{ poste.pk }}">Chercher un agent</label>
+  <input id="filtre-candidats-{{ poste.pk }}" type="search" autocomplete="off" placeholder="Nom ou prénom" data-filtre-candidats>
+</div>
+{% for groupe in groupes %}{% if groupe.lignes %}
+<details class="groupe-candidats" open data-groupe-candidats>
+<summary><strong>{{ groupe.titre }}</strong> <span class="puce">{{ groupe.lignes|length }}</span>{% if groupe.aide %} <span class="texte-doux">— {{ groupe.aide }}</span>{% endif %}</summary>
 <ul class="liste-candidats">
   {% for l in groupe.lignes %}
-    <li class="candidat verre{% if l.bloquants %} candidat--bloque{% elif l.alertes %} candidat--alerte{% endif %}">
+    <li class="candidat verre{% if l.bloquants %} candidat--bloque{% elif l.alertes %} candidat--alerte{% endif %}" data-nom="{{ l.agent.nom|lower }} {{ l.agent.prenom|lower }}">
       <div class="candidat-identite">
         {% avatar l.agent "petit" %}
         <div class="ligne-texte">
@@ -18,8 +23,8 @@
       </div>
       <div class="candidat-verdict">
         {% if l.titulaire %}{% etat "ok" "Titulaire actuel" %}
-        {% elif l.bloquants %}{% etat "alerte" "Bloqué" %}<ul class="motifs">{% for m in l.bloquants %}<li>{{ m }}</li>{% endfor %}</ul>
-        {% elif l.alertes %}{% etat "attente" "Alerte" %}<ul class="motifs">{% for m in l.alertes %}<li>{{ m }}</li>{% endfor %}</ul>
+        {% elif l.bloquants %}{% etat "alerte" "Non affectable" %}<ul class="motifs motifs--bloquants">{% for m in l.bloquants %}<li>{{ m }}</li>{% endfor %}</ul>
+        {% elif l.alertes %}{% etat "attente" "Affectable avec justification" %}<ul class="motifs motifs--alertes">{% for m in l.alertes %}<li>{{ m }}</li>{% endfor %}</ul>
         {% else %}{% etat "ok" "Éligible" %}{% endif %}
         {% if l.infos and not l.bloquants %}<ul class="motifs motifs--info">{% for m in l.infos %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
       </div>
@@ -31,9 +36,9 @@
         </form>
       {% endif %}
     </li>
-  {% empty %}
-    <li class="vide">Aucun agent disponible et éligible : voyez les agents sans disponibilité déclarée ci-dessous, les renforts d'un autre centre, ou laissez le poste signalé.</li>
   {% endfor %}
 </ul>
-{% if groupe.replie %}</details>{% endif %}
+</details>
 {% endif %}{% endfor %}
+{% if not groupes.0.lignes and not groupes.1.lignes %}<p class="vide">Aucun agent affectable : les motifs sont indiqués sous chaque nom. Vous pouvez faire appel à un renfort d'un autre centre ou laisser le poste signalé.</p>{% endif %}
+<p class="vide" data-filtre-vide hidden>Aucun agent de ce centre ne correspond à la recherche.</p>

@@ -33,6 +33,7 @@ def exigence_du_poste(poste) -> Exigence:
         competences=tuple(sorted(c.id for c in poste.competences.all())),
         titres=tuple(sorted(t.id for t in poste.titres.all())),
         fonction=poste.get_fonction_display().lower(),
+        noms_titres=tuple((t.id, t.libelle) for t in poste.titres.all()),
     )
 
 

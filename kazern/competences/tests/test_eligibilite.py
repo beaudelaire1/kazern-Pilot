@@ -65,21 +65,23 @@ def test_scenario_recette_competence_qui_expire_pendant_la_periode():
     debut = instant(aujourd_hui + timedelta(days=15))
     verdict = evaluer(ctx, CONDUCTEUR, debut, debut + timedelta(hours=24), REGLES)
     assert not verdict.eligible
-    assert any(m.startswith("Conducteur VSAV expirée le") for m in verdict.motifs)
+    assert any(m.startswith("UV « Conducteur VSAV » expirée le") for m in verdict.motifs)
 
 
 def test_competence_qui_expire_pendant_le_creneau():
     ctx = agent(validation_vsav=date(2023, 9, 2))  # expire le 02/09/2026
     verdict = evaluer(ctx, CONDUCTEUR, instant(date(2026, 9, 1)), instant(date(2026, 9, 3)), REGLES)
-    assert verdict.motifs == ("Conducteur VSAV expire le 02/09/2026",)
+    assert verdict.motifs == ("UV « Conducteur VSAV » expire le 02/09/2026, avant la fin de la garde",)
 
 
 def test_inapte_et_restriction():
     ctx = agent(aptitudes=[DecisionAptitude("inapte_temp", date(2026, 1, 1), None)])
-    assert evaluer(ctx, CONDUCTEUR, instant(date(2026, 9, 1)), instant(date(2026, 9, 2)), REGLES).motifs == ("inapte",)
+    assert evaluer(ctx, CONDUCTEUR, instant(date(2026, 9, 1)), instant(date(2026, 9, 2)), REGLES).motifs == (
+        "Inapte temporaire (décision d'aptitude)",
+    )
     ctx = agent(aptitudes=[DecisionAptitude("apte_restrictions", date(2026, 1, 1), None, ("conducteur",))])
     verdict = evaluer(ctx, CONDUCTEUR, instant(date(2026, 9, 1)), instant(date(2026, 9, 2)), REGLES)
-    assert verdict.motifs == ("fonction « conducteur » interdite par restriction d'aptitude",)
+    assert verdict.motifs == ("Inapte à la fonction « conducteur » (restriction d'aptitude)",)
     equipier = Exigence("Équipier", competences=(2,), fonction="équipier")
     assert evaluer(ctx, equipier, instant(date(2026, 9, 1)), instant(date(2026, 9, 2)), REGLES).eligible
 
@@ -87,7 +89,7 @@ def test_inapte_et_restriction():
 def test_sans_aptitude_ni_permis():
     ctx = agent(aptitudes=[], titres={})
     motifs = evaluer(ctx, CONDUCTEUR, instant(date(2026, 9, 1)), instant(date(2026, 9, 2)), REGLES).motifs
-    assert "aucune décision d'aptitude" in motifs and "Permis B non détenu" in motifs
+    assert "Inapte : aucune décision d'aptitude enregistrée" in motifs and "N'a pas le titre « Permis B »" in motifs
 
 
 def test_absence_qui_chevauche():
@@ -98,7 +100,7 @@ def test_absence_qui_chevauche():
         ]
     )
     verdict = evaluer(ctx, CONDUCTEUR, debut, debut + timedelta(hours=24), REGLES)
-    assert verdict.motifs == ("indisponible : absence (personnel)",)
+    assert verdict.motifs == ("Indisponible : absence (personnel)",)
     # Une absence qui commence exactement à la fin du créneau ne chevauche pas.
     ctx = agent(indisponibilites=[Indisponibilite(debut + timedelta(hours=24), debut + timedelta(days=3), "absence")])
     assert evaluer(ctx, CONDUCTEUR, debut, debut + timedelta(hours=24), REGLES).eligible
@@ -145,7 +147,7 @@ def test_propriete_determinisme(ordre):
         Indisponibilite(instant(date(2026, 9, i + 1)), instant(date(2026, 9, i + 1), 12), f"abs {i}") for i in ordre
     ]
     verdict = evaluer(ctx, CONDUCTEUR, instant(date(2026, 9, 1)), instant(date(2026, 9, 6)), REGLES)
-    assert verdict.motifs == tuple(f"indisponible : abs {i}" for i in range(5))
+    assert verdict.motifs == tuple(f"Indisponible : abs {i}" for i in range(5))
     assert not verdict.eligible
 
 
@@ -200,7 +202,7 @@ def test_pas_de_couverture_hors_de_ses_prerequis():
     ctx = _seul(6)
     debut = instant(date(2026, 9, 1))
     verdict = evaluer(ctx, EQUIPIER_SAP, debut, debut + timedelta(hours=24), HIERARCHIE)
-    assert verdict.motifs == ("Équipier SAP non détenue",)
+    assert verdict.motifs == ("N'a pas l'UV « Équipier SAP »",)
 
 
 def test_inferieure_suspendue_reste_bloquante():
@@ -225,9 +227,9 @@ def test_aptitude_qui_arrive_a_echeance_avant_la_garde():
     ctx = agent(aptitudes=[DecisionAptitude("apte", date(2026, 1, 1), date(2026, 12, 31))])
     debut = instant(date(2027, 1, 5))
     assert evaluer(ctx, CONDUCTEUR, debut, debut + timedelta(hours=24), REGLES).motifs == (
-        "aptitude expirée le 31/12/2026",
+        "Inapte : aptitude échue le 31/12/2026 (visite à renouveler)",
     )
     debut = instant(date(2026, 12, 31))
     assert evaluer(ctx, CONDUCTEUR, debut, debut + timedelta(hours=24), REGLES).motifs == (
-        "aptitude valable jusqu'au 31/12/2026 (visite à renouveler)",
+        "Inapte en cours de garde : aptitude valable jusqu'au 31/12/2026 seulement",
     )

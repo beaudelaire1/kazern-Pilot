@@ -26,6 +26,7 @@ class Exigence:
     competences: tuple[int, ...] = ()
     titres: tuple[int, ...] = ()
     fonction: str = ""
+    noms_titres: tuple[tuple[int, str], ...] = ()  # pour nommer un titre exigé que l'agent n'a pas
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,7 @@ class RegleCompetence:
     fmpa_periode_mois: int
     prerequis: tuple[int, ...] = ()
     titres_requis: tuple[int, ...] = ()
+    noms_titres: tuple[tuple[int, str], ...] = ()
 
 
 @dataclass
@@ -201,60 +203,77 @@ def evaluer(
     jour_debut, jour_fin = _jour(debut), _jour(fin)
 
     if not ctx.actif or (ctx.date_sortie and ctx.date_sortie < jour_fin):
-        motifs.append("agent hors effectif sur la période")
+        motifs.append("Hors effectif sur la période")
 
-    # Aptitude : dernière décision prise au plus tard le jour de début.
+    # Aptitude : dernière décision prise au plus tard le jour de début. Motifs rédigés pour être
+    # compris d'un coup d'œil par le chef qui arme l'engin (RF-32, demande du 12/12).
     decisions = [a for a in ctx.aptitudes if a.decide_le <= jour_debut]
     aptitude = max(decisions, key=lambda a: a.decide_le, default=None)
     if aptitude is None:
-        motifs.append("aucune décision d'aptitude")
+        motifs.append("Inapte : aucune décision d'aptitude enregistrée")
     elif aptitude.statut not in (APTE, APTE_RESTRICTIONS):
-        motifs.append("inapte")
+        motifs.append(f"{LIBELLES_INAPTITUDE.get(aptitude.statut, 'Inapte')} (décision d'aptitude)")
     else:
         if aptitude.valide_jusqu_au and aptitude.valide_jusqu_au < jour_debut:
-            motifs.append(f"aptitude expirée le {aptitude.valide_jusqu_au:%d/%m/%Y}")
+            motifs.append(f"Inapte : aptitude échue le {aptitude.valide_jusqu_au:%d/%m/%Y} (visite à renouveler)")
         elif aptitude.valide_jusqu_au and aptitude.valide_jusqu_au < jour_fin:
-            motifs.append(f"aptitude valable jusqu'au {aptitude.valide_jusqu_au:%d/%m/%Y} (visite à renouveler)")
+            motifs.append(
+                f"Inapte en cours de garde : aptitude valable jusqu'au {aptitude.valide_jusqu_au:%d/%m/%Y} seulement"
+            )
         if (
             aptitude.statut == APTE_RESTRICTIONS
             and exigence.fonction
             and exigence.fonction in aptitude.fonctions_interdites
         ):
-            motifs.append(f"fonction « {exigence.fonction} » interdite par restriction d'aptitude")
+            motifs.append(f"Inapte à la fonction « {exigence.fonction} » (restriction d'aptitude)")
 
     # Compétences : valides au début ET à la fin du créneau.
     for competence_id in exigence.competences:
         regle = regles[competence_id]
         etat_debut, precision_debut = etat_competence(ctx, regle, regles, jour_debut)
         if etat_debut in (NON_DETENUE, EXPIREE, SUSPENDUE):
-            motifs.append(f"{regle.libelle} {precision_debut}")
+            motifs.append(_motif_competence(regle.libelle, etat_debut, precision_debut))
             continue
         etat_fin, precision_fin = etat_competence(ctx, regle, regles, jour_fin)
         if etat_fin in (EXPIREE, SUSPENDUE, NON_DETENUE):
             detenue = ctx.competences.get(competence_id)
             expiration = date_expiration(detenue, regle) if detenue else None
             motifs.append(
-                f"{regle.libelle} expire le {expiration:%d/%m/%Y}" if expiration else f"{regle.libelle} {precision_fin}"
+                f"UV « {regle.libelle} » expire le {expiration:%d/%m/%Y}, avant la fin de la garde"
+                if expiration
+                else _motif_competence(regle.libelle, etat_fin, precision_fin)
             )
         elif A_MAINTENIR in (etat_debut, etat_fin):
             alertes.append(f"{regle.libelle} : {precision_debut if etat_debut == A_MAINTENIR else precision_fin}")
         for titre_id in regle.titres_requis:
             if titre_id not in exigence.titres:
-                _controler_titre(ctx, titre_id, jour_fin, motifs)
+                _controler_titre(ctx, titre_id, jour_fin, motifs, dict(regle.noms_titres).get(titre_id, ""))
 
     for titre_id in exigence.titres:
-        _controler_titre(ctx, titre_id, jour_fin, motifs)
+        _controler_titre(ctx, titre_id, jour_fin, motifs, dict(exigence.noms_titres).get(titre_id, ""))
 
     for indispo in sorted(ctx.indisponibilites, key=lambda i: (i.debut, i.fin, i.libelle)):
         if indispo.debut < fin and indispo.fin > debut:
-            motifs.append(f"indisponible : {indispo.libelle}")
+            motifs.append(f"Indisponible : {indispo.libelle}")
 
     return Verdict(eligible=not motifs, motifs=tuple(dict.fromkeys(motifs)), alertes=tuple(dict.fromkeys(alertes)))
 
 
-def _controler_titre(ctx: ContexteAgent, titre_id: int, jour_fin: date, motifs: list[str]) -> None:
-    libelle = ctx.libelles_titres.get(titre_id, "permis requis")
+LIBELLES_INAPTITUDE = {"inapte_temp": "Inapte temporaire", "inapte_def": "Inapte définitif"}
+
+
+def _motif_competence(libelle: str, etat: str, precision: str) -> str:
+    """« N'a pas l'UV « X » », « UV « X » expirée le … », « UV « X » suspendue »."""
+    if etat == NON_DETENUE:
+        return f"N'a pas l'UV « {libelle} »"
+    if precision.startswith("prérequis"):
+        return f"UV « {libelle} » inutilisable : {precision}"
+    return f"UV « {libelle} » {precision}"
+
+
+def _controler_titre(ctx: ContexteAgent, titre_id: int, jour_fin: date, motifs: list[str], nom: str = "") -> None:
+    libelle = ctx.libelles_titres.get(titre_id) or nom or "permis requis"
     if titre_id not in ctx.titres:
-        motifs.append(f"{libelle} non détenu")
+        motifs.append(f"N'a pas le titre « {libelle} »")
     elif ctx.titres[titre_id] is not None and ctx.titres[titre_id] < jour_fin:
-        motifs.append(f"{libelle} expiré le {ctx.titres[titre_id]:%d/%m/%Y}")
+        motifs.append(f"Titre « {libelle} » expiré le {ctx.titres[titre_id]:%d/%m/%Y}")

@@ -146,7 +146,7 @@ def test_absence_rend_ineligible(fabrique, org, django_user_model):
     assert evaluer_agent(agent, Exigence("Libre"), debut, debut + timedelta(hours=12)).eligible
     Absence.objects.create(agent=agent, motif=MotifAbsence.objects.first(), debut=debut, fin=debut + timedelta(days=1))
     verdict = evaluer_agent(agent, Exigence("Libre"), debut, debut + timedelta(hours=12))
-    assert not verdict.eligible and verdict.motifs[0].startswith("indisponible")
+    assert not verdict.eligible and verdict.motifs[0].startswith("Indisponible")
 
 
 def test_mes_donnees_et_rectification(client, fabrique, org, django_user_model):

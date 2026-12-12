@@ -281,22 +281,23 @@ def candidats(request, pk):
             "engin": engin,
             "poste": poste,
             "occupant": occupant,
-            # P3.3 : en tête, seulement les disponibles sur toute la garde, sans chevauchement et éligibles.
+            # P3.3 : en tête les disponibles éligibles ; tous les groupes sont dépliés et chaque agent
+            # non affectable porte son motif en clair (demande du 12/12 : « une alerte claire »).
             "groupes": [
                 {
+                    "titre": "Disponibles et affectables",
+                    "aide": "",
                     "lignes": [x for x in lignes if not x["bloquants"] and (x["present"] or x["titulaire"])],
-                    "replie": False,
-                    "resume": "",
                 },
                 {
+                    "titre": "Affectables, sans disponibilité déclarée",
+                    "aide": "à confirmer avec l'agent",
                     "lignes": [x for x in lignes if not x["bloquants"] and not x["present"] and not x["titulaire"]],
-                    "replie": True,
-                    "resume": "éligible sans disponibilité déclarée",
                 },
                 {
+                    "titre": "Non affectables",
+                    "aide": "le motif est indiqué sous chaque nom",
                     "lignes": [x for x in lignes if x["bloquants"]],
-                    "replie": True,
-                    "resume": "non éligible ou déjà occupé",
                 },
             ],
         },

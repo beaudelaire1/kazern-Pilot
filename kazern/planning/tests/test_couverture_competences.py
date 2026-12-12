@@ -33,4 +33,25 @@ def test_chef_d_equipe_seul_proposable_equipier_incendie(centre, org, fabrique):
     assert verdict.eligible and not bloquants
     # Un agent qui n'a que l'équipier SAP reste bloqué sur un poste incendie.
     _, bloquants, _ = services.verifier_affectation(creneau, engin, equipier, centre["agents"][1])
-    assert bloquants == ["Équipier incendie non détenue"]
+    assert bloquants == ["N'a pas l'UV « Équipier incendie »"]
+
+
+def test_liste_des_candidats_motifs_en_clair(client, centre):
+    """Demande du 12/12 : chaque agent non affectable porte un motif clair, aucun groupe n'est replié."""
+    from django.urls import reverse
+
+    from conftest import connecter
+    from kazern.personnel.models import Aptitude
+
+    agent = centre["agents"][0]
+    Aptitude.objects.filter(agent=agent).update(valide_jusqu_au=date(2025, 6, 30))
+    creneau = _planning(centre).creneaux.first()
+    connecter(client, centre["chef"])
+    page = client.get(
+        reverse("planning:candidats", args=[creneau.pk]) + f"?engin={centre['engin'].pk}&poste={centre['postes'][0].pk}"
+    )
+    contenu = page.content.decode()
+    assert page.status_code == 200
+    assert "Inapte : aptitude échue le 30/06/2025 (visite à renouveler)" in contenu
+    assert "Non affectables" in contenu and "<details" in contenu and "open" in contenu
+    assert "data-filtre-candidats" in contenu

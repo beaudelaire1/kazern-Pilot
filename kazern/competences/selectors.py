@@ -30,6 +30,7 @@ def charger_regles(sdis_id: int) -> dict[int, RegleCompetence]:
             fmpa_periode_mois=c.fmpa_periode_mois,
             prerequis=tuple(p.id for p in c.prerequis.all()),
             titres_requis=tuple(t.id for t in c.titres_requis.all()),
+            noms_titres=tuple((t.id, t.libelle) for t in c.titres_requis.all()),
         )
     return regles
 

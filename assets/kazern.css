@@ -675,10 +675,15 @@
   .liste-candidats { display: flex; flex-direction: column; gap: 0.5rem; }
   .candidat { display: grid; grid-template-columns: minmax(14rem, 1.2fr) 1.5fr auto; gap: 0.75rem; align-items: center; padding: 0.6rem 0.75rem; border-left: 4px solid var(--color-etat-ok); }
   .candidat--alerte { border-left-color: var(--color-etat-attente); }
-  .candidat--bloque { border-left-color: var(--color-etat-inactif); opacity: 0.72; }
+  .candidat--bloque { border-left-color: var(--color-etat-alerte); }
   .candidat-identite { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
   .candidat-verdict { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; }
   .motifs { font-size: 0.82rem; color: var(--texte-doux); list-style: disc; padding-left: 1.1rem; }
+  .motifs--bloquants { color: var(--color-etat-alerte); font-weight: 600; }
+  .groupe-candidats { margin-top: 0.75rem; }
+  .groupe-candidats > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.5rem; }
+  .champ-filtre { display: flex; flex-direction: column; gap: 0.25rem; max-width: 22rem; margin-top: 0.5rem; }
+  .champ-filtre input { min-height: 2.75rem; padding: 0 0.75rem; border-radius: 0.6rem; border: 1px solid var(--champ-bord); background: var(--champ-fond); color: inherit; }
   .candidat-action input { min-height: 2.75rem; padding: 0 0.6rem; border-radius: 0.6rem; border: 1px solid var(--champ-bord); background: var(--champ-fond); color: inherit; }
   @media (max-width: 48rem) {
     .candidat { grid-template-columns: 1fr; }

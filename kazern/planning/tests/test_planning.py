@@ -83,7 +83,7 @@ def test_affectation_bloquee_si_ineligible_ou_inapte(centre, org, fabrique):
     Aptitude.objects.create(agent=inapte, statut="inapte_temp", decide_le=date(2025, 1, 1), saisi_par=centre["chef"])
     with pytest.raises(services.ErreurBloquante) as erreur:
         services.affecter(creneau, centre["engin"], centre["postes"][0], inapte, centre["chef"])
-    assert "inapte" in str(erreur.value)
+    assert "Inapte" in str(erreur.value)
     assert not AffectationGarde.objects.exists()
 
 
@@ -94,7 +94,7 @@ def test_repos_insuffisant_exige_une_justification(centre):
     services.affecter(premier, centre["engin"], centre["postes"][0], agent, centre["chef"])
     with pytest.raises(services.JustificationRequise) as erreur:
         services.affecter(second, centre["engin"], centre["postes"][0], agent, centre["chef"])
-    assert "repos insuffisant" in str(erreur.value)
+    assert "Repos insuffisant" in str(erreur.value)
     affectation = services.affecter(
         second, centre["engin"], centre["postes"][0], agent, centre["chef"], "Renfort exceptionnel"
     )

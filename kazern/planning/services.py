@@ -119,12 +119,16 @@ def controles(agent_id, creneau: Creneau, situation: Situation, regles, penible:
     """(bloquants, non bloquants) liés aux autres gardes de l'agent."""
     bloquants, alertes = [], []
     repos = timedelta(hours=regles.repos_min_heures)
-    for debut, fin, _creneau_id in situation.occupations.get(agent_id, []):
+    for debut, fin, creneau_id in situation.occupations.get(agent_id, []):
         if chevauche(debut, fin, creneau.debut, creneau.fin):
-            bloquants.append("déjà affecté sur un créneau qui chevauche")
+            bloquants.append(
+                "Déjà affecté sur cette garde (autre poste)"
+                if creneau_id == creneau.id
+                else f"Déjà de garde du {timezone.localtime(debut):%d/%m %H:%M} au {timezone.localtime(fin):%d/%m %H:%M}"
+            )
         elif creneau.debut - repos < fin <= creneau.debut or creneau.fin <= debut < creneau.fin + repos:
             ecart = min(abs((creneau.debut - fin).total_seconds()), abs((debut - creneau.fin).total_seconds())) / 3600
-            alertes.append(f"repos insuffisant ({ecart:g} h, minimum {regles.repos_min_heures:g} h)")
+            alertes.append(f"Repos insuffisant ({ecart:g} h, minimum {regles.repos_min_heures:g} h)")
     fenetre = creneau.fin - timedelta(days=7)
     heures = sum(
         duree_heures(max(d, fenetre), min(f, creneau.fin))
@@ -132,9 +136,9 @@ def controles(agent_id, creneau: Creneau, situation: Situation, regles, penible:
         if f > fenetre and d < creneau.fin and not (d < creneau.fin and f > creneau.debut)
     ) + duree_heures(creneau.debut, creneau.fin)
     if heures > regles.plafond_heures_7j:
-        alertes.append(f"plafond dépassé ({heures:g} h sur 7 jours, maximum {regles.plafond_heures_7j:g} h)")
+        alertes.append(f"Plafond dépassé ({heures:g} h sur 7 jours, maximum {regles.plafond_heures_7j:g} h)")
     if penible and situation.penibilite.get(agent_id, 0) + penible > moyenne_penibilite + regles.ecart_equite:
-        alertes.append("déséquilibre d'équité (nuits, week-ends et fériés au-dessus de la moyenne)")
+        alertes.append("Déséquilibre d'équité (nuits, week-ends et fériés au-dessus de la moyenne)")
     return list(dict.fromkeys(bloquants)), list(dict.fromkeys(alertes))
 
 
@@ -233,7 +237,7 @@ def affecter(
                 )
     except IntegrityError as erreur:
         # Contrainte d'exclusion : écriture concurrente qui chevauche (spec 21.6).
-        raise ErreurBloquante("déjà affecté sur un créneau qui chevauche") from erreur
+        raise ErreurBloquante("Déjà de garde sur un créneau qui chevauche") from erreur
     from .confirmations import marquer_remplacees
     from .models import Confirmation
 

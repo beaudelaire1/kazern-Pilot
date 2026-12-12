@@ -162,6 +162,28 @@
     }
   });
 
+  /* Liste des candidats d'un poste : filtre par nom (les groupes restent dépliés, motifs visibles). */
+  document.addEventListener("input", function (evenement) {
+    var champ = evenement.target;
+    if (!champ.matches || !champ.matches("[data-filtre-candidats]")) return;
+    var panneau = champ.closest(".panneau-candidats") || document;
+    var texte = champ.value.trim().toLowerCase();
+    var visibles = 0;
+    panneau.querySelectorAll("[data-groupe-candidats]").forEach(function (groupe) {
+      var dans = 0;
+      groupe.querySelectorAll("li[data-nom]").forEach(function (ligne) {
+        var ok = !texte || ligne.getAttribute("data-nom").indexOf(texte) !== -1;
+        ligne.hidden = !ok;
+        if (ok) dans += 1;
+      });
+      groupe.hidden = dans === 0;
+      if (dans) groupe.open = true;
+      visibles += dans;
+    });
+    var vide = panneau.querySelector("[data-filtre-vide]");
+    if (vide) vide.hidden = visibles !== 0;
+  });
+
   /* Bouton « Copier » : copie le texte de l'élément visé par data-copier (id). */
   document.addEventListener("click", function (evenement) {
     var bouton = evenement.target.closest ? evenement.target.closest("[data-copier]") : null;
