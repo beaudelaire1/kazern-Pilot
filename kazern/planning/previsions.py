@@ -168,11 +168,12 @@ def prevoir(cis, debut: date, jours: int) -> Prevision:
     affectes = defaultdict(set)
     for a in affectations:
         affectes[a.creneau_id].add(a.agent_id)
-        verdict = None
-        if not a.justification_derogation:
-            exigence = exigence_du_poste(a.poste) if a.poste_id else GARDE_SANS_POSTE
-            verdict = evaluer(contextes[a.agent_id], exigence, a.debut, a.fin, regles_competences)
-        if verdict is not None and not verdict.eligible:
+        # T31 (A07) : l'éligibilité (aptitude, absence, compétence, titre) est toujours recalculée. Une
+        # justification ne déroge qu'aux règles de planification (repos, plafond, équité), que `evaluer`
+        # ne contrôle pas : elle ne doit pas masquer une inaptitude ou une absence survenue depuis.
+        exigence = exigence_du_poste(a.poste) if a.poste_id else GARDE_SANS_POSTE
+        verdict = evaluer(contextes[a.agent_id], exigence, a.debut, a.fin, regles_competences)
+        if not verdict.eligible:
             exclues.add(a.pk)
             perdus_par_creneau[a.creneau_id].append(
                 AgentPerdu(

@@ -85,10 +85,32 @@ def test_absence_posee_depuis_fait_tomber_le_poj(garde):
 
 
 def test_derogation_justifiee_reste_comptee(garde):
+    """Une dérogation de planning (repos, plafond, équité) justifiée n'empêche pas de compter l'agent."""
     a = garde["affectations"][0]
     AffectationGarde.objects.filter(pk=a.pk).update(justification_derogation="Accord du chef de centre")
-    _absence(a.agent, garde["creneau"], garde["chef"])
     assert not previsions.prevoir(garde["cis"], timezone.localdate(), 7).sous_poj
+
+
+@pytest.mark.parametrize("cause", ["absence", "inaptitude", "competence"])
+def test_derogation_ne_masque_pas_une_ineligibilite(garde, org, cause):
+    """T31 (A07) : affecté avec dérogation, puis absent, inapte ou sans compétence valide → n'est plus compté."""
+    from kazern.competences.models import CompetenceAgent
+    from kazern.personnel.models import Aptitude
+
+    a = garde["affectations"][0]
+    AffectationGarde.objects.filter(pk=a.pk).update(justification_derogation="Repos réduit, accord du chef")
+    if cause == "absence":
+        _absence(a.agent, garde["creneau"], garde["chef"])
+    elif cause == "inaptitude":
+        Aptitude.objects.create(
+            agent=a.agent, statut="inapte_temporaire", decide_le=timezone.localdate(), saisi_par=garde["chef"]
+        )
+    else:
+        CompetenceAgent.objects.filter(agent=a.agent).delete()
+    prevu = previsions.prevoir(garde["cis"], timezone.localdate(), 7).sous_poj[0]
+    assert (prevu.affectes, prevu.manque) == (1, 1)
+    assert [p.agent for p in prevu.perdus] == [a.agent.nom_complet]
+    assert prevu.perdus[0].motif
 
 
 def test_competence_qui_expire_avant_la_garde(garde, org):
