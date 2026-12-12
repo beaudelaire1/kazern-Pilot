@@ -35,3 +35,24 @@ def test_donnees_demo():
 
     assert list(CIS.objects.values_list("code", flat=True)) == ["MAT"]
     assert not AffectationCIS.objects.filter(principale=False).exists()
+
+
+def test_donnees_demo_refusee_hors_instance_de_demo(settings):
+    """T98 (A34) : la commande écrase des comptes ; elle est refusée sans le réglage KAZERN_DEMO."""
+    from django.core.management.base import CommandError
+
+    settings.KAZERN_DEMO = False
+    with pytest.raises(CommandError, match="KAZERN_DEMO"):
+        call_command("donnees_demo", stdout=StringIO())
+
+
+def test_mot_de_passe_de_demo_genere_ou_fixe(monkeypatch):
+    from django.contrib.auth import get_user_model
+
+    sortie = StringIO()
+    call_command("donnees_demo", "--agents", "6", stdout=sortie)
+    genere = sortie.getvalue().split("mot de passe : ")[1].split(")")[0]
+    assert len(genere) >= 12 and get_user_model().objects.get(username="chef").check_password(genere)
+    monkeypatch.setenv("KAZERN_DEMO_MOT_DE_PASSE", "Fixe-Pour-La-Recette-1")
+    call_command("donnees_demo", "--agents", "6", stdout=StringIO())
+    assert get_user_model().objects.get(username="chef").check_password("Fixe-Pour-La-Recette-1")

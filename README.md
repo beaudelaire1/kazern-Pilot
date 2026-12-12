@@ -19,7 +19,7 @@ docker compose -f docker-compose.local.yml up --build
 Au premier lancement, la construction prend quelques minutes. Quand le terminal affiche
 `Listening at: http://0.0.0.0:8000`, ouvrir **http://localhost:8000**.
 
-Comptes de démonstration (données fictives), mot de passe `Demo-Kazern-973` :
+Comptes de démonstration (données fictives). Leur mot de passe est affiché à la fin de `python manage.py donnees_demo`, ou fixé par la variable `KAZERN_DEMO_MOT_DE_PASSE` (aucun secret dans le dépôt). La commande n'est permise que sur une instance de démonstration (`KAZERN_DEMO=1`, activé par défaut avec `DJANGO_DEBUG=1`) :
 
 | Identifiant | Rôle | À tester |
 |-------------|------|----------|

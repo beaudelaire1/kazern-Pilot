@@ -20,6 +20,9 @@ ALLOWED_HOSTS = env.liste("DJANGO_ALLOWED_HOSTS") or [
 CSRF_TRUSTED_ORIGINS = env.liste("DJANGO_CSRF_TRUSTED_ORIGINS") or env.liste("SERVICE_URL_WEB")
 
 # Nom affiché de l'instance (spec 15.2 : personnalisation de l'instance).
+# Jeu de démonstration (T98) : la commande `donnees_demo` n'est permise que sur une instance de
+# démonstration ou de développement ; elle écrase des comptes et des mots de passe.
+KAZERN_DEMO = env.booleen("KAZERN_DEMO", DEBUG)
 KAZERN_NOM_INSTANCE = env.chaine("KAZERN_NOM_INSTANCE", "Kazern Pilot")
 KAZERN_VERSION = env.chaine("KAZERN_VERSION", "dev")
 # Chemin de l'administration Django, à changer en production pour limiter le bruit.

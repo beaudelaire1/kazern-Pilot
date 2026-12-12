@@ -1,13 +1,16 @@
 """Jeu de données fictif pour la démonstration et la recette (jamais de données réelles, spec 23.1)."""
 
+import os
 import random
+import secrets
 import uuid
 from datetime import date, timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
@@ -80,12 +83,21 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--mot-de-passe", default="Demo-Kazern-973", help="Mot de passe des comptes de démonstration"
+            "--mot-de-passe",
+            default=None,
+            help="Mot de passe des comptes de démonstration (sinon KAZERN_DEMO_MOT_DE_PASSE, sinon généré et affiché)",
         )
         parser.add_argument("--agents", type=int, default=40)
 
     @transaction.atomic
     def handle(self, *args, mot_de_passe, agents, **options):
+        # T98 (A34) : aucun secret dans le dépôt, et jamais sur une instance réelle.
+        if not settings.KAZERN_DEMO:
+            raise CommandError(
+                "Jeu de démonstration refusé : cette instance n'est pas une instance de démonstration "
+                "(réglage KAZERN_DEMO=1 requis). La commande écrase des comptes et des mots de passe."
+            )
+        mot_de_passe = mot_de_passe or os.environ.get("KAZERN_DEMO_MOT_DE_PASSE") or secrets.token_urlsafe(12)
         call_command("initialiser_referentiels", stdout=self.stdout)
         aleatoire = random.Random(973)  # noqa: S311 — données fictives reproductibles
         sdis = SDIS.objects.order_by("pk").first()
