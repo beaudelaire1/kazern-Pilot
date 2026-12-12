@@ -128,7 +128,7 @@ Règle de statut propre à cette partie. `[v]` : les tests du domaine passent à
 - [*] **T22 (P1, RF-05) — Compléter les cycles de vie RH.** TUS-dev/métier, dépend T13, V02. Inventorier création/modification, affectation principale/secondaire, grade, titre, engagement, absence, documents, rectification et sortie ; terminer les opérations de correction, fin, archive, réactivation qui manquent. Acceptation : chaque objet a une action explicite selon état, les liens historiques et calculs publiés restent intacts, écriture concurrente et dates incohérentes refusées ou arbitrées. **v0.2 :** absences, titres et engagements n'ont qu'une action « ajouter » (A35) ; voir T104.
 - [*] **T23 (P0, RF-06, A18/A21) — Recetter aptitude, visite et échéances.** TUS-dev/QA et référent aptitude, dépend T19/V04. Distinguer visite administrative et décision ; corrections datées, contrôle des droits et notifications sans détail sensible ; vérifier date d'effet, expiration et restriction admissible. Acceptation : tests de non-divulgation agent A/B et RH/SSSM, décision future non utilisée prématurément, propagation au moteur d'éligibilité et échéances sans doublon.
 
-- [-] **T104 (P1, RF-29, A35) — Corriger, annuler ou terminer une absence, un titre, un engagement.** TUS-dev, dépend T13/T22, V02. Formulaires de modification et d'annulation motivée, historique conservé, recalcul planning/prévisions. Acceptation : CA-29.
+- [v] **T104 (P1, RF-29, A35) — Corriger, annuler ou terminer une absence, un titre, un engagement.** TUS-dev, dépend T13/T22, V02. Formulaires de modification et d'annulation motivée, historique conservé, recalcul planning/prévisions. Acceptation : CA-29. Fait (12/12) : `personnel/corrections.py` (corriger, terminer, annuler, motif obligatoire, instantané avant/après au journal), « Historique des corrections » sur la fiche, engagements listés ; droits : RH du périmètre, l'agent pour ses propres absences saisies par lui (lecture retenue, V02 à confirmer) ; tests `test_corrections.py`.
 
 ## 2. Compétences, formation, habillement
 
@@ -225,7 +225,7 @@ Règle de statut propre à cette partie. `[v]` : les tests du domaine passent à
 
 - [-] **T99 (P1, RF-28, A32) — Construire l'espace du chef de garde.** TUS-UX/dev, dépend T56, T87, V02. Réutiliser les blocs existants selon design § 7.4 ; menu « Mon espace » replié pour les entrées personnelles. Acceptation : CA-28a, CA-28b, CA-28d ; budget de requêtes de l'accueil respecté.
 - [-] **T100 (P1, RF-28 CA-28c, A33) — Ne montrer que les alertes qui appellent une action.** TUS-dev/métier, dépend T55, T93, V04. Agréger les signaux universels en constat de configuration pour le chef de centre. Acceptation : CA-28c ; plus aucune ligne FMPA identique répétée pour tous les agents.
-- [-] **T106 (P2, A32) — Cohérence du menu du référent aptitude.** TUS-dev, dépend V02. L'entrée « Ressources humaines » redirige (302) : la masquer ou ouvrir la vue utile. Acceptation : aucune entrée de menu ne redirige pour le profil qui la voit.
+- [v] **T106 (P2, A32) — Cohérence du menu du référent aptitude.** TUS-dev, dépend V02. L'entrée « Ressources humaines » redirige (302) : la masquer ou ouvrir la vue utile. Acceptation : aucune entrée de menu ne redirige pour le profil qui la voit. Fait (12/12) : « Ressources humaines » réservé aux RH et chef de centre ; le référent formation a « Sessions de formation », le référent aptitude « Aptitude SSSM » ; test `test_aucune_entree_de_menu_ne_redirige`.
 
 ## 2. Activité et états mensuels
 

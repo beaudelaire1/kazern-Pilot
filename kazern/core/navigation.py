@@ -79,14 +79,10 @@ MODULES = (
         10,
         (R.ADMINISTRATEUR, R.REFERENT_MATERIEL, R.CHEF_CENTRE, R.REFERENT_FORMATION),
     ),
-    Module(
-        "Ressources humaines",
-        "rh",
-        "rh:tableau",
-        11,
-        (R.GESTIONNAIRE_RH, R.CHEF_CENTRE, R.REFERENT_APTITUDE, R.REFERENT_FORMATION),
-    ),
+    # T106 (A32) : les référents n'ont pas le tableau RH (il les redirigeait) ; chacun ouvre son écran.
+    Module("Ressources humaines", "rh", "rh:tableau", 11, (R.GESTIONNAIRE_RH, R.CHEF_CENTRE)),
     Module("Aptitude SSSM", "aptitude", "rh:aptitude", 11, (R.REFERENT_APTITUDE,), exact=True),
+    Module("Sessions de formation", "liste", "rh:formations", 11, (R.REFERENT_FORMATION,)),
     Module("Import et export Excel", "echanges", "echanges:index", 11, (R.GESTIONNAIRE_RH, R.ADMINISTRATEUR)),
     Module(
         "Prévisions POJ", "poj", "planning:previsions", 7, (R.CHEF_GARDE, R.CHEF_CENTRE, R.ADMINISTRATEUR), exact=True
@@ -118,6 +114,7 @@ DEJA_AU_MENU_PILOTAGE = {m.url for m in MENU_PILOTAGE} | {
     "personnel:qui_est_qui",
     "confirmations:suivi",
     "rh:tableau",
+    "rh:formations",
     "competences:referentiel",
     "planning:previsions",
     "rh:calendrier_formations",
@@ -140,4 +137,7 @@ def modules_pour(utilisateur, est_agent: bool = False) -> list[Module]:
     roles = roles_effectifs(utilisateur)
     if est_agent:
         roles.add(Role.AGENT)
-    return [m for m in MODULES if m.roles is None or roles & set(m.roles)]
+    modules = [m for m in MODULES if m.roles is None or roles & set(m.roles)]
+    if any(m.url == "rh:tableau" for m in modules):  # le tableau RH mène déjà aux formations
+        modules = [m for m in modules if m.url != "rh:formations"]
+    return modules
