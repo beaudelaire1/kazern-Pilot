@@ -328,3 +328,36 @@ Pas de généralisation. Cibles, par fréquence d'usage mesurée en recette : co
 
 `donnees_demo` exige un réglage explicite (`KAZERN_ENV=demo` ou équivalent) et refuse sinon ; mot de passe de démo généré à l'exécution et affiché une fois dans la console, retiré du README.
 
+
+## 8. Demandes du porteur du 12/12/2026 (RF-31 à RF-36)
+
+### 8.1 Couverture des compétences par leurs prérequis (RF-31, ADR-14)
+
+ADR-14 : la relation existante `Competence.prerequis` porte aussi la couverture. Un agent qui détient une compétence C valide (ou à maintenir) tient, pour l'éligibilité, toutes les compétences de la fermeture transitive des prérequis de C qu'il ne détient pas lui-même. Pas de nouvelle relation : le paramétrage existant (CE_INC → EQ_INC, CA_INC1 → CE_INC…) exprime déjà la hiérarchie ; un « chef d'équipe tout engin » qui doit couvrir l'équipier SAP reçoit EQ_SAP en prérequis. Mise en œuvre dans `competences/eligibilite.py::etat_competence` (fonction pure, contextes déjà préchargés) : un prérequis non détenu d'une compétence détenue n'est plus « non valide » ; une compétence demandée et non détenue est « couverte » si une compétence détenue valide la contient dans sa fermeture. Une compétence détenue explicitement garde son propre état (suspendue, expirée).
+
+### 8.2 Motifs d'aptitude (RF-32)
+
+`evaluer` distingue « aptitude expirée le … » (date passée au début du créneau) et « aptitude valable jusqu'au … (visite à renouveler) » (échéance avant la fin du créneau).
+
+### 8.3 Postes depuis le type d'engin (RF-33)
+
+La fiche d'un type d'engin dans le paramétrage liste ses postes avec un lien de modification ; le référentiel « Postes d'armement » passe des rôles `ADMIN` aux rôles `PARC`, comme les types d'engins. Réserve A09/T15 maintenue : quand un second centre partagera ces types, la modification d'un poste commun sera réservée à l'échelon SDIS.
+
+### 8.4 Armement par défaut (RF-34)
+
+`initialiser_referentiels` appelle l'import des fiches (`armement.importer`) après le chargement des référentiels. Sur l'écran du parc, une action POST « Charger les fiches d'armement », réservée aux rôles de parc, exécute le même import et affiche le bilan. Aucune nouvelle table.
+
+### 8.5 Garde du jour (RF-35)
+
+- Modèle : `IndisponibiliteGarde` (affectation, début, fin facultative, motif `caserne` | `autre`, précision, déclarée par). Une affectation est indisponible à l'instant t si une période la couvre. Migration additive.
+- Services (`planning/garde_du_jour.py`) : `ajouter`, `retirer`, `declarer_indisponible`, `lever_indisponibilite`. `ajouter` réutilise `services.affecter` (mêmes contrôles) puis, si la garde est commencée, avance le début de l'affectation à l'instant d'ajout. `retirer` clôt l'affectation à l'instant du retrait si la garde est commencée, sinon délègue à `services.retirer`.
+- Droits : rôles `CHEF_GARDE`, `CHEF_CENTRE`, `ADMINISTRATEUR` sur le CIS, et seulement pour un créneau en cours ou commençant aujourd'hui.
+- Écran : la feuille de garde du jour (`planning/feuille_du_jour`) gagne, pour ces rôles, les actions par ligne (indisponible / disponible, retirer) et un ajout par poste libre ou en renfort, en fragments htmx avec repli pleine page.
+
+### 8.6 Documents (RF-36)
+
+Gabarits repris des deux applications de référence et adaptés au vocabulaire et à la charte du centre :
+- d'eebc : architecture `pdf/feuille` → `_styles` + `_en_tete` (élément courant `running()` répété sur chaque page) + `_pied` (référence, pagination) + `gabarits/<nature>.html` (lettre, note, compte rendu, rapport, attestation, standard) + `_signature.html` (variantes droite, gauche, centre, attestation avec cachet) ; filet d'accent, surtitre, ornement, grille d'en-tête de la note ;
+- d'iteag : charte institutionnelle (bandeau d'identité, typographie, encadrés, tableaux) ;
+- polices : celles disponibles localement (pas de requête externe, CSP `self`).
+Correspondance : note de service → note (memo) ; compte rendu → compte rendu (minutes) ; rapport → rapport ; attestation → attestation (certificate) ; lettre / courrier → lettre ; autres → standard.

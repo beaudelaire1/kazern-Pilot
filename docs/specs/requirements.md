@@ -235,3 +235,40 @@ Le parc de recette reflète le parc réel du CIS (types, identifiants, disponibi
 | RNF-17 | P1 | Isolement en base (A30) : avant l'ouverture d'un second centre, une décision écrite (ADR-10) retient la Row-Level Security PostgreSQL prévue par la spec 17.2, ou justifie son remplacement par la matrice d'étanchéité applicative, avec accord DSI. |
 | RNF-09 bis | P2 | Documentation (A36) : README aligné sur l'état réel (interface sobre, modules livrés, comptes de démo sans secret) ; `spec.md` distingue les exigences multi-SDIS génériques de celles validées pour Matoury (ex. changement d'heure sans objet à Cayenne). |
 
+
+## 11. Demandes du porteur du 12/12/2026
+
+Exigences exprimées par le porteur du projet (chef de centre) le 12/12/2026 à 08:56, heure de Cayenne. Ce sont des règles **validées par le métier** au sens de RNF-12 : elles ne sont pas des suppositions.
+
+### RF-31 — Une compétence supérieure vaut ses prérequis (P0 ; V04 partiel)
+Règle du porteur : « quelqu'un qui est capitaine, chef de groupe, chef d'équipe ou autre peut être affecté comme équipier ». Un agent qui détient une compétence valide est réputé tenir les compétences qu'elle a pour prérequis, de proche en proche (ex. chef d'équipe incendie → équipier incendie), sans qu'il faille les lui saisir une à une. Une compétence inférieure détenue et explicitement suspendue ou expirée garde son effet bloquant.
+- CA-31a : un agent qui ne détient que « Chef d'équipe incendie » est éligible aux postes d'équipier et de chef d'équipe incendie.
+- CA-31b : le motif affiché indique la compétence qui couvre (« couverte par Chef d'équipe incendie »).
+- CA-31c : la couverture suit les prérequis paramétrés : une compétence sans lien avec le domaine SAP ne rend pas éligible à un poste SAP. Le porteur règle cette couverture en paramétrant les prérequis.
+- CA-31d : une compétence inférieure suspendue ou expirée continue de bloquer, et de suspendre la compétence supérieure.
+
+### RF-32 — Motifs d'inéligibilité compréhensibles (P1)
+Un motif doit dire ce qui bloque, et à quelle date. Une aptitude qui arrive à échéance pendant ou avant la garde s'affiche « aptitude valable jusqu'au JJ/MM/AAAA (visite à renouveler) », jamais « expirée » pour une date future.
+- CA-32 : sur la liste des candidats, chaque agent bloqué montre son motif sans ouvrir de détail supplémentaire.
+
+### RF-33 — Postes d'armement en personnel modifiables depuis le type d'engin (P1 ; A09)
+Depuis la fiche d'un type d'engin, les rôles qui gèrent le parc (référent matériel, chef de centre, administrateur) voient et modifient ses postes : libellé, fonction, compétences et titres requis, ordre, caractère obligatoire ; ajout et suppression (suppression refusée si le poste a déjà été tenu). Chaque modification est journalisée.
+- CA-33 : renommer un poste depuis la fiche du type ; le nouveau nom apparaît sur le planning et la feuille de garde ; un agent sans rôle de parc reçoit un refus.
+
+### RF-34 — Armement matériel par défaut issu des fiches d'armement (P1 ; A11)
+Les fiches d'armement transcrites (`armement_type_matoury.json`) alimentent l'armement type des engins sans ligne de commande : à l'initialisation des référentiels, et à la demande depuis l'écran du parc (action « Charger les fiches d'armement »), avec un bilan. L'import reste idempotent et ne modifie jamais une ligne saisie ou corrigée localement. Les huit réserves (A1–A8) restent signalées.
+- CA-34a : sur une instance neuve, après initialisation, les types VSAV, VSAV HR, FPT (fiche FPT SR), CCF (fiche CCFM) et VID ont leur arborescence de matériel.
+- CA-34b : relancer l'action n'ajoute rien et le dit.
+
+### RF-35 — Le chef de garde ajuste la garde du jour (P1 ; V02 partiel)
+Règle du porteur : le chef de garde peut modifier la garde du jour : ajouter quelqu'un, le mettre « présent mais indisponible » (occupé à la caserne, ou autre motif), l'enlever. Le chef de centre et l'administrateur gardent ces droits.
+- CA-35a : sur la feuille de garde d'une garde en cours ou du jour, le chef de garde du centre ajoute un agent sur un poste libre ou en renfort ; les contrôles d'éligibilité et de chevauchement s'appliquent ; une alerte de planification demande une justification.
+- CA-35b : ajouté pendant la garde, l'agent est compté à partir de l'heure d'ajout ; retiré pendant la garde, sa présence est close à l'heure du retrait (l'historique reste) ; retiré avant le début, l'affectation est supprimée. Un motif est demandé au retrait.
+- CA-35c : « présent mais indisponible » se pose et se lève avec un motif (occupé à la caserne, autre + précision) ; la feuille de garde et le kiosque l'affichent ; la couverture du jour le distingue des disponibles.
+- CA-35d : hors de la garde du jour (garde passée, autre jour), ou hors de son centre, le chef de garde reçoit un refus. Chaque action est journalisée et l'agent concerné est notifié comme pour une affectation.
+
+### RF-36 — Documents mis en page selon les modèles iteag et eebc (P1)
+Exigence du porteur, sans dérogation : les documents produits par l'application reprennent les modèles de mise en page des applications `iteag` (`src/apps/documents`) et `eebc_project` (`apps/documents`) : en-tête répété sur chaque page, gabarit par nature de document (note de service, lettre, compte rendu, rapport, attestation…), bloc de signature selon la nature, pied de page avec référence et pagination, même feuille de style à l'écran et en PDF. La charte du centre (intitulé, logos, couleur, adresse) alimente ces gabarits.
+- CA-36a : chaque type de document de Kazern est rattaché à un gabarit ; l'aperçu écran et le PDF sont identiques.
+- CA-36b : l'en-tête et le pied se répètent sur chaque page d'un document long ; la pagination « Page n / N » est juste.
+- CA-36c : les contenus existants (références, champs propres, visa, signature électronique, pièces jointes, diffusion, filigrane « PROJET ») restent présents.
