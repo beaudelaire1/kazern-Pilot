@@ -701,17 +701,8 @@ def emargement(request, uid, seance):
 @login_required
 def calendrier_formations(request):
     """Calendrier annuel des formations du centre : consultable par tout le personnel, géré par le référent."""
-    from kazern.comptes.perimetre import cis_accessibles
-    from kazern.organisation.models import CIS
-
-    ids = set(cis_accessibles(request.user))
     agent = getattr(request.user, "agent", None)
-    if agent is not None:
-        ids |= set(agent.affectations.values_list("cis_id", flat=True))
-    centres = list(CIS.objects.filter(pk__in=ids).order_by("nom"))
-    if not centres:
-        refuser(request, "aucun centre dans le périmètre")
-    cis = next((c for c in centres if str(c.pk) == request.GET.get("cis")), centres[0])
+    cis, centres = choisir_cis(request)
     aujourd_hui = timezone.localdate()
     try:
         annee = int(request.GET.get("annee", aujourd_hui.year))

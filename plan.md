@@ -532,3 +532,8 @@ corrigé, le cache porte l'empreinte du contenu (`core/tests/test_socle.py::test
   par la facturation selon le porteur. Aucun résultat de recette ni statut [v] revendiqué.
   T05/T06 restent ouverts ; poursuivre T14/T15 et vérifier tous les autres chemins d'écriture,
   les droits administratifs, les règles historiques et la matrice V02.
+
+### Complément T14 — périmètre courant
+
+- A04/RF-02 CA-02c : retrait du cache d'habilitations de longue durée ; CIS et groupements inactifs exclus du périmètre courant, superutilisateur inactif refusé. Sélection commune du centre (planning, kiosque, calendrier formation) ; refus des paramètres contradictoires/hors périmètre et du repli silencieux sur mutation après révocation. Les affectations ne créent plus de droit dans les lectures parc, arborescence et vérifications ; agents visibles filtrés à date. Tests ajoutés `comptes/tests/test_perimetre_courant.py`.
+- Restent à cartographier les accès historiques, jobs, services hors HTTP et règles de disponibilité ; T14 reste [*] jusqu'à preuve. Nouvelle tentative de recette : DNS GitHub indisponible, dépendances Django/pytest-django absentes. Aucune gate franchie.

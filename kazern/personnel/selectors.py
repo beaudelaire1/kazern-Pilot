@@ -18,7 +18,9 @@ ROLES_VOIR_APTITUDE = (Role.REFERENT_APTITUDE, Role.GESTIONNAIRE_RH, Role.CHEF_C
 
 def affectations_en_cours(a_la_date: date | None = None) -> Q:
     jour = a_la_date or timezone.localdate()
-    return Q(affectations__debut__lte=jour) & (Q(affectations__fin__isnull=True) | Q(affectations__fin__gte=jour))
+    return Q(affectations__debut__lte=jour, affectations__cis__actif=True, affectations__cis__groupement__actif=True) & (
+        Q(affectations__fin__isnull=True) | Q(affectations__fin__gte=jour)
+    )
 
 
 def agents_du_cis(cis_ids, a_la_date: date | None = None) -> QuerySet[Agent]:
@@ -31,17 +33,19 @@ def agents_du_cis(cis_ids, a_la_date: date | None = None) -> QuerySet[Agent]:
 
 def agents_visibles(utilisateur, roles=None) -> QuerySet[Agent]:
     """Agents affectés à un CIS du périmètre, plus soi-même."""
+    if not _compte_actif(utilisateur):
+        return Agent.objects.none()
     cis_ids = cis_accessibles(utilisateur, roles)
-    qs = Agent.objects.filter(affectations__cis_id__in=cis_ids)
+    visibles = affectations_en_cours() & Q(affectations__cis_id__in=cis_ids)
     if roles is None or Role.AGENT in roles:
-        qs = Agent.objects.filter(Q(affectations__cis_id__in=cis_ids) | Q(utilisateur=utilisateur))
-    return qs.distinct().select_related("grade")
+        visibles |= Q(utilisateur=utilisateur)
+    return Agent.objects.filter(visibles).distinct().select_related("grade")
 
 
 def cis_de_l_agent(agent: Agent, a_la_date: date | None = None) -> set[int]:
     jour = a_la_date or timezone.localdate()
     return set(
-        AffectationCIS.objects.filter(agent=agent, debut__lte=jour)
+        AffectationCIS.objects.filter(agent=agent, debut__lte=jour, cis__actif=True, cis__groupement__actif=True)
         .filter(Q(fin__isnull=True) | Q(fin__gte=jour))
         .values_list("cis_id", flat=True)
     )

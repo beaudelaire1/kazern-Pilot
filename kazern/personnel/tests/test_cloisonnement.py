@@ -28,7 +28,7 @@ def test_annuaire_coordonnees_par_agent(client, fabrique, org, fragment):
     options = {"HTTP_HX_REQUEST": "true"} if fragment else {}
     reponse = client.get(reverse("personnel:annuaire"), **options)
     assert reponse.status_code == 200
-    assert agent_b.nom.encode() in reponse.content
+    assert agent_b.nom.upper().encode() in reponse.content
     assert b"0694112233" in reponse.content
     assert b"0694889900" in reponse.content
     assert b"0694556677" not in reponse.content

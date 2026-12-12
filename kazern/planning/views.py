@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 from kazern.comptes.models import Role
 from kazern.comptes.perimetre import a_role, cis_accessibles
 from kazern.core.temps import fuseau
-from kazern.core.vues import refuser
+from kazern.core.vues import choisir_cis, refuser
 from kazern.materiel.models import Engin, PosteArmement
 from kazern.organisation.models import CIS
 from kazern.personnel.models import Agent
@@ -81,18 +81,7 @@ def _agent_connecte(request) -> Agent | None:
 
 
 def _cis(request, roles=None) -> tuple[CIS, list[CIS]]:
-    """CIS choisi dans le périmètre (paramètre, sinon mémorisé en session, sinon le premier)."""
-    ids = cis_accessibles(request.user, roles)
-    agent = _agent_connecte(request)
-    if agent:
-        ids |= set(agent.affectations.values_list("cis_id", flat=True)) if roles is None else set()
-    centres = list(CIS.objects.filter(pk__in=ids).order_by("nom"))
-    if not centres:
-        refuser(request, "aucun centre dans le périmètre")
-    voulu = request.GET.get("cis") or request.POST.get("cis") or request.session.get("kp_cis")
-    choisi = next((c for c in centres if str(c.pk) == str(voulu)), centres[0])
-    request.session["kp_cis"] = choisi.pk
-    return choisi, centres
+    return choisir_cis(request, roles)
 
 
 def _exiger(request, roles, cis_id, objet=None):
@@ -615,8 +604,10 @@ def basculer_disponibilite(request):
     if agent is None:
         refuser(request, "compte sans fiche agent")
     modele = get_object_or_404(ModeleCreneau.objects.select_related("cis"), pk=request.POST.get("modele"))
-    if not agent.affectations.filter(cis=modele.cis).exists():
-        refuser(request, "centre hors affectation", modele)
+    from kazern.personnel.selectors import cis_de_l_agent
+
+    if modele.cis_id not in cis_accessibles(request.user) & cis_de_l_agent(agent):
+        refuser(request, "centre hors affectation ou habilitation en cours", modele)
     jour = date.fromisoformat(request.POST.get("jour", ""))
     voulu = request.POST.get("dispo") == "1"
     nature = request.POST.get("nature") if request.POST.get("nature") in Disponibilite.Nature.values else "garde"

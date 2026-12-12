@@ -26,11 +26,7 @@ COLONNES = [s for s in Anomalie.Statut if s != Anomalie.Statut.CLOTUREE]
 
 def _lecture(request, cis_id, objet=None):
     """Lecture du parc : tout agent du CIS, ou un rôle sur ce CIS."""
-    ids = cis_accessibles(request.user)
-    agent = getattr(request.user, "agent", None)
-    if agent is not None:
-        ids |= set(agent.affectations.values_list("cis_id", flat=True))
-    if cis_id not in ids:
+    if cis_id not in cis_accessibles(request.user):
         refuser(request, "hors périmètre", objet)
 
 
