@@ -67,6 +67,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "kazern.comptes.hors_ligne.PartitionHorsLigneMiddleware",
     "kazern.comptes.middleware.ChangementMotDePasseMiddleware",
     "kazern.comptes.middleware.DoubleAuthentificationMiddleware",
     "kazern.comptes.middleware.SuiviSessionMiddleware",

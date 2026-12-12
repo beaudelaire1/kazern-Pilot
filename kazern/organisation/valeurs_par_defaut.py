@@ -3,7 +3,7 @@
 Chaque valeur qui influence une décision et qui s'applique quand aucun `Parametre` daté n'existe est
 déclarée ici, avec sa source. Aucune de ces valeurs n'a été validée pour Matoury : elles restent des
 valeurs techniques de départ, à faire valider (V04 planning, V05 confirmations et notifications,
-V03 matériel, V06 registre) puis à dater par l'autorité désignée (V01).
+V03 matériel, V06 registre, V10 hors ligne) puis à dater par l'autorité désignée (V01).
 
 Les modules lisent leur valeur par défaut avec `defaut(cle)` : une valeur absente de l'inventaire
 lève une erreur, et le test `test_valeurs_par_defaut` vérifie que toute clé lue dans le code y figure.
@@ -95,6 +95,16 @@ _VALEURS = (
         "Matériel",
         "j",
         "V03",
+        parametrable=False,
+    ),
+    # Hors ligne (templates/pwa/sw.js) : au-delà, une page gardée sur l'appareil n'est plus affichée
+    ValeurParDefaut(
+        "hors_ligne.duree_heures",
+        24,
+        "Durée de consultation hors ligne d'une page gardée sur l'appareil",
+        "Vérifications",
+        "h",
+        "V10",
         parametrable=False,
     ),
     # Relève (planning/services.py, verifications/services.py) quand le centre n'a aucun créneau type

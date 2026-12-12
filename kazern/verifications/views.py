@@ -14,6 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from kazern.comptes.hors_ligne import ENTETE_COMPTE, compte_de
 from kazern.comptes.models import Role
 from kazern.comptes.perimetre import a_role, cis_accessibles
 from kazern.core.vues import choisir_cis, exiger, refuser
@@ -197,6 +198,9 @@ def _rendre_saisie(request, *, fiche=None, engin=None, version=None):
             )
     donnees = {
         "fiche": str(fiche.uid) if fiche else str(uuid.uuid4()),
+        # Une vérification ponctuelle reçoit un identifiant neuf à chaque ouverture : son brouillon suit l'engin.
+        "brouillon": str(fiche.uid) if fiche else f"engin-{engin.pk}-v{version.pk}",
+        "centre": (fiche or engin).cis_id,
         "version": version.pk,
         "engin": engin.pk if engin else None,
         "titre": version.gabarit.nom,
@@ -288,7 +292,13 @@ def apres_intervention(request, pk):
 @login_required
 @require_POST
 def synchro(request):
-    """Réception d'une saisie (en ligne ou rejouée après une coupure). Idempotente."""
+    """Réception d'une saisie (en ligne ou rejouée après une coupure). Idempotente.
+
+    La saisie annonce le compte qui l'a signée (T40) : si la session a changé de main entre-temps, ou si
+    l'annonce manque (page ouverte avant T40), rien n'est attribué ; l'appareil garde la fiche.
+    """
+    if request.headers.get(ENTETE_COMPTE) != compte_de(request.user):
+        return JsonResponse({"erreur": "Cette saisie appartient à un autre compte."}, status=409)
     try:
         donnees = json.loads(request.body)
     except (ValueError, UnicodeDecodeError):

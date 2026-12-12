@@ -8,6 +8,9 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_POST
 
+from kazern.comptes.hors_ligne import ENTETE_CENTRE, ENTETE_COMPTE
+from kazern.organisation.valeurs_par_defaut import defaut
+
 from . import tableau_de_bord
 from .context_processors import COOKIE_THEME, THEMES
 
@@ -39,6 +42,8 @@ def changer_theme(request):
 COQUILLE_STATIQUE = (
     "css/kazern.css",
     "js/kazern.js",
+    "js/hors-ligne.js",
+    "js/session.js",
     "js/verification.js",
     "vendor/htmx.min.js",
     "fonts/inter-latin-wght-normal.woff2",
@@ -70,7 +75,16 @@ def empreinte_coquille() -> str:
 def service_worker(request):
     """Servi à la racine pour couvrir tout le site (portée du service worker)."""
     version = f"{settings.KAZERN_VERSION}-{empreinte_coquille()}"
-    contenu = render_to_string("pwa/sw.js", {"version": version, "coquille": COQUILLE_STATIQUE})
+    contenu = render_to_string(
+        "pwa/sw.js",
+        {
+            "version": version,
+            "coquille": COQUILLE_STATIQUE,
+            "duree_heures": defaut("hors_ligne.duree_heures"),
+            "entete_compte": ENTETE_COMPTE,
+            "entete_centre": ENTETE_CENTRE,
+        },
+    )
     return HttpResponse(contenu, content_type="application/javascript")
 
 

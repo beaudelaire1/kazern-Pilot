@@ -1,79 +1,134 @@
 {% load static %}/* Service worker Kazern Pilot — écrit en interne (spec 21.1). Version {{ version }}.
  * Stratégie : coquille statique en cache, pages en réseau d'abord avec repli hors ligne.
- * La feuille de garde du jour (spec 4.6) et « Mes gardes » sont mises en cache à chaque
- * consultation : elles restent lisibles et imprimables sans réseau. */
+ * La feuille de garde du jour (spec 4.6), « Mes gardes » et les vérifications (spec 10.3) sont mises
+ * en cache à chaque consultation : elles restent lisibles sans réseau.
+ *
+ * Cloisonnement (T40, ADR-13) : le serveur annonce le compte de chaque page. Il n'existe qu'un cache
+ * de pages à la fois, celui de ce compte ; une page d'un autre compte ou une page anonyme
+ * (connexion, session expirée) efface le précédent. */
 const CACHE = "kazern-{{ version }}";
-const CACHE_GARDE = "kazern-garde";
+const PREFIXE_PRIVE = "kazern-prive-";
+const DUREE_MAX = {{ duree_heures }} * 3600 * 1000;
 const PAGES_GARDE = ["/planning/jour/", "/planning/mes-gardes/"];
-/* Vérifications (spec 10.3) : la liste, les fiches et l'accès par engin restent ouvrables hors ligne. */
-const CACHE_VERIFS = "kazern-verifs";
 const PREFIXES_VERIFS = ["/verifications/saisie/", "/verifications/engin/"];
+const ENTETE_COMPTE = "{{ entete_compte }}";
+const ENTETE_CENTRE = "{{ entete_centre }}";
+const ENTETE_RECU = "X-Kazern-Recu-Le";
 /* Le nom du cache porte l'empreinte du contenu de la coquille : une CSS ou un script modifié
  * installe un nouveau service worker, qui jette l'ancienne coquille à l'activation. */
 const COQUILLE = [
 {% for f in coquille %}  "{% static f %}",
-{% endfor %}  "/hors-ligne/",
-];
+{% endfor %}];
 
 self.addEventListener("install", (evenement) => {
-  evenement.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(COQUILLE)).then(() => self.skipWaiting()));
+  /* La page de secours est demandée sans cookie : elle ne doit porter l'identité de personne. */
+  const secours = new Request("/hors-ligne/", { credentials: "omit", cache: "reload" });
+  evenement.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([...COQUILLE, secours])).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (evenement) => {
   evenement.waitUntil(
     caches.keys()
-      .then((cles) => Promise.all(cles.filter((cle) => cle !== CACHE && cle !== CACHE_GARDE && cle !== CACHE_VERIFS).map((cle) => caches.delete(cle))))
+      .then((cles) => Promise.all(cles.filter((cle) => cle !== CACHE && !cle.startsWith(PREFIXE_PRIVE)).map((cle) => caches.delete(cle))))
       .then(() => self.clients.claim())
+  );
+});
+
+/* --- Pages privées --------------------------------------------------------------------------- */
+let rangs = 0; // ordre de départ des requêtes
+let rangPurge = 0; // une réponse à une requête partie avant la dernière purge n'est plus gardée
+let compteCourant = null;
+let file = Promise.resolve();
+function enSerie(travail) {
+  const resultat = file.then(travail);
+  file = resultat.catch(() => {});
+  return resultat;
+}
+async function purger(sauf) {
+  const cles = (await caches.keys()).filter((cle) => cle.startsWith(PREFIXE_PRIVE) && cle !== sauf);
+  await Promise.all(cles.map((cle) => caches.delete(cle)));
+}
+function perimee(reponse) {
+  return !(Date.now() - Number(reponse.headers.get(ENTETE_RECU)) < DUREE_MAX);
+}
+async function recevoir(url, reponse, rang, aGarder) {
+  const compte = reponse.headers.get(ENTETE_COMPTE);
+  if (!compte || rang < rangPurge) return;
+  if (compte !== compteCourant) {
+    compteCourant = compte;
+    rangPurge = rang;
+  }
+  const anonyme = compte === "anonyme";
+  const nom = PREFIXE_PRIVE + compte;
+  await purger(anonyme ? null : nom);
+  if (!aGarder || anonyme || !reponse.ok || reponse.redirected) return;
+  const entetes = new Headers(reponse.headers);
+  entetes.set(ENTETE_RECU, String(Date.now()));
+  const cache = await caches.open(nom);
+  await cache.put(url, new Response(await reponse.blob(), { status: reponse.status, headers: entetes }));
+  for (const cle of await cache.keys()) {
+    const ancienne = await cache.match(cle);
+    if (ancienne && perimee(ancienne)) await cache.delete(cle);
+  }
+}
+/* Même page, mêmes paramètres ; si seul le centre diffère, il doit être celui de la page gardée. */
+function sansCentre(url) {
+  const u = new URL(url);
+  u.searchParams.delete("cis");
+  u.searchParams.sort();
+  return u.pathname + u.search;
+}
+async function relire(url) {
+  const noms = (await caches.keys()).filter((cle) => cle.startsWith(PREFIXE_PRIVE));
+  if (noms.length !== 1) return null;
+  const cache = await caches.open(noms[0]);
+  const exacte = await cache.match(url);
+  if (exacte && !perimee(exacte)) return exacte;
+  const centre = new URL(url).searchParams.get("cis");
+  const candidates = [];
+  for (const cle of await cache.keys()) {
+    if (sansCentre(cle.url) !== sansCentre(url)) continue;
+    const reponse = await cache.match(cle);
+    if (reponse && !perimee(reponse)) candidates.push(reponse);
+  }
+  if (centre) return candidates.find((r) => r.headers.get(ENTETE_CENTRE) === centre) || null;
+  return new Set(candidates.map((r) => r.headers.get(ENTETE_CENTRE))).size === 1 ? candidates[0] : null;
+}
+async function pageDeSecours() {
+  return (await (await caches.open(CACHE)).match("/hors-ligne/")) || Response.error();
+}
+
+self.addEventListener("message", (evenement) => {
+  if (!evenement.data || evenement.data.type !== "kp:purger-pages") return;
+  rangPurge = ++rangs;
+  compteCourant = null;
+  evenement.waitUntil(
+    enSerie(() => purger(null)).then(() => { if (evenement.ports[0]) evenement.ports[0].postMessage("ok"); })
   );
 });
 
 self.addEventListener("fetch", (evenement) => {
   const requete = evenement.request;
-  if (requete.method !== "GET" || new URL(requete.url).origin !== self.location.origin) return;
+  const url = new URL(requete.url);
+  if (requete.method !== "GET" || url.origin !== self.location.origin) return;
 
-  const chemin = new URL(requete.url).pathname;
-  const verif = chemin === "/verifications/" || PREFIXES_VERIFS.some((p) => chemin.startsWith(p));
-  if (verif) {
+  const verif = url.pathname === "/verifications/" || PREFIXES_VERIFS.some((p) => url.pathname.startsWith(p));
+  const privee = verif || (requete.mode === "navigate" && PAGES_GARDE.includes(url.pathname));
+  if (privee || requete.mode === "navigate") {
+    const rang = ++rangs;
+    const reseau = fetch(requete);
+    evenement.waitUntil(
+      reseau.then((reponse) => {
+        const copie = reponse.clone();
+        return enSerie(() => recevoir(requete.url, copie, rang, privee));
+      }).catch(() => {})
+    );
     evenement.respondWith(
-      fetch(requete)
-        .then((reponse) => {
-          if (reponse.ok && reponse.type === "basic" && !reponse.redirected) {
-            const copie = reponse.clone();
-            caches.open(CACHE_VERIFS).then((cache) => cache.put(new Request(requete.url), copie));
-          }
-          return reponse;
-        })
-        .catch(() =>
-          caches.open(CACHE_VERIFS).then((cache) =>
-            cache.match(requete.url).then((r) => r || cache.match(requete.url, { ignoreSearch: true })).then((r) => r || caches.match("/hors-ligne/"))
-          )
-        )
+      reseau.catch(async () => (privee && (await enSerie(() => relire(requete.url)))) || pageDeSecours())
     );
     return;
   }
-  if (requete.mode === "navigate" && PAGES_GARDE.includes(chemin)) {
-    evenement.respondWith(
-      fetch(requete)
-        .then((reponse) => {
-          if (reponse.ok) {
-            const copie = reponse.clone();
-            caches.open(CACHE_GARDE).then((cache) => cache.put(requete, copie));
-          }
-          return reponse;
-        })
-        .catch(() =>
-          caches.open(CACHE_GARDE).then((cache) =>
-            cache.match(requete).then((r) => r || cache.match(requete, { ignoreSearch: true })).then((r) => r || caches.match("/hors-ligne/"))
-          )
-        )
-    );
-    return;
-  }
-  if (requete.mode === "navigate") {
-    evenement.respondWith(fetch(requete).catch(() => caches.match("/hors-ligne/")));
-    return;
-  }
-  if (requete.url.includes("/static/")) {
+  if (url.pathname.startsWith("/static/")) {
     evenement.respondWith(caches.open(CACHE).then((cache) => cache.match(requete)).then((reponse) => reponse || fetch(requete)));
   }
 });

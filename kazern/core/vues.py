@@ -93,6 +93,7 @@ def choisir_cis(request, roles=None):
             agent = Agent.objects.filter(utilisateur=request.user).first()
             choisi = par_id.get(str(_cis_par_defaut(agent, ids))) or centres[0]
     request.session["kp_cis"] = choisi.pk
+    request.centre_choisi = choisi.pk  # annoncé au service worker (comptes.hors_ligne)
     return choisi, centres
 
 

@@ -574,3 +574,12 @@ PR #7 (branche `claude/project-thread-4i7gcy`, à fusionner sur accord du porteu
 - T106 : aucune entrée de menu ne redirige pour les référents.
 
 Suite bloquée par des décisions métier (V01–V12) : liste et questions dans le document « Kazern Pilot — décisions métier pour terminer le projet ». T66 attend T32 (objectifs POJ à date, V04). T90 (protection de `main`) attend l'accord du porteur.
+
+### T40 — stockage hors ligne cloisonné par compte (12 décembre 2026)
+
+- A06 / RF-13 / ADR-13 : `static/js/hors-ligne.js` remplace les clés globales de `localStorage` par une base IndexedDB par compte. Le service worker ne garde que les pages du compte annoncé par le serveur (`comptes/hors_ligne.py`) et les efface à la déconnexion, à l'expiration (même sans réseau) et au changement de compte. Plus de `ignoreSearch` : une page gardée n'est jamais présentée pour un autre centre. `synchro` répond 409 si la session n'est pas celle du signataire.
+- Aucune perte silencieuse : écriture confirmée avant d'annoncer « gardée sur l'appareil », quota dépassé affiché et envoi direct tenté ; liste « Sur cet appareil » (reprendre, renvoyer, supprimer) ; à la déconnexion, choix explicite entre garder et supprimer.
+- Corrigé au passage : la page de secours était mise en cache avec l'identité du compte connecté ; la déconnexion par la fenêtre d'inactivité ne vidait aucun cache ; htmx gardait l'annuaire dans `localStorage` ; pages authentifiées désormais en `private, no-store` ; brouillon d'une vérification ponctuelle perdu au rechargement.
+- Les anciennes saisies en `localStorage` sont effacées sans être envoyées : leur auteur est inconnu.
+- Limites : durée de 24 h par défaut à valider (V10) ; saisies gardées non chiffrées sur l'appareil (lisibles avec des outils de développement) ; essais sur téléphones réels à faire. T40 [*].
+- Preuves : `verifications/tests/test_hors_ligne.py` (3 tests serveur, 8 scénarios dans Chrome) et suite complète.

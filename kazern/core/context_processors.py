@@ -3,6 +3,7 @@ from functools import lru_cache
 from django.conf import settings
 from django.urls import NoReverseMatch, reverse
 
+from kazern.comptes.hors_ligne import compte_de
 from kazern.comptes.perimetre import acces_verifications, pilote_le_centre
 
 from .navigation import modules_pour
@@ -72,6 +73,7 @@ def interface(request):
         "nom_instance": settings.KAZERN_NOM_INSTANCE,
         "version_kazern": settings.KAZERN_VERSION,
         "inactivite_secondes": settings.KAZERN_INACTIVITE_MINUTES * 60,
+        "compte_hors_ligne": compte_de(utilisateur),
         "theme": theme_de(request),
         "themes_disponibles": THEMES_DISPONIBLES,
         "modules_navigation": modules,

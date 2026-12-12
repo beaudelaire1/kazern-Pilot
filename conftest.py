@@ -79,6 +79,23 @@ def connecter(client, utilisateur):
     return client
 
 
+def envoyer_saisie(client, donnees, compte=None):
+    """Envoi d'une fiche comme le fait hors-ligne.js : avec le compte qui l'a signée (T40)."""
+    import json
+
+    from django.contrib.auth import get_user
+    from django.urls import reverse
+
+    from kazern.comptes.hors_ligne import ENTETE_COMPTE, compte_de
+
+    return client.post(
+        reverse("verifications:synchro"),
+        json.dumps(donnees),
+        content_type="application/json",
+        headers={ENTETE_COMPTE: compte_de(compte or get_user(client))},
+    )
+
+
 # --- Horloge des tests (ADR-11, RNF-14) -------------------------------------------------------
 # Le code lit l'heure par `django.utils.timezone.now()` ; `localtime()` et `localdate()` en découlent.
 # On décale cette horloge plutôt que de la figer : le temps continue de s'écouler pendant le test.

@@ -13,6 +13,12 @@
 {% endif %}
 <div hidden data-precharger='{{ a_precharger|join:" " }}'></div>
 
+<section class="verre carte" aria-labelledby="titre-appareil" data-sur-cet-appareil hidden>
+  <div class="carte-entete"><h2 class="carte-titre" id="titre-appareil">{% icone "hors-ligne" %} Sur cet appareil</h2></div>
+  <p class="texte-doux">Vos saisies que le serveur n'a pas reçues. Seul votre compte les voit et peut les envoyer.</p>
+  <ul class="liste-lignes"></ul>
+</section>
+
 <ul class="grille-tuiles grille-tuiles--compacte">
   <li class="tuile verre"><p class="tuile-aide">À faire</p><p class="tuile-valeur">{{ compte.a_faire }}</p>{% etat "a_faire" "Aujourd'hui" %}</li>
   <li class="tuile verre"><p class="tuile-aide">En retard</p><p class="tuile-valeur">{{ compte.retard }}</p>{% if compte.retard %}{% etat "alerte" "Relances envoyées" %}{% else %}{% etat "ok" "Aucune" %}{% endif %}</li>

@@ -34,6 +34,7 @@
 
   function activite() {
     if (modale.open) return; // pendant l'avertissement, seul un choix explicite compte
+    if (Date.now() - derniereActivite >= limite * 1000) { expirer(); return; } // réveil de l'appareil : trop tard
     derniereActivite = Date.now();
     if (Date.now() - dernierAppel > 60000) prolonger();
   }
@@ -45,8 +46,18 @@
 
   function deconnecter() {
     var formulaire = document.querySelector("form[data-formulaire-deconnexion]");
-    if (formulaire) formulaire.submit();
+    modale.close();
+    window.clearInterval(minuteur);
+    if (formulaire) window.KazernHorsLigne.quitter(formulaire, true); // saisies gardées pour leur auteur
     else window.location.reload();
+  }
+  /* Le serveur a fermé la session : pages hors ligne effacées, puis retour à la connexion. */
+  var expiree = false;
+  function expirer() {
+    if (expiree) return;
+    expiree = true;
+    window.clearInterval(minuteur);
+    window.KazernHorsLigne.expirer();
   }
 
   modale.querySelector("[data-inactivite-rester]").addEventListener("click", function () {
@@ -60,8 +71,7 @@
   minuteur = window.setInterval(function () {
     var restant = Math.round(limite - (Date.now() - derniereActivite) / 1000);
     if (restant <= 0) {
-      window.clearInterval(minuteur);
-      window.location.reload(); // le serveur a fermé la session : retour à la connexion
+      expirer();
       return;
     }
     if (restant <= AVERTISSEMENT) {

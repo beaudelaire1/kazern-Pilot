@@ -4,7 +4,6 @@ Exemple du terrain : un sapeur équipier VSAV de garde vérifie le VSAV (la cell
 CCF ni la partie conducteur du VSAV s'il n'a pas le permis et la compétence de conduite.
 """
 
-import json
 import uuid
 from datetime import date, time, timedelta
 
@@ -12,7 +11,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from conftest import connecter
+from conftest import connecter, envoyer_saisie
 from kazern.competences.models import CompetenceAgent
 from kazern.comptes.models import Role
 from kazern.core.temps import instant_local
@@ -162,14 +161,14 @@ def test_lecture_seule_avec_motif_et_saisie_de_bout_en_bout(client, centre):
         "debut": (timezone.now() - timedelta(minutes=5)).isoformat(),
         "fin": timezone.now().isoformat(),
     }
-    reponse = client.post(reverse("verifications:synchro"), json.dumps(donnees), content_type="application/json")
+    reponse = envoyer_saisie(client, donnees)
     assert reponse.status_code == 200 and reponse.json()["etat"] == "enregistree"
     cellule.refresh_from_db()
     assert cellule.statut == Fiche.Statut.SIGNEE and cellule.reponses["e"]["etat"] == "ok"
 
     # La synchronisation refuse aussi la partie pour laquelle l'agent n'est pas qualifié.
     donnees |= {"saisie": str(uuid.uuid4()), "fiche": str(ccf.uid), "version": ccf.version_id}
-    reponse = client.post(reverse("verifications:synchro"), json.dumps(donnees), content_type="application/json")
+    reponse = envoyer_saisie(client, donnees)
     assert reponse.status_code == 422
 
 
@@ -208,7 +207,7 @@ def test_saisie_ponctuelle_conducteur_non_qualifie_refuse(client, centre):
         "reponses": {"e": {"etat": "ok"}},
         "signature": SIGNATURE,
     }
-    reponse = client.post(reverse("verifications:synchro"), json.dumps(donnees), content_type="application/json")
+    reponse = envoyer_saisie(client, donnees)
     assert reponse.status_code == 422
     assert set(reponse.json()) == {"erreur"}
     assert not Fiche.objects.exists()

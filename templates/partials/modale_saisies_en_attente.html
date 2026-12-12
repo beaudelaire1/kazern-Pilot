@@ -1,0 +1,15 @@
+{% load kazern %}{# Déconnexion alors que des saisies n'existent que sur l'appareil (static/js/hors-ligne.js, T40). #}
+<dialog class="modale" aria-labelledby="modale-saisies-titre" aria-describedby="modale-saisies-texte" data-modale-saisies>
+  <form method="dialog">
+    <div class="modale-corps">
+      <span class="modale-icone" aria-hidden="true">{% icone "alerte" %}</span>
+      <h2 class="modale-titre" id="modale-saisies-titre">Des saisies ne sont pas envoyées</h2>
+      <p class="modale-texte" id="modale-saisies-texte">Sur cet appareil : <strong data-bilan-saisies></strong>. Si vous les gardez, vous les retrouverez à votre prochaine connexion, sur ce même appareil. Aucun autre compte ne peut les envoyer.</p>
+    </div>
+    <div class="modale-actions">
+      <button class="bouton bouton--discret" value="annuler">Annuler</button>
+      <button class="bouton bouton--discret" value="supprimer">Supprimer et se déconnecter</button>
+      <button class="bouton bouton--principal" value="garder" autofocus>Garder et se déconnecter</button>
+    </div>
+  </form>
+</dialog>

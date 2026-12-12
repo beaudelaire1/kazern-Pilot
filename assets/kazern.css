@@ -709,6 +709,8 @@
   .table--feuille th { text-transform: none; letter-spacing: 0; font-size: 0.85rem; color: var(--texte-doux); width: 40%; border-bottom: 1px solid rgb(127 127 127 / 0.15); }
   .table--feuille .ligne-vide th, .table--feuille .ligne-vide td { background: rgb(200 30 30 / 0.07); }
   .hors-ligne-info { align-self: flex-start; font-size: 0.82rem; }
+  [data-sur-cet-appareil] .ligne { flex-wrap: wrap; }
+  [data-sur-cet-appareil] .ligne-texte { flex: 1 1 16rem; }
   .impression-seulement { display: none; }
 
   /* Mes gardes */

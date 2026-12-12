@@ -1,7 +1,7 @@
 /* Kazern Pilot — saisie terrain d'une fiche de vérification (spec 10.3).
  * Une section par écran, gros boutons, « tout conforme » avec confirmation.
- * Tout est conservé sur l'appareil au fil de la saisie ; la fiche signée part dans la
- * boîte d'envoi (kazern.js) qui la transmet dès que le réseau est là. */
+ * Tout est conservé sur l'appareil au fil de la saisie, dans la base du compte connecté ; la fiche
+ * signée part dans la boîte d'envoi (hors-ligne.js) qui la transmet dès que le réseau est là. */
 (function () {
   "use strict";
 
@@ -9,7 +9,9 @@
   var formulaire = document.querySelector("[data-formulaire-saisie]");
   if (!source || !formulaire) return;
   var donnees = JSON.parse(source.textContent);
-  var cle = "kp-saisie-" + donnees.fiche;
+  var stockage = window.KazernHorsLigne;
+  var cle = donnees.brouillon;
+  var titre = document.title.split(" · ")[0];
   var etapes = Array.prototype.slice.call(formulaire.querySelectorAll("[data-etape]"));
   var points = Array.prototype.slice.call(formulaire.querySelectorAll("[data-element]"));
   var boutons = {
@@ -18,14 +20,26 @@
     signer: formulaire.querySelector("[data-signer]")
   };
   var resultat = formulaire.querySelector("[data-resultat]");
-  var brouillon = lire() || { reponses: {}, photos: {}, etape: 0, debut: new Date().toISOString() };
+  var brouillon = { fiche: donnees.fiche, reponses: {}, photos: {}, etape: 0, debut: new Date().toISOString() };
+  var signee = false;
 
-  function lire() {
-    try { return JSON.parse(window.localStorage.getItem(cle)); } catch (e) { return null; }
-  }
+  /* Une écriture à la fois ; les modifications arrivées entre-temps partent dans la suivante. */
+  var ecriture = false, aRefaire = false, echec = false;
   function memoriser() {
-    try { window.localStorage.setItem(cle, JSON.stringify(brouillon)); }
-    catch (e) { dire("Mémoire de l'appareil pleine : retirez une photo ou envoyez la fiche.", "alerte"); }
+    if (signee || !(Object.keys(brouillon.reponses).length || Object.keys(brouillon.photos).length)) return;
+    if (ecriture) { aRefaire = true; return; }
+    ecriture = true;
+    stockage.ecrireBrouillon({
+      cle: cle, titre: titre, page: window.location.pathname, centre: donnees.centre, le: new Date().toISOString(), contenu: brouillon
+    }).then(function () {
+      if (echec) { echec = false; dire("Saisie de nouveau enregistrée sur l'appareil.", "ok"); }
+    }, function () {
+      echec = true;
+      dire("Saisie NON enregistrée sur cet appareil (mémoire pleine ou indisponible). Gardez cette page ouverte et envoyez la fiche tant que le réseau est là.", "alerte");
+    }).then(function () {
+      ecriture = false;
+      if (aRefaire) { aRefaire = false; memoriser(); }
+    });
   }
   function uuid() {
     if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
@@ -84,20 +98,22 @@
   }
 
   /* --- Restauration du brouillon ---------------------------------------------------------- */
-  var repris = false;
-  points.forEach(function (point) {
-    var r = brouillon.reponses[point.dataset.element];
-    if (r) {
-      repris = true;
-      if (r.etat) { var radio = point.querySelector('input[value="' + r.etat + '"]'); if (radio) radio.checked = true; }
-      var valeur = point.querySelector('[name$="-valeur"]'); if (valeur && r.valeur !== undefined) valeur.value = r.valeur;
-      var commentaire = point.querySelector('[name$="-commentaire"]'); if (commentaire && r.commentaire) commentaire.value = r.commentaire;
-    }
-    var photo = brouillon.photos[point.dataset.element];
-    if (photo) { var apercu = point.querySelector("[data-apercu]"); apercu.src = photo; apercu.hidden = false; }
-    actualiserPoint(point);
-  });
-  if (repris) { var info = document.querySelector("[data-brouillon]"); if (info) info.hidden = false; }
+  function restaurer() {
+    var repris = false;
+    points.forEach(function (point) {
+      var r = brouillon.reponses[point.dataset.element];
+      if (r) {
+        repris = true;
+        if (r.etat) { var radio = point.querySelector('input[value="' + r.etat + '"]'); if (radio) radio.checked = true; }
+        var valeur = point.querySelector('[name$="-valeur"]'); if (valeur && r.valeur !== undefined) valeur.value = r.valeur;
+        var commentaire = point.querySelector('[name$="-commentaire"]'); if (commentaire && r.commentaire) commentaire.value = r.commentaire;
+      }
+      var photo = brouillon.photos[point.dataset.element];
+      if (photo) { var apercu = point.querySelector("[data-apercu]"); apercu.src = photo; apercu.hidden = false; }
+      actualiserPoint(point);
+    });
+    if (repris) { var info = document.querySelector("[data-brouillon]"); if (info) info.hidden = false; }
+  }
 
   /* --- Saisie ----------------------------------------------------------------------------- */
   formulaire.addEventListener("input", function (evenement) {
@@ -299,17 +315,38 @@
         geo: geo,
         hors_ligne: !navigator.onLine
       };
-      window.KazernBoite.ajouter({ url: donnees.synchro, titre: document.title, corps: saisie });
-      window.localStorage.removeItem(cle);
-      formulaire.querySelectorAll(".etape-saisie, .saisie-navigation").forEach(function (el) { el.hidden = true; });
-      if (!navigator.onLine) {
-        dire("Fiche signée et gardée sur l'appareil. Elle partira automatiquement au retour du réseau.", "attente");
-      } else {
-        dire("Envoi en cours…", "attente");
-      }
-      window.KazernBoite.envoyer();
+      var element = {
+        cle: saisie.saisie, url: donnees.synchro, titre: titre, centre: donnees.centre, le: saisie.fin, corps: saisie
+      };
+      signee = true; // le brouillon ne doit plus être réécrit
+      stockage.signer(element, cle).then(function () {
+        fermerSaisie();
+        if (!navigator.onLine) dire("Fiche signée et gardée sur l'appareil. Elle partira automatiquement au retour du réseau.", "attente");
+        else dire("Envoi en cours…", "attente");
+        stockage.envoyer();
+      }, function () { envoyerSansGarder(element); });
     });
   });
+  function fermerSaisie() {
+    formulaire.querySelectorAll(".etape-saisie, .saisie-navigation").forEach(function (el) { el.hidden = true; });
+  }
+  /* L'appareil ne peut pas garder la fiche : envoi direct, et le formulaire reste ouvert s'il échoue. */
+  function envoyerSansGarder(element) {
+    function rouvrir() { signee = false; boutons.signer.disabled = false; }
+    function echouer() {
+      rouvrir();
+      dire("Fiche NON enregistrée : l'appareil ne peut pas la garder et elle n'a pas été envoyée. Gardez cette page ouverte et signez de nouveau quand le réseau est là.", "alerte");
+    }
+    if (!navigator.onLine) { echouer(); return; }
+    dire("Envoi en cours…", "attente");
+    stockage.transmettre(element).then(function (issue) {
+      if (issue.attente !== undefined) { echouer(); return; }
+      if (issue.refusee) { rouvrir(); stockage.annoncer(element, "erreur", issue.refusee); return; }
+      fermerSaisie();
+      stockage.supprimerBrouillon(cle).catch(function () {});
+      stockage.annoncer(element, issue.recue.etat, issue.recue);
+    });
+  }
 
   document.addEventListener("kp:synchro", function (evenement) {
     var d = evenement.detail || {};
@@ -330,7 +367,20 @@
     }
   });
 
-  if (!brouillon.saisie) { brouillon.saisie = uuid(); }
-  afficher(Math.min(brouillon.etape || 0, etapes.length - 1));
-  actualiserCompteur();
+  /* Le brouillon se lit de façon asynchrone : le formulaire est inerte jusque-là. */
+  formulaire.inert = true;
+  stockage.lireBrouillon(cle).catch(function () {
+    dire("Cet appareil ne permet pas de garder la saisie : restez sur cette page et envoyez la fiche tant que le réseau est là.", "alerte");
+    return null;
+  }).then(function (garde) {
+    if (garde) {
+      brouillon = garde.contenu;
+      donnees.fiche = brouillon.fiche; // vérification ponctuelle : l'identifiant d'origine est repris
+    }
+    if (!brouillon.saisie) brouillon.saisie = uuid();
+    restaurer();
+    formulaire.inert = false;
+    afficher(Math.min(brouillon.etape || 0, etapes.length - 1));
+    actualiserCompteur();
+  });
 })();

@@ -24,3 +24,4 @@ Inventaire produit par `python manage.py valeurs_par_defaut` (source unique : `k
 | Planning | Plafond d'heures de garde sur 7 jours glissants | `planning.plafond_heures_7j` | 72 | h | Valeur technique par défaut, non validée | V04 | oui |
 | Planning | Repos minimal entre deux gardes | `planning.repos_min_heures` | 11 | h | Valeur technique par défaut, non validée | V04 | oui |
 | Registre | Délai de rédaction d'un rapport avant relance | `rapport.delai_heures` | 24 | h | Valeur technique par défaut, non validée | V06 | oui |
+| Vérifications | Durée de consultation hors ligne d'une page gardée sur l'appareil | `hors_ligne.duree_heures` | 24 | h | Valeur technique par défaut, non validée | V10 | non (constante du code) |

@@ -1,6 +1,5 @@
 """Fiches de vérification : versions, planification, synchronisation hors ligne, suites (spec 10, 21.5, 21.6)."""
 
-import json
 import uuid
 from datetime import date, datetime, time, timedelta
 
@@ -11,7 +10,7 @@ from django.utils import timezone
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from conftest import connecter
+from conftest import connecter, envoyer_saisie
 from kazern.comptes.models import Role
 from kazern.core.temps import instant_local
 from kazern.materiel.models import Anomalie, Article, DotationType, Engin, PosteArmement, TypeEngin
@@ -319,11 +318,10 @@ def test_synchro_par_http_et_perimetre(client, base, fabrique, org, horloge):
     assert client.get(reverse("verifications:a_faire")).status_code == 200
     fiche = Fiche.objects.get()
     assert client.get(reverse("verifications:saisie", args=[fiche.uid])).status_code == 200
-    url = reverse("verifications:synchro")
     incomplet = _payload(fiche)
     incomplet["reponses"] = {}
-    assert client.post(url, json.dumps(incomplet), content_type="application/json").status_code == 422
-    reponse = client.post(url, json.dumps(_payload(fiche)), content_type="application/json")
+    assert envoyer_saisie(client, incomplet).status_code == 422
+    reponse = envoyer_saisie(client, _payload(fiche))
     assert reponse.status_code == 200 and reponse.json()["etat"] == "enregistree"
     assert client.get(reverse("verifications:fiche", args=[fiche.uid])).status_code == 200
     # Un agent d'un autre centre ne voit ni ne saisit la fiche.
@@ -331,7 +329,7 @@ def test_synchro_par_http_et_perimetre(client, base, fabrique, org, horloge):
     connecter(client, intrus)
     assert client.get(reverse("verifications:fiche", args=[fiche.uid])).status_code == 403
     autre = services.fiche_ponctuelle(base["engin"], gabarit=base["gabarit"])
-    reponse = client.post(url, json.dumps(_payload(autre)), content_type="application/json")
+    reponse = envoyer_saisie(client, _payload(autre))
     assert reponse.status_code == 422
     autre.refresh_from_db()
     assert autre.statut == Fiche.Statut.A_FAIRE
@@ -387,7 +385,7 @@ def test_rejeu_autorise_avant_tout_retour(client, base, fabrique, org):
     with pytest.raises(ValidationError):
         services.synchroniser(donnees, base["u_agres"], peut_saisir=lambda _: False)
     connecter(client, intrus)
-    reponse = client.post(reverse("verifications:synchro"), json.dumps(donnees), content_type="application/json")
+    reponse = envoyer_saisie(client, donnees)
     assert reponse.status_code == 422
     assert set(reponse.json()) == {"erreur"}
     assert Anomalie.objects.count() == 1
