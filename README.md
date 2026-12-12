@@ -50,6 +50,10 @@ python manage.py donnees_demo       # jeu de données fictif et comptes de démo
 python manage.py runserver
 ```
 
+Port 5432 déjà occupé par un autre projet (autre PostgreSQL) : dans `.env`, mettez
+`KAZERN_DB_PORT=5433` et `DATABASE_URL=postgres://kazern:kazern@localhost:5433/kazern`, puis relancez
+`docker compose -f docker-compose.dev.yml up -d`. `KAZERN_REDIS_PORT` fait de même pour Redis (6379).
+
 ## Tests et qualité
 
 ```bash
