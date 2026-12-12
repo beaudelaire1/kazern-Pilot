@@ -4,6 +4,7 @@
 {% block titre_page %}Mes disponibilités{% endblock %}
 {% block contenu %}
 {% include "planning/_onglets.html" %}
+{% if onglets_cadre %}<p class="texte-doux note-info">{% icone "info" %} Cette page sert à déclarer vos propres disponibilités. Pour voir celles des agents du centre : <a href="{% url 'planning:disponibilites_centre' %}{% if cis %}?cis={{ cis.pk }}{% endif %}">Disponibilités du centre</a>.</p>{% endif %}
 {% if not agent or not centres %}
   <section class="verre carte etat-vide"><span class="etat-vide-icone">{% icone "coche" %}</span>
     <h3 class="carte-titre">Saisie indisponible</h3><p class="texte-doux">Votre compte n'est rattaché à aucune fiche agent ou à aucun centre.</p></section>

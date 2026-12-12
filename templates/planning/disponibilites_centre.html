@@ -1,0 +1,50 @@
+{% extends "base_app.html" %}
+{% load kazern %}
+{% block titre %}Disponibilités du centre — {{ libelle_mois }}{% endblock %}
+{% block titre_page %}Disponibilités du centre{% endblock %}
+{% block contenu %}
+{% include "planning/_onglets.html" %}
+<section class="verre carte entete-planning">
+  <div class="entete-planning-texte">
+    <p class="surtitre">{{ cis.nom }} · disponibilités déclarées par les agents</p>
+    <div class="navigation-mois">
+      <a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ precedent|date:'Y-m' }}&nature={{ nature }}{% if choisi %}&agent={{ choisi.pk }}{% endif %}">{% icone "fleche-gauche" libelle="Mois précédent" %}</a>
+      <h2 class="titre-section titre-mois">{{ libelle_mois }}</h2>
+      <a class="bouton-icone" href="?cis={{ cis.pk }}&mois={{ suivant|date:'Y-m' }}&nature={{ nature }}{% if choisi %}&agent={{ choisi.pk }}{% endif %}">{% icone "fleche-droite" libelle="Mois suivant" %}</a>
+    </div>
+  </div>
+  {% include "planning/_choix_cis.html" %}
+  <form class="formulaire-en-ligne" method="get">
+    <input type="hidden" name="cis" value="{{ cis.pk }}"><input type="hidden" name="mois" value="{{ mois|date:'Y-m' }}"><input type="hidden" name="nature" value="{{ nature }}">
+    <label for="filtre-agent">Agent</label>
+    <select id="filtre-agent" name="agent">
+      <option value="">Tous les agents</option>
+      {% for a in agents %}<option value="{{ a.pk }}"{% if choisi and choisi.pk == a.pk %} selected{% endif %}>{{ a.nom|upper }} {{ a.prenom }}{% if a.grade %} ({{ a.grade.code }}){% endif %}</option>{% endfor %}
+    </select>
+    <button class="bouton bouton--discret" type="submit">{% icone "recherche" %}Afficher</button>
+  </form>
+</section>
+<p class="texte-doux note-info">{% icone "info" %} Un agent figure ici s'il a coché le créneau ou si ses plages couvrent toute la garde, y compris une déclaration faite le jour même. Les équipes de garde par cycle n'y figurent pas : elles sont prévues d'office.</p>
+
+<nav class="onglets" aria-label="Nature de la disponibilité">
+  {% for cle, libelle in natures %}<a class="onglet" href="?cis={{ cis.pk }}&mois={{ mois|date:'Y-m' }}&nature={{ cle }}{% if choisi %}&agent={{ choisi.pk }}{% endif %}"{% if cle == nature %} aria-current="page"{% endif %}><span>{{ libelle }}</span></a>{% endfor %}
+</nav>
+
+<section class="verre carte carte--table" aria-label="Disponibilités de {{ libelle_mois }}">
+  <div class="table-defilante"><table class="table">
+    <thead><tr><th scope="col">Jour</th><th scope="col">Créneau</th><th scope="col" class="chiffres">Disponibles</th><th scope="col">Agents</th></tr></thead>
+    <tbody>
+      {% for j in jours %}{% for modele, presents in j.lignes %}
+        <tr{% if j.jour == aujourd_hui %} class="ligne-aujourdhui"{% endif %}>
+          {% if forloop.first %}<th scope="rowgroup" rowspan="{{ j.lignes|length }}">{{ j.jour|date:"D j F" }}{% if j.jour == aujourd_hui %} <span class="puce">aujourd'hui</span>{% endif %}</th>{% endif %}
+          <td><span class="puce">{{ modele.code }}</span> {{ modele.heure_debut|time:"H:i" }}</td>
+          <td class="chiffres"><strong>{{ presents|length }}</strong></td>
+          <td>{% for a in presents %}{% if choisi and a.pk == choisi.pk %}<strong>{% endif %}{{ a.grade.code|default:"" }} {{ a.nom|upper }} {{ a.prenom }}{% if choisi and a.pk == choisi.pk %}</strong>{% endif %}{% if not forloop.last %}, {% endif %}{% empty %}<span class="texte-doux">Aucune déclaration</span>{% endfor %}</td>
+        </tr>
+      {% endfor %}{% empty %}
+        <tr><td colspan="4" class="vide">{% if choisi %}{{ choisi.nom|upper }} {{ choisi.prenom }} ne s'est déclaré disponible sur aucune garde de ce mois.{% else %}Aucun créneau type actif pour ce centre.{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

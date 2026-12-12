@@ -21,6 +21,7 @@ urlpatterns = [
     path("agenda/", views.regenerer_ics, name="regenerer_ics"),
     path("agenda/<str:jeton>.ics", views.ics, name="ics"),
     path("disponibilites/", views.disponibilites, name="disponibilites"),
+    path("disponibilites/centre/", views.disponibilites_centre, name="disponibilites_centre"),
     path("disponibilites/basculer/", views.basculer_disponibilite, name="basculer_disponibilite"),
     path("disponibilites/copier-semaine/", views.copier_semaine, name="copier_semaine"),
     path("disponibilites/plage/", views.ajouter_plage, name="ajouter_plage"),

@@ -159,6 +159,7 @@ Règle de statut propre à cette partie. `[v]` : les tests du domaine passent à
 
 - [v] **T111 (P1, RF-35, design § 8.5) — Le chef de garde ajuste la garde du jour.** TUS-dev/UX, dépend T107. Modèle `IndisponibiliteGarde` (migration additive), services `planning/garde_du_jour.py`, actions sur la feuille de garde du jour (ajouter, retirer, indisponible / disponible), kiosque et couverture du jour. Acceptation : CA-35a à CA-35d, tests de service et de vues (droits, garde passée, autre centre, notification, journal). **Fait :** `e7da4ee`, 6 tests (`test_garde_du_jour.py`) ; réserve V-RF35.
 - [v] **T113 (P1, RF-37) — Disponibilité tardive, même le jour même.** `services.controler_saisie` ; boutons et plages actifs pour ce qui n'est pas terminé. Acceptation : CA-37a à CA-37c, tests `test_plages.py`.
+- [v] **T114 (P1, RF-38) — Disponibilités du centre.** `selectors.disponibles_du_mois`, vue `planning:disponibilites_centre`, onglet cadre. Acceptation : CA-38a à CA-38c, tests `test_disponibilites_centre.py`.
 
 # PARTIE V — PARC, ARMEMENT, STOCKS ET VÉRIFICATIONS
 

@@ -420,3 +420,52 @@ def couverture_poj(cis_id: int, creneaux, objectifs_actifs=None, exclure_affecta
                 )
             )
     return lignes
+
+
+# --- Disponibilités déclarées, vue du centre (demande du porteur du 12/12/2026) -----------------
+
+
+@dataclass
+class JourDisponibles:
+    jour: date
+    lignes: list  # [(modèle, [agents déclarés disponibles sur tout le créneau])]
+
+
+def disponibles_du_mois(cis, mois: date, nature: str = "garde") -> tuple[list[JourDisponibles], list]:
+    """Pour chaque jour et chaque créneau type du mois, les agents qui se sont déclarés disponibles.
+
+    Un agent compte s'il a coché le créneau type ou si ses plages couvrent tout le créneau (même règle
+    que les candidats). Renvoie aussi les agents du centre, pour le filtre par agent. 3 requêtes.
+    """
+    from dateutil.relativedelta import relativedelta
+
+    from kazern.core.temps import periode_creneau
+
+    from .models import ModeleCreneau
+
+    fin_mois = mois + relativedelta(months=1)
+    agents = list(agents_du_cis_sur_periode(cis.pk, mois, fin_mois).order_by("nom", "prenom"))
+    par_id = {a.id: a for a in agents}
+    modeles = list(ModeleCreneau.objects.filter(cis=cis, actif=True))
+    tz = fuseau()
+    debut_periode = datetime.combine(mois, datetime.min.time(), tzinfo=tz)
+    plages = defaultdict(list)
+    for agent_id, d, f in Disponibilite.objects.filter(
+        cis=cis, nature=nature, debut__lt=debut_periode + relativedelta(months=1, days=2), fin__gt=debut_periode
+    ).values_list("agent_id", "debut", "fin"):
+        plages[agent_id].append((d, f))
+    jours = []
+    jour = mois
+    while jour < fin_mois:
+        lignes = []
+        for modele in modeles:
+            if modele.jours[jour.weekday()] != "1":
+                continue
+            debut, fin = periode_creneau(jour, modele.heure_debut, timedelta(hours=modele.duree_heures))
+            presents = [
+                par_id[a] for a, intervalles in plages.items() if a in par_id and couvre(intervalles, debut, fin)
+            ]
+            lignes.append((modele, sorted(presents, key=lambda a: (a.nom, a.prenom))))
+        jours.append(JourDisponibles(jour, lignes))
+        jour += timedelta(days=1)
+    return jours, agents

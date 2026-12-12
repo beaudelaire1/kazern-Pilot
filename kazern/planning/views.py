@@ -675,6 +675,39 @@ def disponibilites(request):
     )
 
 
+@login_required
+def disponibilites_centre(request):
+    """Disponibilités déclarées par les agents du centre (demande du 12/12) : chef de centre, chef de garde, admin."""
+    cis, centres = _cis(request, ROLES_PREVISIONS)
+    _exiger(request, ROLES_PREVISIONS, cis.pk)
+    mois = _mois(request) if request.GET.get("mois") else timezone.localdate().replace(day=1)
+    nature = request.GET.get("nature") if request.GET.get("nature") in Disponibilite.Nature.values else "garde"
+    jours, agents = selectors.disponibles_du_mois(cis, mois, nature)
+    choisi = next((a for a in agents if str(a.pk) == request.GET.get("agent", "")), None)
+    if choisi is not None:
+        for j in jours:
+            j.lignes = [(m, presents) for m, presents in j.lignes if choisi in presents]
+        jours = [j for j in jours if j.lignes]
+    return render(
+        request,
+        "planning/disponibilites_centre.html",
+        {
+            "cis": cis,
+            "centres": centres,
+            "mois": mois,
+            "libelle_mois": libelle_mois(mois),
+            "precedent": mois - relativedelta(months=1),
+            "suivant": mois + relativedelta(months=1),
+            "nature": nature,
+            "natures": Disponibilite.Nature.choices,
+            "jours": jours,
+            "agents": agents,
+            "choisi": choisi,
+            "aujourd_hui": timezone.localdate(),
+        },
+    )
+
+
 def _case_dispo(modele, jour, dispo: bool, ouverte: bool, maintenant) -> dict:
     """Bouton d'un créneau type : modifiable si la saisie est ouverte, ou pour se déclarer sur une garde à venir."""
     from kazern.core.temps import periode_creneau
