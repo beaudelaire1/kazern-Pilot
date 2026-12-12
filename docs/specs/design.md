@@ -1,6 +1,8 @@
 # KAZERN PILOT — Conception technique et fonctionnelle cible
 
-Trait d'Union Studio · CIS Matoury · 12 décembre 2026 · v0.1 — conception incrémentale à valider
+Trait d'Union Studio · CIS Matoury · 12 décembre 2026 · v0.2 — conception incrémentale à valider
+
+> **v0.2.** ADR-01 à ADR-09 et les sections 1 à 6 sont conservés. ADR-10 à ADR-13 sont ajoutés au tableau du § 1.1 ; les conceptions qui répondent aux constats exécutés (audit A26–A38) et aux exigences RF-25 à RF-30 / RNF-14 à RNF-17 sont au § 7. Baseline v0.2 : `main` = `0eaac11`.
 
 Référence : [main — 305597bd2930ee0ee3764c4751710d85e3ec5028](https://github.com/beaudelaire1/kazern-Pilot/tree/305597bd2930ee0ee3764c4751710d85e3ec5028). Lire avec [audit.md](audit.md), [requirements.md](requirements.md) et [tasks.md](tasks.md). Les noms de composants existants cités sont ceux observés ; les éléments « cible », les opérations et états proposés ne sont pas déclarés implémentés. Les règles locales non confirmées restent en attente V01–V10. Aucun code applicatif n'est modifié.
 
@@ -18,7 +20,11 @@ Référence : [main — 305597bd2930ee0ee3764c4751710d85e3ec5028](https://github
 | ADR-06 | PWA hors ligne restreinte et partitionnée ; serveur autoritatif | L'outil doit fonctionner en réseau faible sans confondre stockage local et preuve serveur. | Test sur appareils partagés, changements de session, coupures, concurrence et quota. |
 | ADR-07 | SVG et composants graphiques actuels par défaut | Le plan prévoit ECharts mais D3 justifiait le SVG. Ne changer que si des interactions mesurables justifient coût, poids et maintenance. | Comparatif sur maquette réelle, tableau équivalent accessible et budget de poids. |
 | ADR-08 | Réutiliser les imports Excel et les services métier ; adaptateurs Systel uniquement après accord et contrat d'interface | Aucun accès Systel ou format effectif établi. Pas d'intégration temps réel. | Fichiers réels anonymisés, mapping versionné, import à blanc et rejouable. |
-| ADR-09 | Recette reproductible hors CI hébergée si nécessaire | Facturation GitHub Actions signalée par le porteur, non défaut logiciel. Pas de dépendance à une seule plateforme pour prouver la qualité. | Rapport de commandes, SHA, environnement, résultats et artefacts ; réplication CI quand disponible. |
+| ADR-09 | Recette reproductible hors CI hébergée si nécessaire | Facturation GitHub Actions signalée par le porteur, non défaut logiciel. Pas de dépendance à une seule plateforme pour prouver la qualité. v0.2 : CI rétablie le 12/12 ; la recette locale reste le moyen de rejouer un SHA hors CI. | Rapport de commandes, SHA, environnement, résultats et artefacts ; réplication CI quand disponible. |
+| ADR-10 (v0.2, à décider) | Isolement entre CIS : RLS PostgreSQL ou matrice applicative seule | Spec 17.2/21.3 demande la RLS ; le code n'en a pas (A30). Pour un centre seul l'enjeu est nul ; il devient réel au second centre. Option recommandée : garder l'isolement applicatif pour Matoury, écrire et éprouver la matrice d'étanchéité (T20/T72), puis décider avec la DSI avant le second centre. La RLS impose un rôle DB non propriétaire et une variable de session par requête ; à chiffrer avant de l'imposer. | Décision écrite et signée DSI ; si RLS : test qui prouve qu'une requête sans filtre applicatif ne voit que son centre. |
+| ADR-11 (v0.2) | Horloge injectable dans les tests, sans nouvelle dépendance par défaut | A26 : deux tests échouent la nuit. Le code appelle `timezone.now()` / `timezone.localdate()` via le module (69 fichiers), une seule lecture directe `datetime.now(tz)` (`planning/selectors.py:239`). Une fixture qui remplace `django.utils.timezone.now` suffit ; `time-machine` seulement si la fixture ne couvre pas un cas. | Suite verte aux heures simulées de RNF-14. |
+| ADR-12 (v0.2) | Mémoïsation des habilitations limitée à la requête | T14 a supprimé le cache `_cache_habilitations` (porté par l'objet utilisateur) par prudence vis-à-vis des révocations ; cela coûte +2 à +7 requêtes par page (A37). L'objet `request.user` est rechargé à chaque requête : une mémoïsation sur cet objet ne survit pas à la requête, et `oublier_cache` l'invalide après une écriture d'habilitation dans la même requête. Pas de cache inter-requêtes ni de cache partagé. | Budgets de `test_budget_requetes` et `test_requetes_bornees` respectés sans les relever ; tests T14 toujours verts ; test de révocation au sein d'une requête. |
+| ADR-13 (v0.2) | Stockage hors ligne en IndexedDB, partitionné par compte | A06 : `localStorage` (≈ 5 Mo, synchrone, non purgé à la déconnexion) contient brouillons, file d'envoi et photos. La spec 21.1 prévoit IndexedDB. Une base par compte et par centre, purgée à la déconnexion après confirmation qu'aucun envoi n'est en attente (sinon avertir). Pas de bibliothèque obligatoire ; un petit module natif suffit. | CA-13c et CA-13e ; essai avec le nombre de photos fixé par V10. |
 
 Ces ADR sont des propositions de conception, non des décisions client approuvées. Les décisions D1–D13 de `plan.md` restent la référence historique, sous réserve des validations et des arbitrages explicitement consignés. En cas de conflit, instruire le changement, documenter son impact, ne pas effacer l'ancien arbitrage.
 
@@ -269,3 +275,56 @@ La facturation GitHub Actions n'empêche pas l'exécution locale de ces commande
 6. Réaliser les contrôles de sécurité, performance, accessibilité et exploitation ; soumettre validation DSI/DPO et métier, bascule contrôlée et procédure de repli. Maintenir AGATT/cahiers ou autre source actuelle selon plan de transition accepté jusqu'à recette ; aucune suppression d'historique.
 
 Les migrations nécessaires seront déterminées à partir des modèles et données réellement constatés dans le checkout. Privilégier ajout de champs facultatifs, backfill validé, contraintes après contrôle et seulement ensuite retrait de l'ancien chemin. Les valeurs inconnues restent inconnues : pas de remplissage automatique de règles locales. Toute décision, écart ou compromis est répercuté dans `plan.md` (SPEC/DECISIONS/RISKS/BACKLOG) à l'étape d'implémentation.
+
+## 7. Compléments v0.2
+
+### 7.1 Remettre `main` au vert (RNF-15 ; A37, ADR-12)
+
+- Formatage : `ruff format` sur les 5 fichiers signalés, commit séparé sans autre changement.
+- Requêtes : rétablir dans `comptes/perimetre.py::_habilitations` une mémoïsation sur l'objet utilisateur (ADR-12). Conserver les filtres T14 (dates, CIS et groupement actifs) dans la requête mémoïsée. Remesurer les 12 pages et l'arborescence ; si un budget reste dépassé, en chercher la cause propre, ne pas relever le seuil.
+- `qui_est_qui_hors_centre` : deux comportements défendables. (a) Lecture « Qui est qui » d'un autre centre → 403, cohérent avec T14 ; mettre à jour le test. (b) Lecture neutre → retour silencieux à son propre centre. Recommandation : (a), car le repli silencieux est précisément ce que T14 a retiré ; la décision appartient au porteur (pas de règle métier en jeu).
+
+### 7.2 Horloge des tests (RNF-14 ; A26, ADR-11)
+
+Une fixture `horloge` (dans `conftest.py`) fige `django.utils.timezone.now` à un instant aware en `America/Cayenne` ; `localdate()` en découle. `planning/selectors.py:239` passe par `timezone.localdate()` pour être couvert. Les deux tests en échec reçoivent un instant explicite (garde en cours, retour d'intervention dans le passé). Une tâche de vérification exécute la suite à 00 h 30, 07 h 29, 12 h 00, 23 h 59, un 31/12 et un 1er du mois (paramètre de la fixture via variable d'environnement), une fois, puis à chaque modification des règles de date.
+
+### 7.3 Inventaire et écran des paramètres datés (RF-25 ; A27)
+
+- Inventaire : un module unique déclare chaque clé (`planning/regles.py::DEFAUTS`, `registre` `DELAI_RAPPORT_HEURES`, seuils d'échéance, heures FMPA du référentiel) avec libellé, unité, portée (SDIS/CIS), valeur technique par défaut et statut de validation. Ce module ne change pas les valeurs ; il les rend visibles.
+- Écran : sous `parametrage`, une page « Règles et paramètres » liste chaque clé, valeur en vigueur, date d'effet, source (« défaut non validé » ou « validé par… le… ») et historique. Ajout d'une nouvelle valeur datée par formulaire, jamais modification d'une ligne passée ; réutilise le modèle `organisation.Parametre` existant, pas de nouveau modèle si ses champs suffisent (à vérifier : auteur et motif).
+- Signalement : le cockpit du chef de centre affiche un seul bloc « N règles appliquées sans validation locale », lien vers l'écran. Pas d'alerte par agent.
+- Droits : écriture réservée au rôle désigné par V01 et à la portée de la clé ; lecture pour le chef de centre.
+
+### 7.4 Espace du chef de garde (RF-28 ; A32, A33)
+
+Conception fonctionnelle à valider avec un chef de garde de Matoury ; s'appuie sur les blocs existants de `core/tableau_de_bord.py` et `core/cockpit.py`, sans nouvelle application Django.
+
+| Zone | Contenu (existant réutilisé) | Action directe |
+|---|---|---|
+| En-tête | garde en cours : centre, période, rôle exercé (chef de garde) et, en second, poste tenu | — |
+| Équipe | feuille de garde publiée, confirmations en attente / refus de **cette** garde | relancer, traiter un refus |
+| Couverture | POJ du jour par type d'engin (prévisions existantes) | ouvrir la prévision du jour |
+| Vérifications | fiches attendues / reçues / en anomalie pour la garde | ouvrir une fiche ou une anomalie |
+| Main courante | derniers faits, saisie rapide (formulaire existant, HTMX) | ajouter un fait |
+| Relève | passation à émettre ou à recevoir (registre existant) | rédiger / accuser réception |
+
+Les entrées personnelles d'agent (« Mes compétences », « Mes données »…) passent dans un menu « Mon espace » replié, commun à tous les rôles. Les compteurs non discriminants (FMPA 0 h partout) ne sont pas affichés au chef de garde ; ils remontent au chef de centre comme constat de configuration (lien 7.3).
+
+### 7.5 HTMX ciblé (A31)
+
+Pas de généralisation. Cibles, par fréquence d'usage mesurée en recette : confirmer / refuser une garde (agent), ajouter un fait en main courante, filtres et pagination de l'annuaire et des listes RH, traitement d'une anomalie. Chaque fragment garde son équivalent pleine page et la même vérification de permission (§ 4.2).
+
+### 7.6 Notifications (RF-27 ; A29)
+
+- `SMSConsole` : masquer liens et numéros dans le journal (le texte complet ne sert pas au développement).
+- Fournisseur réel : adaptateur derrière l'interface existante, choisi après V12 (couverture +594, coût, contrat) ; aucun fournisseur nommé ici.
+- Push : soit tests d'interopérabilité contre des services push réels, soit remplacement du chiffrement maison par une bibliothèque maintenue ; décision à documenter.
+
+### 7.7 Parc de recette et armement en personnels (RF-30 ; A38)
+
+`donnees_demo` reste synthétique. Un second jeu « recette Matoury » (anonymisé, hors dépôt public si V12 l'exige) reprend le parc réel et les compositions validées. Les postes VSAV HR, VID et les éventuelles compétences propres au FPT SR ne sont ajoutés au référentiel qu'après V11 ; d'ici là, l'écran POJ signale ces types comme « sans composition validée » plutôt que de les assimiler à un type générique.
+
+### 7.8 Démonstration et secrets (RNF-16 ; A34)
+
+`donnees_demo` exige un réglage explicite (`KAZERN_ENV=demo` ou équivalent) et refuse sinon ; mot de passe de démo généré à l'exécution et affiché une fois dans la console, retiré du README.
+

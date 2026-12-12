@@ -1,10 +1,12 @@
 # KAZERN PILOT — Exigences fonctionnelles et non fonctionnelles
 
-Trait d'Union Studio · CIS Matoury · 12 décembre 2026 · v0.1, spécification à valider
+Trait d'Union Studio · CIS Matoury · 12 décembre 2026 · v0.2, spécification à valider
+
+> **v0.2.** RF-01 à RF-24 et RNF-01 à RNF-13 sont conservés sans changement d'identifiant. Les précisions tirées de l'exécution (audit § 2.3, § 4.1–4.2, § 6.1) sont marquées « v0.2 » dans le texte ; les exigences nouvelles RF-25 à RF-30 et RNF-14 à RNF-17 sont au § 10. Baseline v0.2 : `main` = `0eaac11` (PR #3 fusionnée, branche par défaut = `main`, CI rétablie, suite exécutée : 507 verts, 4 rouges).
 
 ## 1. Cadre et conventions
 
-Ce document complète le `spec.md` du dépôt (v2.0, 08/12/2026) et le `plan.md`, sans les abroger. Il répond aux constats A01–A25 de [audit.md](audit.md). Baseline : [main, 305597bd2930ee0ee3764c4751710d85e3ec5028](https://github.com/beaudelaire1/kazern-Pilot/tree/305597bd2930ee0ee3764c4751710d85e3ec5028). La branche par défaut diverge ; aucun code ni test applicatif n'a été exécuté dans cet audit. La CI est bloquée par la facturation selon le porteur du projet ; aucune régression n’est déduite de ce statut. Une campagne locale équivalente peut fournir les preuves en attendant le rétablissement de GitHub Actions. Les besoins issus de `spec.md` constituent des propositions de cadrage ; les règles locales nécessitent validation V01–V10 (audit §8). Le présent document n'est pas une attestation de conformité.
+Ce document complète le `spec.md` du dépôt (v2.0, 08/12/2026) et le `plan.md`, sans les abroger. Il répond aux constats A01–A25 de [audit.md](audit.md). Baseline : [main, 305597bd2930ee0ee3764c4751710d85e3ec5028](https://github.com/beaudelaire1/kazern-Pilot/tree/305597bd2930ee0ee3764c4751710d85e3ec5028). La branche par défaut diverge ; aucun code ni test applicatif n'a été exécuté dans cet audit (v0.1 ; v0.2 : divergence résolue, suite exécutée, voir encadré). La CI est bloquée par la facturation selon le porteur du projet ; aucune régression n’est déduite de ce statut. Une campagne locale équivalente peut fournir les preuves en attendant le rétablissement de GitHub Actions. Les besoins issus de `spec.md` constituent des propositions de cadrage ; les règles locales nécessitent validation V01–V10 (audit §8). Le présent document n'est pas une attestation de conformité.
 
 P0 : intégrité, sécurité, fiabilité et mise en service ; P1 : parcours et périmètre initial ; P2 : amélioration conditionnée par usage. Une exigence peut concerner un composant existant à sécuriser ou recetter. Les critères ci-dessous sont des critères cibles, pas des résultats acquis. `Étant donné / lorsque / alors` décrit des scénarios de recette ; les seuils non approuvés ne deviennent pas des règles implicites. Les IDs RF/RNF restent stables.
 
@@ -94,6 +96,7 @@ Calculer la couverture par type d'engin, créneau et saison selon D9/D12, à par
 Gérer types, véhicules, compartiments, articles, quantités, points de contrôle et surcharges d'engin via les composants actuels. Conserver source, version et décision de chaque modification ; importer en brouillon les cinq types transcrits. L'armement matériel et l'armement en personnels restent deux concepts indépendants.
 - CA-12a : les cinq fiches originales sont confrontées au JSON et les huit réserves arbitrées avec preuve ; aucun ajout générique ; alias FPT SR/FPT et CCFM/CCF approuvés ou corrigés.
 - CA-12b : quantité zéro et point qualitatif traités conformément à la décision locale ; hiérarchie et ordre préservés ; aucun attendu incertain affiché comme validé.
+- CA-12a bis (v0.2) : la carte des pages du PDF (audit § 5.1) est validée, les métadonnées de provenance VSAV (1, 2, 3) et VSAV HR (9) sont corrigées dans le JSON, la page 10 est consignée comme doublon ; le PDF original est conservé avec le référentiel (emplacement à décider, hors dépôt public si V12 l'exige).
 - CA-12c : changement du type affiche différentiel, choix de conservation des surcharges, impact sur futurs gabarits ; fiche déjà signée reste identique.
 
 ### RF-13 — Vérifications et hors ligne (P0 ; A05–A06, A11 ; V03, V10)
@@ -102,6 +105,7 @@ Attribuer les parties et gabarits valides selon engin, centre, date et acteur. C
 - CA-13b : même utilisateur rejoue un paquet identique : même résultat sans double effet ; charge différente avec même identifiant : conflit explicite.
 - CA-13c : perte réseau avant et après signature, fermeture/réouverture, stockage saturé, session expirée, déconnexion A puis connexion B : pas de perte silencieuse ni fuite ni réattribution à B. Brouillons et pièces soumis à politique V10.
 - CA-13d : états visibles et actions de reprise ; aucune fiche non reçue présentée comme reçue ; anomalie créée selon règle locale ; arbitrage tracé et fiche signée non modifiée.
+- CA-13e (v0.2) : une fiche avec le nombre de photos autorisé par V10 est enregistrée hors ligne sans erreur de quota ; la déconnexion efface ou rend illisibles pour le compte suivant les brouillons, la file d'envoi et les rejets du compte sortant (aujourd'hui en `localStorage` non purgé, audit A06).
 
 ### RF-14 — Inventaire, anomalies et maintenance (P1 ; A11, A14 ; V03, V09)
 Conserver stocks par mouvements, seuils, péremptions, consommations et anomalies. Prévenir les doubles mouvements, gérer corrections et rapprochement. Lier indisponibilités techniques datées aux prévisions et suivre les anomalies jusqu'à la clôture selon responsabilités approuvées.
@@ -123,7 +127,7 @@ Produire la feuille de garde publiée, main courante et passation à recevoir se
 
 ## 7. Pilotage et échanges
 
-### RF-18 — Cockpits et parcours par métier (P1 ; A12–A13, A20 ; V02, V09)
+### RF-18 — Cockpits et parcours par métier (P1 ; A12–A13, A20, v0.2 : A32–A33 ; V02, V09)
 Conserver le cockpit existant et fournir pour chaque profil des tâches, décisions et informations adaptées à sa responsabilité, état de fraîcheur et accès direct à la résolution. Un profil mixte doit pouvoir choisir le contexte de travail sans obtenir plus de droits. La navigation secondaire ne duplique pas les modules existants.
 - CA-18 : tests de parcours §6 de l'audit, sur mobile et desktop ; agent répond à une demande, chef traite un écart, matériel traite une anomalie, RH une échéance, formation une session, aptitude une décision ; aucune action non autorisée ; retour à la liste avec filtres et état.
 
@@ -139,11 +143,11 @@ Maintenir les graphiques et exports présents, définir KPI avec dénominateur, 
 Réutiliser les prévisualisations et validations existantes. Ajouter seulement les imports AGATT/Excel nécessaires (engins, gardes/historique) et un adaptateur Systel si formats et droits confirmés ; conserver origine, version, dédoublonnage, erreurs par ligne et réversibilité. Éviter les ressaisies et toute dépendance non contractuelle.
 - CA-21 : fichier réel anonymisé conforme ; erreurs avant validation ; répétition identique sans doublon ; modification concurrente après prévisualisation détectée ; import et export hors périmètre refusés ; extraction complète autorisée et réimport testés selon convention.
 
-### RF-22 — Notifications (P1 ; V05)
+### RF-22 — Notifications (P1 ; V05 ; v0.2 : A29, voir RF-27)
 Réutiliser canaux et préférences existants ; définir événement, destinataire, délai, priorité, retry et repli selon règles locales. Contenu minimal et lien autorisé, pas de secret ni de donnée médicale ; plafonds et coûts documentés.
 - CA-22 : double événement, provider indisponible, lien périmé, destinataire devenu inactif, opt-out lorsque applicable ; une notification logique, statut d'envoi fiable, alertes et reprise sans spam.
 
-### RF-23 — Paramétrage et extensibilité (P0/P1 ; A09, A14, A24–A25 ; V01–V04)
+### RF-23 — Paramétrage et extensibilité (P0/P1 ; A09, A14, A24–A25 ; v0.2 : A27, voir RF-25 ; V01–V04)
 Compléter le CRUD existant selon domaine : lecture, création, correction, désactivation/réactivation, suppression uniquement sans dépendance et si autorisée. Préserver les données historiques. Autoriser la duplication contrôlée de référentiels vers un nouveau CIS, sans copier personnes, secrets ou historiques par défaut. Les paramètres locaux sont datés, leur propriétaire et portée explicites.
 - CA-23 : CIS B créé par configuration sans patch, données A invisibles par défaut ; mêmes libellés locaux autorisés si modèle le permet ; pas de modification historique ; aucun type partagé modifiable par rôle local non délégué ; une modification de règle identifie les éléments impactés avant publication.
 
@@ -184,3 +188,50 @@ Les objectifs suivants sont ceux du `spec.md` (cibles à confirmer, non mesures 
 | O7 nouveau CIS en <1 jour par config | répétition chronométrée sur environnement de recette, aucun changement de code, contrôle des données copiées |
 
 Validation conjointe : un représentant du centre confirme chaque scénario de son métier, le responsable produit arbitre V01–V10 avec les autorités concernées, TUS maintient les tests et les preuves. L'acceptation de ces exigences ne prouve pas l'acceptation du logiciel.
+
+## 10. Compléments v0.2
+
+Ces exigences découlent de constats exécutés ou lus dans le code (audit A26–A38). Elles n'introduisent aucune règle métier : là où une valeur est en jeu, elle est renvoyée à une validation (V01–V12).
+
+### RF-25 — Valeurs par défaut visibles et paramètres datés (P0 ; A24, A27 ; V04, V05)
+Toute valeur qui influence une décision (repos minimal, plafond glissant, écart d'équité, jours fériés locaux, date limite de saisie des disponibilités, délai de confirmation, relance, horizon et anticipation POJ, délai de rapport, seuils d'échéance, heures FMPA) est inventoriée avec sa source : « valeur technique par défaut, non validée » ou « validée par <autorité> le <date> ». L'autorité désignée par V01 peut consulter et dater une nouvelle valeur depuis l'application, sans administration Django. Le calcul utilise la valeur en vigueur à la date concernée.
+- CA-25a : l'inventaire liste chaque clé de `planning/regles.py::DEFAUTS` et les constantes équivalentes des autres modules ; aucune valeur n'est appliquée sans y figurer.
+- CA-25b : tant qu'une valeur n'est pas validée, les écrans qui en dépendent le signalent au chef de centre (une seule mention, pas une alerte par agent).
+- CA-25c : une nouvelle valeur datée ne modifie ni les plannings publiés ni les historiques antérieurs à sa date d'effet ; le changement est journalisé avec auteur et motif.
+- CA-25d : un rôle local sans délégation ne peut pas modifier une valeur de portée SDIS (lien RF-23, A09).
+
+### RF-26 — Natures d'intervention validées (P1 ; A28 ; V06, V07)
+La liste des natures (et sous-natures éventuelles) utilisée dans le registre et les rapports est celle validée pour le SDIS 973, avec la correspondance Systel si V07 la fournit. Les champs demandés par nature découlent de cette validation.
+- CA-26 : la liste en vigueur est documentée avec sa source ; une intervention ancienne garde sa nature d'origine si la liste change ; aucun champ obligatoire n'est imposé par une nature sans validation.
+- Décision d'implémentation (référentiel modifiable ou énumération figée) prise après V06, pas avant.
+
+### RF-27 — SMS opérationnel et liens protégés (P1 ; A29 ; V05, V12)
+Le repli SMS prévu par la spec n'est considéré disponible qu'avec un fournisseur réel, autorisé et budgété, couvrant les numéros de Guyane. Aucun lien signé, code ou numéro complet n'apparaît dans les journaux applicatifs, quel que soit le fournisseur (console comprise).
+- CA-27a : envoi réel vers un numéro de test guyanais, statut d'envoi remonté, échec du fournisseur tracé sans renvoi en boucle.
+- CA-27b : en environnement de développement, le fournisseur console masque les liens et les numéros.
+- CA-27c : la notification push est éprouvée contre au moins deux services push de navigateurs réels (spec 14.1) ; le code cryptographique interne est relu ou remplacé par une bibliothèque maintenue (décision ADR).
+
+### RF-28 — Espace du chef de garde et alertes utiles (P1 ; A32, A33 ; V02, V05, V06)
+Le chef de garde dispose d'un point d'entrée centré sur la garde en cours et la relève : équipe de garde et confirmations, couverture POJ du jour, vérifications attendues et reçues, anomalies ouvertes, main courante, passation à émettre ou recevoir. Ses informations personnelles d'agent restent accessibles sans occuper son écran de travail. Les alertes de chaque cockpit ne signalent que ce qui appelle une action d'un responsable identifié.
+- CA-28a : depuis l'accueil, un chef de garde atteint la passation, la main courante et les vérifications du jour en un geste, sans connaître l'organisation des modules.
+- CA-28b : le titre de l'espace reflète le rôle exercé dans la garde, et non le seul poste d'armement tenu.
+- CA-28c : une alerte qui concerne tous les agents (ex. FMPA « 0 h sur 12 h » partout) est agrégée en un constat de configuration ou de données pour le chef de centre, pas répétée par agent.
+- CA-28d : contenu et ordre validés avec au moins un chef de garde de Matoury (V02) ; aucune information non autorisée par son rôle.
+
+### RF-29 — Correction des absences, titres et engagements (P1 ; A35 ; V02)
+Une absence, un titre ou un engagement saisi par erreur peut être corrigé, annulé ou terminé par anticipation par un rôle autorisé, avec motif et historique ; les effets sur le planning et les prévisions sont recalculés.
+- CA-29 : absence annulée → l'agent redevient proposable sur la période ; titre corrigé → éligibilité recalculée à la date ; l'état antérieur reste consultable dans l'historique ; un agent ne peut pas annuler une absence posée par un autre rôle sauf règle V02.
+
+### RF-30 — Parc réel et armement en personnels par type (P1 ; A38 ; V02, V04, V11)
+Le parc de recette reflète le parc réel du CIS (types, identifiants, disponibilité), et chaque type engagé au POJ a une composition d'équipage validée (postes, compétences, nombre). Les fiches de dotation matérielle ne servent jamais de source pour l'armement en personnels.
+- CA-30a : VSAV HR, FPT SR, CCFM et VID ont soit des postes validés, soit une décision explicite « hors POJ » ; l'alias FPT SR → FPT et CCFM → CCF (D10) est confirmé ou remplacé.
+- CA-30b : un jeu de recette anonymisé reprenant ce parc permet de rejouer les parcours de l'audit § 6.
+
+| ID | Priorité | Exigence / critère mesurable |
+|---|---|---|
+| RNF-14 | P0 | Déterminisme des tests (A26) : aucun test ne dépend de l'heure ou de la date réelles. La suite passe à l'identique avec une horloge simulée à 00 h 30, 07 h 29, 12 h 00 et 23 h 59 heure de Cayenne, ainsi qu'un 31 décembre et un 1er du mois. |
+| RNF-15 | P0 | Branche principale verte (A37) : `ruff check`, `ruff format --check`, `makemigrations --check`, `pytest` et build Docker passent sur chaque commit de `main` ; une PR qui casse l'un d'eux n'est pas fusionnée. Les budgets de requêtes existants restent des seuils : on corrige la cause, on ne relève pas le budget sans justification écrite. |
+| RNF-16 | P0 | Secrets et démonstration (A34 ; V12) : aucun mot de passe, même de démonstration, dans le dépôt ou le README ; `donnees_demo` refuse de s'exécuter hors environnement explicitement marqué « démonstration » ; visibilité du dépôt décidée par le porteur. |
+| RNF-17 | P1 | Isolement en base (A30) : avant l'ouverture d'un second centre, une décision écrite (ADR-10) retient la Row-Level Security PostgreSQL prévue par la spec 17.2, ou justifie son remplacement par la matrice d'étanchéité applicative, avec accord DSI. |
+| RNF-09 bis | P2 | Documentation (A36) : README aligné sur l'état réel (interface sobre, modules livrés, comptes de démo sans secret) ; `spec.md` distingue les exigences multi-SDIS génériques de celles validées pour Matoury (ex. changement d'heure sans objet à Cayenne). |
+
