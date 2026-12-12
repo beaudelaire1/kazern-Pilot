@@ -92,20 +92,37 @@ kazern/personnel/  fiche agent, aptitude, absences, documents chiffrés, échéa
 kazern/competences/ référentiel, états calculés, moteur d'éligibilité (fonction pure)
 kazern/materiel/   parc engins, disponibilité technique, dotations, stocks par mouvements, anomalies
 kazern/verifications/ gabarits versionnés, planification, saisie hors ligne et synchronisation idempotente
-kazern/planning/   créneaux, cycles, disponibilités, génération déterministe, échanges, PDF, ICS
-assets/kazern.css  source Tailwind : jetons de la charte + composants glassmorphism
+kazern/planning/   créneaux, cycles, disponibilités, génération déterministe, échanges, garde du jour, POJ, PDF, ICS
+kazern/registre/   interventions, rapports par engin et corrections versionnées, main courante, passation
+kazern/documents/  notes de service, courriers, attestations : gabarits, circuit de signature, PDF
+kazern/rh/         visites médicales, aptitude SSSM, formations, habillement, dossiers
+kazern/notifications/ courriel, push, SMS (console seulement tant qu'aucun fournisseur n'est retenu)
+kazern/statistiques/ indicateurs et exports XLSX
+kazern/echanges/   imports et exports Excel
+kazern/parametrage/ référentiels du centre (engins, postes, articles, gabarits…)
+assets/kazern.css  source Tailwind : jetons de la charte et composants
+docs/specs/        audit, exigences, conception et feuille de route (tasks.md) ; valeurs par défaut
 templates/         gabarits Django + htmx
 static/            JS natif, htmx, polices et icônes auto-hébergées
 ```
 
 Règles de code (spec 21.2) : logique métier dans `services.py`, lectures filtrées dans
-`selectors.py`, vues fines, chaque fonctionnalité livrée avec ses tests. Les applications
-suivantes (`personnel`, `competences`, `planning`…) arrivent avec leurs incréments (spec 23).
+`selectors.py`, vues fines, chaque fonctionnalité livrée avec ses tests.
+
+## État réel et validations
+
+Une fonction présente et testée n'est pas pour autant validée par le centre de Matoury. L'état
+vérifié de chaque domaine, les constats d'audit et la feuille de route sont dans
+[`docs/specs/`](docs/specs/) (`tasks.md` : `[v]` vérifié techniquement, `[*]` partiel, `[-]` à faire).
+Les valeurs appliquées par défaut (repos, plafond, date limite des disponibilités, délais de
+confirmation…) ne sont pas validées : leur liste est dans
+[`docs/specs/valeurs-par-defaut.md`](docs/specs/valeurs-par-defaut.md) et
+`python manage.py valeurs_par_defaut` la régénère.
 
 ## Interface
 
-Glassmorphism sur toute l'interface : panneaux translucides floutés posés sur un décor de
-lueurs fixes, aux couleurs de la charte (rouge feu, nuit, marine, jaune haute visibilité).
+Panneaux translucides (classe `verre`) posés sur un décor fixe, aux couleurs de la charte
+(rouge feu, nuit, marine, jaune haute visibilité).
 Le style reste au service de la lecture : contrastes testés automatiquement, repli opaque
 si le navigateur ne gère pas le flou ou si l'utilisateur réduit la transparence, aucune
 animation décorative, cibles tactiles de 48 px, mode clair, sombre ou automatique.
