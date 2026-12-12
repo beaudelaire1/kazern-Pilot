@@ -638,6 +638,7 @@ def disponibilites(request):
             )
             jour += timedelta(days=1)
         semaines.append(semaine)
+    aujourdhui = _dispos_du_jour(agent, cis, modeles, maintenant)
     limite = services.date_limite_disponibilites(cis, mois)
     # Après la date limite, on peut encore se déclarer disponible pour ce qui n'est pas terminé (12/12).
     tardive = not ouverte and mois + relativedelta(months=1) > timezone.localdate()
@@ -671,8 +672,40 @@ def disponibilites(request):
             "plages": plages,
             "types_plage": services.TYPES_PLAGE,
             "releve": services.heure_releve(cis),
+            "aujourdhui": aujourdhui,
+            "jour_aujourdhui": timezone.localdate(),
+            "jour_min_plage": max(mois, timezone.localdate()),
         },
     )
+
+
+def _dispos_du_jour(agent, cis, modeles, maintenant) -> list[dict]:
+    """Gardes d'hier et d'aujourd'hui pas encore terminées, quel que soit le mois affiché (demande du 12/12).
+
+    Le sapeur se déclare libre « en cas de besoin » sans devoir revenir au mois en cours dans la grille.
+    """
+    from kazern.core.temps import periode_creneau
+
+    aujourd_hui = timezone.localdate(maintenant)
+    jours = (aujourd_hui - timedelta(days=1), aujourd_hui)
+    deja = set(
+        Disponibilite.objects.filter(
+            agent=agent, cis=cis, nature="garde", modele__isnull=False, jour__in=jours
+        ).values_list("modele_id", "jour")
+    )
+    cases = []
+    for jour in jours:
+        ouverte = services.saisie_ouverte(cis, jour.replace(day=1))
+        for modele in modeles:
+            if modele.jours[jour.weekday()] != "1":
+                continue
+            debut, fin = periode_creneau(jour, modele.heure_debut, timedelta(hours=modele.duree_heures))
+            if fin <= maintenant:
+                continue
+            case = _case_dispo(modele, jour, (modele.pk, jour) in deja, ouverte, maintenant)
+            case.update(jour=jour, debut=debut, fin=fin, en_cours=debut <= maintenant)
+            cases.append(case)
+    return cases
 
 
 @login_required
