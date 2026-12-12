@@ -56,8 +56,11 @@ def _cis_par_defaut(agent, cis_ids) -> int | None:
     affectes = affectations.values_list("cis_id", flat=True)
     garde = (
         AffectationGarde.objects.filter(
-            agent=agent, debut__lte=maintenant, fin__gt=maintenant,
-            creneau__planning__etat="publie", creneau__planning__cis_id__in=affectes,
+            agent=agent,
+            debut__lte=maintenant,
+            fin__gt=maintenant,
+            creneau__planning__etat="publie",
+            creneau__planning__cis_id__in=affectes,
         )
         .order_by("debut", "pk")
         .values_list("creneau__planning__cis_id", flat=True)

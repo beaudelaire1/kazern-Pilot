@@ -52,6 +52,7 @@ def _verifier_centre_principal(ctx, agent, cis_id):
     if principales.exclude(cis_id=cis_id).exists():
         raise ValueError("Changement de centre principal : utilisez la procédure RH dédiée")
 
+
 LIBELLES_ACTIONS = {CREER: "Création", MAJ: "Mise à jour", REJET: "Rejetée"}
 
 

@@ -18,9 +18,9 @@ ROLES_VOIR_APTITUDE = (Role.REFERENT_APTITUDE, Role.GESTIONNAIRE_RH, Role.CHEF_C
 
 def affectations_en_cours(a_la_date: date | None = None) -> Q:
     jour = a_la_date or timezone.localdate()
-    return Q(affectations__debut__lte=jour, affectations__cis__actif=True, affectations__cis__groupement__actif=True) & (
-        Q(affectations__fin__isnull=True) | Q(affectations__fin__gte=jour)
-    )
+    return Q(
+        affectations__debut__lte=jour, affectations__cis__actif=True, affectations__cis__groupement__actif=True
+    ) & (Q(affectations__fin__isnull=True) | Q(affectations__fin__gte=jour))
 
 
 def agents_du_cis(cis_ids, a_la_date: date | None = None) -> QuerySet[Agent]:
