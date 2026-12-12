@@ -251,7 +251,13 @@ def engin_direct(request, pk):
     if gabarit is None:
         messages.error(request, f"Aucune fiche de vérification publiée pour les {engin.type}.")
         return redirect("verifications:a_faire")
-    return _rendre_saisie(request, engin=engin, version=gabarit.version_publiee())
+    version = gabarit.version_publiee()
+    ponctuelle = Fiche(cis=engin.cis, engin=engin, version=version)
+    autorisation = droit(request, ponctuelle)
+    if not autorisation:
+        messages.error(request, autorisation.motif)
+        return redirect("materiel:engin", pk=engin.pk)
+    return _rendre_saisie(request, engin=engin, version=version)
 
 
 @login_required
@@ -265,9 +271,14 @@ def apres_intervention(request, pk):
         messages.error(request, f"Vérification du {engin} impossible. {autorisation.motif}")
         return redirect("materiel:engin", pk=engin.pk)
     try:
-        fiche = services.fiche_ponctuelle(
-            engin, gabarit=services.gabarit_pour(engin, Periodicite.APRES_INTERVENTION), par=request.user
-        )
+        gabarit = services.gabarit_pour(engin, Periodicite.APRES_INTERVENTION)
+        if gabarit is None:
+            raise ValidationError("Aucun gabarit publié pour ce type d'engin.")
+        ponctuelle = Fiche(cis=engin.cis, engin=engin, version=gabarit.version_publiee())
+        autorisation = droit(request, ponctuelle)
+        if not autorisation:
+            raise ValidationError(autorisation.motif)
+        fiche = services.fiche_ponctuelle(engin, gabarit=gabarit, par=request.user)
     except ValidationError as erreur:
         messages.error(request, " ".join(erreur.messages))
         return redirect("materiel:engin", pk=engin.pk)

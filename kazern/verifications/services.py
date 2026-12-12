@@ -277,7 +277,11 @@ def garde_de_l_agent(agent, cis_id: int, instant: datetime | None = None) -> Cre
     ids = [c.pk for c in creneaux_en_cours(cis_id, instant)]
     if not ids:
         return None
-    affectation = AffectationGarde.objects.filter(agent=agent, creneau_id__in=ids).select_related("creneau").first()
+    affectation = (
+        AffectationGarde.objects.filter(agent=agent, creneau_id__in=ids, debut__lte=instant, fin__gt=instant)
+        .select_related("creneau")
+        .first()
+    )
     return affectation.creneau if affectation else None
 
 
@@ -297,9 +301,7 @@ def postes_qualifiants(type_engin_id: int, fonction: str, postes: list | None = 
         )
     voulues = FONCTIONS_QUALIFIANTES.get(fonction)
     if voulues:
-        retenus = [p for p in postes if p.fonction in voulues]
-        # Un type sans poste de cette fonction (ex. pas de conducteur défini) : tous ses postes qualifient.
-        return retenus or postes
+        return [p for p in postes if p.fonction in voulues]
     return postes
 
 
@@ -347,7 +349,7 @@ def droit_de_saisie(
         memo[cle_postes] = par_type
     postes = list(postes_qualifiants(engin.type_id, fonction, memo[cle_postes].get(engin.type_id, [])))
     if not postes:
-        return DroitSaisie(True)
+        return DroitSaisie(False, "Aucun poste qualifiant n'est défini pour cette partie de l'engin.")
     cle_contexte = ("contexte", agent.pk)
     if cle_contexte not in memo:
         memo[cle_contexte] = (charger_regles(agent.sdis_id), charger_contextes([agent.id], instant, instant)[agent.id])
@@ -518,15 +520,20 @@ def fiche_ponctuelle(engin: Engin, *, gabarit: Gabarit | None = None, par=None, 
     version = gabarit.version_publiee()
     maintenant = timezone.now()
     agent = getattr(par, "agent", None) if par is not None else None
-    return Fiche.objects.create(
+    if version is None:
+        raise ValidationError("Aucun gabarit publié pour ce type d'engin.")
+    fiche = Fiche(
         version=version,
         cis=engin.cis,
         engin=engin,
         prevue_le=timezone.localdate(),
         echeance=maintenant + timedelta(hours=2),
         assignee_a=agent,
-        attendus=attendus(version, engin),
     )
+    _verifier_gabarit(version, fiche, nouvelle=True)
+    fiche.attendus = attendus(version, engin)
+    fiche.save()
+    return fiche
 
 
 def gabarit_pour(engin: Engin, periodicite: str | None = None) -> Gabarit | None:
@@ -685,17 +692,24 @@ def _autoriser_saisie(fiche, par, peut_saisir):
 
 def _verifier_gabarit(version, fiche, *, nouvelle=False):
     gabarit = version.gabarit
+    type_incompatible = gabarit.type_engin_id is not None and (
+        not fiche.engin_id or gabarit.type_engin_id != fiche.engin.type_id
+    )
+    if nouvelle:
+        derniere = gabarit.version_publiee()
+        if (
+            not gabarit.actif
+            or not fiche.engin_id
+            or gabarit.type_engin_id != fiche.engin.type_id
+            or derniere is None
+            or derniere.pk != version.pk
+        ):
+            raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
     if (
         gabarit.sdis_id != fiche.cis.groupement.sdis_id
         or gabarit.cis_id not in (None, fiche.cis_id)
         or (fiche.engin_id and fiche.engin.cis_id != fiche.cis_id)
-        or (gabarit.type_engin_id is not None and (
-            not fiche.engin_id or gabarit.type_engin_id != fiche.engin.type_id
-        ))
-        or (nouvelle and (
-            not gabarit.actif or gabarit.type_engin_id != fiche.engin.type_id
-            or gabarit.version_publiee().pk != version.pk
-        ))
+        or type_incompatible
     ):
         raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
 
@@ -919,14 +933,14 @@ def arbitrer(conflit: Conflit, decision: str, par) -> Conflit:
     """Le chef garde la fiche signée (la saisie est écartée) ou l'enregistre comme fiche distincte."""
     conflit = Conflit.objects.select_for_update(of=("self",)).get(pk=conflit.pk)
     if not a_role(par, (Role.CHEF_GARDE, Role.REFERENT_MATERIEL, Role.ADMINISTRATEUR), conflit.fiche.cis_id):
-        # Le chef de centre est autorisé à arbitrer dans le service uniquement sur son propre CIS.
-        if not a_role(par, (Role.CHEF_CENTRE,), conflit.fiche.cis_id):
-            raise ValidationError("Arbitrage hors périmètre.")
+        raise ValidationError("Arbitrage hors périmètre.")
     if conflit.statut != Conflit.Statut.A_ARBITRER:
         raise ValidationError("Ce conflit est déjà arbitré.")
     if decision == Conflit.Statut.AJOUTEE:
         origine = conflit.fiche
         donnees = dict(conflit.donnees)
+        if str(donnees.get("version")) != str(origine.version_id):
+            raise ValidationError("La version de la saisie diffère de la fiche : arbitrage manuel nécessaire.")
         copie = Fiche.objects.create(
             version=origine.version,
             cis=origine.cis,

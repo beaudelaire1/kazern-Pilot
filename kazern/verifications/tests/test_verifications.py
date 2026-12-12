@@ -447,3 +447,51 @@ def test_conflit_rejeu_et_arbitrage_conservent_la_cle(base, fabrique, org):
     assert Fiche.objects.count() == 2
     assert Conflit.objects.count() == 1
     assert Anomalie.objects.count() == 1
+
+
+
+@pytest.mark.django_db(transaction=True)
+def test_rejeu_concurrent_ponctuel_ne_cree_qu_une_fiche(base):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.contrib.auth import get_user_model
+    from django.db import connections
+
+    fiche = Fiche(uid=uuid.uuid4(), version=base["gabarit"].version_publiee(), engin=base["engin"])
+    donnees = _payload(fiche, feux={"etat": "nok"}) | {"engin": base["engin"].pk}
+    compte_id = base["u_agres"].pk
+    barriere = Barrier(2, timeout=15)
+
+    def envoyer():
+        try:
+            utilisateur = get_user_model().objects.get(pk=compte_id)
+            barriere.wait()
+            return _sync(donnees, utilisateur).etat
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a, b = pool.submit(envoyer), pool.submit(envoyer)
+        assert sorted([a.result(timeout=30), b.result(timeout=30)]) == ["deja", "enregistree"]
+    assert Fiche.objects.count() == 1
+    assert Anomalie.objects.count() == 1
+    assert not Conflit.objects.exists()
+
+
+def test_rejeu_historique_sans_empreinte_refuse(base):
+    fiche = services.fiche_ponctuelle(base["engin"], gabarit=base["gabarit"])
+    donnees = _payload(fiche)
+    _sync(donnees, base["u_agres"])
+    Fiche.objects.filter(pk=fiche.pk).update(empreinte_saisie="")
+    with pytest.raises(ValidationError):
+        _sync(donnees, base["u_agres"])
+
+
+def test_fiche_annulee_pas_de_conflit(base):
+    fiche = services.fiche_ponctuelle(base["engin"], gabarit=base["gabarit"])
+    fiche.statut = Fiche.Statut.ANNULEE
+    fiche.save(update_fields=["statut"])
+    with pytest.raises(ValidationError):
+        _sync(_payload(fiche), base["u_agres"])
+    assert not Conflit.objects.exists()
