@@ -23,18 +23,21 @@ def _habilitations(utilisateur):
     # Mémoïsation limitée à l'objet utilisateur, donc à la requête : `request.user` est rechargé
     # à chaque requête, une révocation s'applique dès la suivante (ADR-12). Clé datée : une
     # habilitation qui expire à minuit n'est pas resservie le lendemain par un objet de longue durée.
+    return _memo(utilisateur, jour)[0]
+
+
+def _memo(utilisateur, jour):
+    """(habilitations du jour, CIS accessibles déjà calculés par jeu de rôles) — portés par l'objet utilisateur."""
     cache = getattr(utilisateur, "_cache_habilitations", None)
     if cache is None or cache[0] != jour:
-        cache = (
-            jour,
-            list(
-                Habilitation.objects.filter(utilisateur=utilisateur, debut__lte=jour)
-                .filter(Q(fin__isnull=True) | Q(fin__gte=jour))
-                .filter(Q(cis__isnull=True) | Q(cis__actif=True, cis__groupement__actif=True))
-                .filter(Q(groupement__isnull=True) | Q(groupement__actif=True))
-                .select_related("groupement", "cis__groupement")
-            ),
+        habilitations = list(
+            Habilitation.objects.filter(utilisateur=utilisateur, debut__lte=jour)
+            .filter(Q(fin__isnull=True) | Q(fin__gte=jour))
+            .filter(Q(cis__isnull=True) | Q(cis__actif=True, cis__groupement__actif=True))
+            .filter(Q(groupement__isnull=True) | Q(groupement__actif=True))
+            .select_related("groupement", "cis__groupement")
         )
+        cache = (jour, (habilitations, {}))
         utilisateur._cache_habilitations = cache
     return cache[1]
 
@@ -73,11 +76,18 @@ def acces_verifications(utilisateur) -> bool:
 
 def cis_accessibles(utilisateur, roles: Iterable[str] | None = None) -> set[int]:
     """Identifiants des CIS où l'utilisateur détient au moins un des `roles` (tous si None)."""
-    from kazern.organisation.models import CIS
-
     if not _compte_actif(utilisateur):
         return set()
-    roles = set(roles) if roles is not None else None
+    roles = frozenset(roles) if roles is not None else None
+    deja = _memo(utilisateur, timezone.localdate())[1]
+    if roles not in deja:
+        deja[roles] = _calculer_cis_accessibles(utilisateur, roles)
+    return set(deja[roles])
+
+
+def _calculer_cis_accessibles(utilisateur, roles: frozenset[str] | None) -> set[int]:
+    from kazern.organisation.models import CIS
+
     actifs = CIS.objects.filter(actif=True, groupement__actif=True)
     if getattr(utilisateur, "is_superuser", False) and (roles is None or Role.ADMINISTRATEUR in roles):
         return set(actifs.values_list("id", flat=True))
