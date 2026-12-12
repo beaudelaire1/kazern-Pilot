@@ -40,6 +40,8 @@ def droit(request, objet, cache: dict | None = None) -> services.DroitSaisie:
 
     `cache` évite de réévaluer l'éligibilité pour chaque fiche d'une même partie d'un même type d'engin.
     """
+    if objet.cis_id not in _cis_lisibles(request):
+        return services.DroitSaisie(False, "Centre hors périmètre.")
     if isinstance(objet, Fiche):
         engin, fonction = objet.engin, objet.fonction
     else:

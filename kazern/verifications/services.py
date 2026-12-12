@@ -14,6 +14,8 @@ from __future__ import annotations
 import base64
 import binascii
 import copy
+import hashlib
+import json
 import secrets
 import uuid
 from dataclasses import dataclass, field
@@ -22,7 +24,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Max, Q
 from django.urls import reverse
 from django.utils import timezone
@@ -30,6 +32,8 @@ from django.utils.dateparse import parse_datetime
 
 from kazern.audit.models import EvenementAudit
 from kazern.audit.services import journaliser
+from kazern.comptes.models import Role
+from kazern.comptes.perimetre import a_role, cis_accessibles
 from kazern.core.temps import instant_local
 from kazern.materiel import services as materiel
 from kazern.materiel.models import Anomalie, Engin, Fonction, StatutEngin
@@ -652,58 +656,104 @@ def _instant(valeur) -> datetime | None:
     return instant
 
 
+def _empreinte_saisie(donnees: dict) -> str:
+    """Empreinte du contenu reçu, indépendante de l'ordre des clés JSON."""
+    try:
+        contenu = json.dumps(donnees, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError("Données de saisie invalides.") from exc
+    return hashlib.sha256(contenu.encode("utf-8")).hexdigest()
+
+
+def _verrouiller_saisie(saisie, uid):
+    """Sérialise les UUID même lorsqu'aucune fiche n'existe encore (PostgreSQL)."""
+    cles = sorted(
+        {
+            int.from_bytes(hashlib.sha256(f"kp:{genre}:{valeur}".encode()).digest()[:8], "big", signed=True)
+            for genre, valeur in (("saisie", saisie), ("fiche", uid))
+        }
+    )
+    with connection.cursor() as curseur:
+        for cle in cles:
+            curseur.execute("SELECT pg_advisory_xact_lock(%s)", [cle])
+
+
+def _autoriser_saisie(fiche, par, peut_saisir):
+    if fiche.cis_id not in cis_accessibles(par) or not peut_saisir(fiche):
+        raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
+
+
+def _verifier_gabarit(version, fiche, *, nouvelle=False):
+    gabarit = version.gabarit
+    if (
+        gabarit.sdis_id != fiche.cis.groupement.sdis_id
+        or gabarit.cis_id not in (None, fiche.cis_id)
+        or (fiche.engin_id and fiche.engin.cis_id != fiche.cis_id)
+        or (gabarit.type_engin_id is not None and (
+            not fiche.engin_id or gabarit.type_engin_id != fiche.engin.type_id
+        ))
+        or (nouvelle and (
+            not gabarit.actif or gabarit.type_engin_id != fiche.engin.type_id
+            or gabarit.version_publiee().pk != version.pk
+        ))
+    ):
+        raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
+
+
 @transaction.atomic
 def synchroniser(donnees: dict, par, *, peut_saisir) -> ResultatSynchro:
-    """Applique une saisie envoyée par le téléphone. `peut_saisir(fiche_ou_engin)` contrôle le périmètre."""
+    """Autorise chaque réception avant toute réponse, même en cas de rejeu."""
     try:
         saisie = uuid.UUID(str(donnees.get("saisie")))
         uid = uuid.UUID(str(donnees.get("fiche")))
-    except ValueError as exc:
+        version_id = int(donnees.get("version"))
+        engin_id = int(donnees["engin"]) if donnees.get("engin") is not None else None
+    except (ValueError, TypeError, OverflowError) as exc:
         raise ValidationError("Identifiants de saisie invalides.") from exc
 
+    empreinte = _empreinte_saisie(donnees)
+    _verrouiller_saisie(saisie, uid)
     deja = Fiche.objects.filter(saisie_uid=saisie).first()
-    if deja:
-        return ResultatSynchro("deja", deja)
     conflit = Conflit.objects.filter(saisie_uid=saisie).select_related("fiche").first()
-    if conflit:
-        return ResultatSynchro("conflit", conflit.fiche)
+    if deja is not None or conflit is not None:
+        cible = deja if deja is not None else conflit.fiche
+        auteur_id = deja.auteur_id if deja is not None else conflit.auteur_id
+        _autoriser_saisie(cible, par, peut_saisir)
+        if auteur_id != par.pk or cible.uid != uid:
+            raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
+        ancienne = deja.empreinte_saisie if deja is not None else _empreinte_saisie(conflit.donnees)
+        if not ancienne or ancienne != empreinte:
+            raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
+        return ResultatSynchro("deja" if deja is not None else "conflit", cible)
 
-    version = VersionGabarit.objects.filter(pk=donnees.get("version"), publiee_le__isnull=False).first()
+    version = VersionGabarit.objects.select_related("gabarit").filter(
+        pk=version_id, publiee_le__isnull=False
+    ).first()
     if version is None:
-        raise ValidationError("Version de gabarit inconnue.")
+        raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
     fiche = Fiche.objects.select_for_update(of=("self",)).filter(uid=uid).order_by().first()
-    if fiche is None:
-        engin = Engin.objects.select_related("cis__groupement").filter(pk=donnees.get("engin")).first()
-        if engin is None or not peut_saisir(engin):
-            raise ValidationError("Engin inconnu ou hors de votre périmètre.")
+    nouvelle = fiche is None
+    if nouvelle:
+        engin = Engin.objects.select_related("cis__groupement", "type").filter(pk=engin_id).first()
+        if engin is None:
+            raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
         fiche = Fiche(
             uid=uid,
             version=version,
             cis=engin.cis,
             engin=engin,
             prevue_le=timezone.localdate(),
-            attendus=attendus(version, engin),
+            attendus={},
         )
-    elif not peut_saisir(fiche):
-        raise ValidationError("Fiche hors de votre périmètre.")
-    elif fiche.statut != Fiche.Statut.A_FAIRE:
-        conflit = Conflit.objects.create(fiche=fiche, saisie_uid=saisie, donnees=donnees, auteur=par)
-        notifier(
-            materiel.chefs_de_garde(fiche.cis),
-            "Vérification en double à arbitrer",
-            f"{fiche} a reçu une seconde saisie alors qu'elle était déjà signée.",
-            categorie="verification",
-            lien=reverse("verifications:conflits") + f"?cis={fiche.cis_id}",
-            cle_unicite=f"conflit:{conflit.pk}",
-            push=False,
-            cis=fiche.cis,
-        )
-        return ResultatSynchro("conflit", fiche)
-
-    if version.gabarit_id != fiche.version.gabarit_id:
-        raise ValidationError("Le gabarit ne correspond pas à la fiche.")
-    if version.pk != fiche.version_id:
-        fiche.version = version
+    _autoriser_saisie(fiche, par, peut_saisir)
+    _verifier_gabarit(version, fiche, nouvelle=nouvelle)
+    if (
+        version.pk != fiche.version_id
+        or ("engin" in donnees and engin_id != fiche.engin_id)
+        or fiche.statut == Fiche.Statut.ANNULEE
+    ):
+        raise ValidationError("Saisie inconnue, non autorisée ou incompatible.")
+    if nouvelle:
         fiche.attendus = attendus(version, fiche.engin)
 
     reponses = donnees.get("reponses") or {}
@@ -722,8 +772,23 @@ def synchroniser(donnees: dict, par, *, peut_saisir) -> ResultatSynchro:
     if signature is None:
         raise ValidationError("La fiche doit être signée.")
 
+    if fiche.statut == Fiche.Statut.SIGNEE:
+        conflit = Conflit.objects.create(fiche=fiche, saisie_uid=saisie, donnees=donnees, auteur=par)
+        notifier(
+            materiel.chefs_de_garde(fiche.cis),
+            "Vérification en double à arbitrer",
+            f"{fiche} a reçu une seconde saisie alors qu'elle était déjà signée.",
+            categorie="verification",
+            lien=reverse("verifications:conflits") + f"?cis={fiche.cis_id}",
+            cle_unicite=f"conflit:{conflit.pk}",
+            push=False,
+            cis=fiche.cis,
+        )
+        return ResultatSynchro("conflit", fiche)
+
     maintenant = timezone.now()
     fiche.saisie_uid = saisie
+    fiche.empreinte_saisie = empreinte
     fiche.reponses = reponses
     fiche.auteur = par
     fiche.debut = _instant(donnees.get("debut")) or maintenant
@@ -852,6 +917,11 @@ def relancer(maintenant: datetime | None = None) -> int:
 @transaction.atomic
 def arbitrer(conflit: Conflit, decision: str, par) -> Conflit:
     """Le chef garde la fiche signée (la saisie est écartée) ou l'enregistre comme fiche distincte."""
+    conflit = Conflit.objects.select_for_update(of=("self",)).get(pk=conflit.pk)
+    if not a_role(par, (Role.CHEF_GARDE, Role.REFERENT_MATERIEL, Role.ADMINISTRATEUR), conflit.fiche.cis_id):
+        # Le chef de centre est autorisé à arbitrer dans le service uniquement sur son propre CIS.
+        if not a_role(par, (Role.CHEF_CENTRE,), conflit.fiche.cis_id):
+            raise ValidationError("Arbitrage hors périmètre.")
     if conflit.statut != Conflit.Statut.A_ARBITRER:
         raise ValidationError("Ce conflit est déjà arbitré.")
     if decision == Conflit.Statut.AJOUTEE:
@@ -864,13 +934,12 @@ def arbitrer(conflit: Conflit, decision: str, par) -> Conflit:
             prevue_le=origine.prevue_le,
             attendus=origine.attendus,
         )
-        donnees.update({"fiche": str(copie.uid), "saisie": str(conflit.saisie_uid), "version": origine.version_id})
-        Conflit.objects.filter(pk=conflit.pk).update(saisie_uid=uuid.uuid4())
-        synchroniser(donnees, conflit.auteur, peut_saisir=lambda _: True)
-        conflit.fiche_creee = copie
+        # La clé du conflit reste stable ; la fiche issue de l'arbitrage reçoit sa propre clé.
+        donnees.update({"fiche": str(copie.uid), "saisie": str(uuid.uuid4()), "version": origine.version_id})
+        resultat = synchroniser(donnees, conflit.auteur, peut_saisir=lambda _: True)
+        conflit.fiche_creee = resultat.fiche
     elif decision != Conflit.Statut.ECARTEE:
         raise ValidationError("Décision inconnue.")
-    conflit.refresh_from_db(fields=["saisie_uid"])
     conflit.statut = decision
     conflit.arbitre_par = par
     conflit.arbitre_le = timezone.now()

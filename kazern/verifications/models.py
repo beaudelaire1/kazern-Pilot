@@ -180,6 +180,7 @@ class Fiche(models.Model):
     attendus = models.JSONField(default=dict, help_text="Quantités attendues figées à la création")
     # Saisie
     saisie_uid = models.UUIDField(null=True, blank=True, unique=True, help_text="Identifiant client de la saisie")
+    empreinte_saisie = models.CharField(max_length=64, blank=True, default="", editable=False)
     reponses = models.JSONField(default=dict, blank=True)
     auteur = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
     debut = models.DateTimeField(null=True, blank=True)
