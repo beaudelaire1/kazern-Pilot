@@ -1,0 +1,11 @@
+{# Quantité attendue éditable en ligne (P10.3) : clic, saisie, Entrée ; enregistrement htmx avec retour visuel. #}
+<td class="chiffres cellule-quantite{% if enregistre %} cellule-quantite--ok{% elif erreur %} cellule-quantite--erreur{% endif %}" id="q{{ a.pk }}">
+  <form class="quantite-en-ligne" method="post" action="{% url 'materiel:arborescence_action' genre proprietaire.pk %}" hx-post="{% url 'materiel:arborescence_action' genre proprietaire.pk %}" hx-target="#q{{ a.pk }}" hx-swap="outerHTML" hx-trigger="change, submit">
+    {% csrf_token %}<input type="hidden" name="action" value="quantite"><input type="hidden" name="attendu" value="{{ a.pk }}">
+    <label class="sr-only" for="qte-{{ a.pk }}">Quantité attendue : {{ a.nom }}</label>
+    <input class="champ-quantite" id="qte-{{ a.pk }}" name="quantite" type="number" min="0" max="9999" inputmode="numeric" value="{{ a.quantite }}" required{% if erreur %} aria-invalid="true" aria-describedby="qerr-{{ a.pk }}"{% endif %}>
+    {% if enregistre %}<span class="quantite-statut" role="status">Enregistré</span>{% endif %}
+    {% if erreur %}<span class="quantite-statut quantite-statut--erreur" id="qerr-{{ a.pk }}" role="alert">{{ erreur }}</span>{% endif %}
+    {% if a.quantite == 0 %}<span class="texte-doux quantite-non-dote">non doté</span>{% endif %}
+  </form>
+</td>

@@ -1,6 +1,7 @@
 {% load kazern %}{% with c=noeud.compartiment %}
-<li class="noeud" role="treeitem" aria-expanded="true" aria-level="{{ noeud.niveau|add:1 }}" id="c{{ c.pk }}">
+<li class="noeud" role="treeitem" aria-expanded="true" data-noeud data-recherche="{{ c.libelle|lower }}" aria-level="{{ noeud.niveau|add:1 }}" id="c{{ c.pk }}">
   <div class="noeud-entete">
+    <button class="bouton-icone noeud-bascule" type="button" aria-label="Replier ou déplier {{ c.libelle }}" data-bascule-noeud>{% icone "chevron" %}</button>
     {% if c.photo_id %}<img class="vignette-materiel" src="{% url 'materiel:photo' c.photo_id %}" alt="Photo : {{ c.libelle }}" loading="lazy" width="56" height="56">{% endif %}
     <strong class="noeud-titre">{{ c.libelle }}</strong>
     {% if noeud.niveau == 0 %}<span class="puce puce--partie-{{ c.partie }}">{{ c.get_partie_display }}</span>{% endif %}
@@ -40,18 +41,19 @@
   {% if noeud.attendus or modifiable %}
   <table class="table attendus">
     <caption class="sr-only">Matériel attendu : {{ c.libelle }}</caption>
-    <thead><tr><th scope="col">Matériel</th><th scope="col" class="chiffres">Qté</th><th scope="col">Contrôles</th>{% if modifiable %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
-    <tbody>
+    <thead><tr>{% if modifiable %}<th scope="col" class="poignee"><span class="sr-only">Glisser pour réordonner</span></th>{% endif %}<th scope="col">Matériel</th><th scope="col" class="chiffres">Qté</th><th scope="col" class="col-controles">Contrôles</th>{% if modifiable %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+    <tbody{% if modifiable %} data-glisser data-compartiment="{{ c.pk }}" data-url="{{ request.path }}action/"{% endif %}>
     {% for a in noeud.attendus %}
-      <tr id="a{{ a.pk }}">
+      <tr id="a{{ a.pk }}" data-ligne="{{ a.pk }}" data-recherche="{{ a.nom|lower }}"{% if modifiable %} draggable="true"{% endif %}>
+        {% if modifiable %}<td class="poignee" title="Glisser pour réordonner" aria-hidden="true">⋮⋮</td>{% endif %}
         <td>{% if a.photo_id %}<img class="vignette-materiel vignette-materiel--petite" src="{% url 'materiel:photo' a.photo_id %}" alt="Photo : {{ a.nom }}" loading="lazy" width="40" height="40">{% endif %}{{ a.nom }}{% if a.article_id and a.libelle %} <span class="texte-doux">({{ a.article.code }})</span>{% endif %}</td>
-        <td class="chiffres">{% if a.nature == "controle" %}—{% elif a.quantite == 0 %}0 <span class="texte-doux">non doté</span>{% else %}{{ a.quantite }}{% endif %}</td>
-        <td>{% if a.nature == "controle" %}<span class="puce">OK ou anomalie</span>{% else %}{% if a.pression_min is not None %}<span class="puce">≥ {{ a.pression_min }} bar</span> {% endif %}{% if a.carburant_min is not None %}<span class="puce">carburant ≥ {{ a.carburant_min }} %</span> {% endif %}{% if a.peremption %}<span class="puce">péremption</span>{% endif %}{% if a.pression_min is None and a.carburant_min is None and not a.peremption %}<span class="texte-doux">présence</span>{% endif %}{% endif %}</td>
+        {% if modifiable and a.nature != "controle" %}{% include "materiel/_quantite.html" %}{% else %}<td class="chiffres">{% if a.nature == "controle" %}—{% elif a.quantite == 0 %}0 <span class="texte-doux">non doté</span>{% else %}{{ a.quantite }}{% endif %}</td>{% endif %}
+        <td class="col-controles">{% if a.nature == "controle" %}<span class="puce">OK ou anomalie</span>{% else %}{% if a.pression_min is not None %}<span class="puce">≥ {{ a.pression_min }} bar</span> {% endif %}{% if a.carburant_min is not None %}<span class="puce">carburant ≥ {{ a.carburant_min }} %</span> {% endif %}{% if a.peremption %}<span class="puce">péremption</span>{% endif %}{% if a.pression_min is None and a.carburant_min is None and not a.peremption %}<span class="texte-doux">présence</span>{% endif %}{% endif %}</td>
         {% if modifiable %}
         <td class="actions-ligne">
           {% with url=request.path|add:"action/" %}
-          <form method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="monter_attendu"><input type="hidden" name="attendu" value="{{ a.pk }}"><button class="bouton-icone" type="submit">{% icone "fleche-haut" libelle="Monter "|add:a.nom %}</button></form>
-          <form method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="descendre_attendu"><input type="hidden" name="attendu" value="{{ a.pk }}"><button class="bouton-icone" type="submit">{% icone "fleche-bas" libelle="Descendre "|add:a.nom %}</button></form>
+          <form class="ordre-clavier" method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="monter_attendu"><input type="hidden" name="attendu" value="{{ a.pk }}"><button class="bouton-icone" type="submit">{% icone "fleche-haut" libelle="Monter "|add:a.nom %}</button></form>
+          <form class="ordre-clavier" method="post" action="{{ url }}">{% csrf_token %}<input type="hidden" name="action" value="descendre_attendu"><input type="hidden" name="attendu" value="{{ a.pk }}"><button class="bouton-icone" type="submit">{% icone "fleche-bas" libelle="Descendre "|add:a.nom %}</button></form>
           <details class="noeud-outils">
             <summary class="bouton-icone">{% icone "reglages" libelle="Modifier "|add:a.nom %}</summary>
             <div class="noeud-panneau">

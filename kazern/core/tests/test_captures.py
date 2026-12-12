@@ -1,6 +1,7 @@
 """Captures d'écran réelles des pages, pour relecture visuelle (hors suite normale).
 
 Lancement : KAZERN_CAPTURES="chef:/,/personnel/;agent:/" pytest kazern/core/tests/test_captures.py
+Une page peut viser un objet de la démonstration : {type:VSAV} devient la clé du type d'engin VSAV.
 Chaque page est rendue par un vrai serveur (CSS, JS, polices), connectée avec un compte de la
 démonstration, à 1440 px et 390 px, en clair et en sombre. Les images vont dans
 docs/captures/<date>/ (ou KAZERN_CAPTURES_DOSSIER).
@@ -44,6 +45,12 @@ def _cookie_de_session(username: str) -> str:
     return client.cookies[settings.SESSION_COOKIE_NAME].value
 
 
+def _resoudre(chemin: str) -> str:
+    from kazern.materiel.models import TypeEngin
+
+    return re.sub(r"\{type:([A-Z0-9]+)\}", lambda m: str(TypeEngin.objects.get(code=m.group(1)).pk), chemin)
+
+
 def _nom(compte: str, page: str) -> str:
     return f"{compte}_{re.sub(r'[^a-z0-9]+', '-', page.lower()).strip('-') or 'accueil'}"
 
@@ -78,7 +85,7 @@ def test_captures(live_server):
                         lambda m, c=compte: erreurs.append(f"{c}: {m.text}") if m.type == "error" else None,
                     )
                     for chemin in pages:
-                        page.goto(live_server.url + chemin, wait_until="networkidle")
+                        page.goto(live_server.url + _resoudre(chemin), wait_until="networkidle")
                         page.wait_for_timeout(700)  # animations des graphiques
                         page.screenshot(
                             path=str(dossier / f"{_nom(compte, chemin)}_{largeur}_{theme}.png"), full_page=True

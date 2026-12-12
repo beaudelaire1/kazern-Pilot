@@ -53,6 +53,7 @@ def arborescence(request, genre, pk):
         "herite": genre == "engin" and not tous,
         "type_engin": proprietaire.type if genre == "engin" else proprietaire,
         "parties": PartieArmement.choices,
+        "journal": arbo.journal(proprietaire),
         "natures": MaterielAttendu.Nature.choices,
         "par_partie": [
             (
@@ -156,6 +157,22 @@ def action(request, genre, pk):
             donnees |= {"article": article(), "peremption": request.POST.get("peremption")}
             a = arbo.enregistrer_attendu(c, donnees, request.user, existant)
             ancre, message = f"a{a.pk}", f"« {a.nom} » enregistré."
+        elif nom == "quantite":
+            a = arbo.changer_quantite(attendu(), request.POST.get("quantite"), request.user)
+            if request.headers.get("HX-Request"):
+                return render(
+                    request,
+                    "materiel/_quantite.html",
+                    {"a": a, "enregistre": True, "genre": genre, "proprietaire": proprietaire},
+                )
+            ancre, message = f"a{a.pk}", f"« {a.nom} » : quantité {a.quantite}."
+        elif nom == "ordonner":
+            c = compartiment()
+            ids = [int(x) for x in request.POST.getlist("ordre") if x.isdigit()]
+            arbo.ordonner_attendus(c, ids, request.user)
+            if request.headers.get("HX-Request"):
+                return HttpResponse(status=204)
+            ancre, message = f"c{c.pk}", "Ordre enregistré."
         elif nom in ("monter_attendu", "descendre_attendu"):
             a = attendu()
             arbo.deplacer_attendu(a, -1 if nom == "monter_attendu" else 1, request.user)
@@ -178,6 +195,16 @@ def action(request, genre, pk):
         else:
             raise Http404("Action inconnue")
     except ValidationError as erreur:
+        if request.headers.get("HX-Request") and nom == "quantite":
+            a = attendu()
+            return render(
+                request,
+                "materiel/_quantite.html",
+                {"a": a, "erreur": " ".join(erreur.messages), "genre": genre, "proprietaire": proprietaire},
+                status=422,
+            )
+        if request.headers.get("HX-Request"):
+            return HttpResponse(" ".join(erreur.messages), status=422)
         messages.error(request, " ".join(erreur.messages))
     else:
         if message:

@@ -1,7 +1,8 @@
 {% extends "base_app.html" %}
 {% load kazern %}
 {% block titre %}Matériel — {% if genre == "engin" %}{{ proprietaire.indicatif }}{% else %}{{ proprietaire.code }}{% endif %}{% endblock %}
-{% block titre_page %}Arborescence du matériel{% endblock %}
+{% block titre_page %}Armement{% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'js/arborescence.js' %}" defer></script>{% endblock %}
 {% block contenu %}
 {% if genre == "engin" %}<a class="lien-retour" href="{% url 'materiel:engin' proprietaire.pk %}">{% icone "fleche-gauche" %}{{ proprietaire.indicatif }}</a>{% else %}<a class="lien-retour" href="{% url 'materiel:parc' %}">{% icone "fleche-gauche" %}Engins et matériel</a>{% endif %}
 
@@ -45,6 +46,12 @@
 
 <section class="verre carte arborescence" aria-label="Emplacements et matériel">
   {% if noeuds %}
+  <div class="barre-arbre">
+    <span class="champ-recherche-arbre">{% icone "recherche" %}<label class="sr-only" for="recherche-arbre">Rechercher un matériel ou un emplacement</label><input id="recherche-arbre" type="search" placeholder="Rechercher : compresses, tiroir 1, ARI…" autocomplete="off" data-recherche-arbre></span>
+    <span class="texte-doux" data-recherche-compte aria-live="polite"></span>
+    <span class="groupe-boutons"><button class="bouton bouton--discret bouton--petit" type="button" data-tout-deplier>Tout déplier</button><button class="bouton bouton--discret bouton--petit" type="button" data-tout-replier>Tout replier</button></span>
+    {% if modifiable %}<p class="texte-doux aide-arbre">{% icone "info" %} Cliquez une quantité, saisissez, puis Entrée : c'est enregistré. Glissez une ligne par sa poignée ⋮⋮ pour la déplacer dans son emplacement.</p>{% endif %}
+  </div>
   <ul class="arbre" role="tree" aria-label="Emplacements">
     {% for noeud in noeuds %}{% include "materiel/_noeud.html" %}{% endfor %}
   </ul>
@@ -60,6 +67,21 @@
     <select id="nouvelle-partie" name="partie">{% for valeur, libelle in parties %}<option value="{{ valeur }}"{% if valeur == "equipier" %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select>
     <button class="bouton bouton--discret" type="submit">{% icone "plus" %}<span>Ajouter</span></button>
   </form>
+  {% endif %}
+</section>
+
+<section class="verre carte" aria-labelledby="titre-journal">
+  <h3 class="carte-titre" id="titre-journal">{% icone "horloge" %} Journal des modifications</h3>
+  {% if journal %}
+  <div class="table-defilante">
+    <table class="table" id="journal-armement" data-tableau data-par-page="10">
+      <caption class="sr-only">Dernières modifications de l'armement : qui, quand, quoi</caption>
+      <thead><tr><th scope="col" data-tri>Quand</th><th scope="col" data-tri>Qui</th><th scope="col" data-tri>Élément</th><th scope="col">Modification</th></tr></thead>
+      <tbody>{% for j in journal %}<tr><td data-valeur="{{ j.quand|date:'c' }}">{{ j.quand|date:"d/m/Y H:i" }}</td><td>{{ j.qui|default:"—" }}</td><td>{{ j.objet|default:"(supprimé)" }}</td><td>{{ j.quoi }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="etat-vide"><span class="etat-vide-icone">{% icone "horloge" %}</span><p>Aucune modification enregistrée pour cet armement.</p></div>
   {% endif %}
 </section>
 

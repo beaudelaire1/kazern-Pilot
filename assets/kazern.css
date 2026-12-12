@@ -398,13 +398,13 @@
     background: var(--color-night-900); color: #F1F5F9; border: 1px solid rgb(255 255 255 / 0.14);
     box-shadow: 0 10px 28px -10px rgb(0 0 0 / 0.55); font-size: 0.8rem; font-weight: 500; line-height: 1.35;
     text-transform: none; letter-spacing: 0; white-space: normal; text-align: left;
-    visibility: hidden; opacity: 0; transition: opacity 120ms ease-out; pointer-events: none;
+    /* Masquée hors de la mise en page : une bulle cachée près du bord ne doit pas élargir la page. */
+    display: none; pointer-events: none;
   }
   .infobulle:hover .infobulle-texte, .infobulle:focus-within .infobulle-texte, .infobulle.est-ouverte .infobulle-texte {
-    visibility: visible; opacity: 1;
+    display: block;
   }
-  .infobulle.est-fermee .infobulle-texte { visibility: hidden; opacity: 0; }
-  @media (prefers-reduced-motion: reduce) { .infobulle-texte { transition: none; } }
+  .infobulle.est-fermee .infobulle-texte { display: none; }
   @media print { .infobulle { display: none; } }
   .requis { color: var(--color-etat-alerte); }
   .champ--erreur input, .champ--erreur select, .champ--erreur textarea { border-color: var(--color-etat-alerte); border-width: 2px; }
@@ -621,7 +621,7 @@
   .legende { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.85rem; padding: 0.5rem 0.25rem 0; }
   .legende .etat { font-size: 0.78rem; padding: 0.2rem 0.55rem; }
 
-  .etat-vide { align-items: center; text-align: center; padding: 3rem 1.5rem; }
+  .etat-vide { display: flex; flex-direction: column; gap: 0.75rem; align-items: center; text-align: center; padding: 3rem 1.5rem; }
   .etat-vide-icone {
     display: grid; place-items: center; width: 4rem; height: 4rem; border-radius: 1.2rem; color: var(--color-brand-600);
     background: rgb(179 18 31 / 0.1);
@@ -1422,4 +1422,79 @@
   /* Le reset de Tailwind met la marge des <dialog> à 0 : on recentre la modale. */
   .modale { margin: auto; max-height: calc(100dvh - 2rem); }
   .modale-compte { font-size: 1.6rem; line-height: 1; vertical-align: -0.1em; }
+}
+@layer components {
+  /* Armement modifiable en ligne (P10.3). */
+  .barre-arbre { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-3); margin-bottom: var(--esp-3); }
+  .champ-recherche-arbre { position: relative; display: inline-flex; align-items: center; flex: 1 1 18rem; max-width: 28rem; }
+  .champ-recherche-arbre .icone { position: absolute; left: 0.75rem; color: var(--texte-doux); pointer-events: none; }
+  .champ-recherche-arbre input { width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem 0.5rem 2.4rem; border-radius: var(--rayon-m); border: 1px solid var(--champ-bord); background: var(--champ-fond); }
+  .aide-arbre { flex-basis: 100%; display: flex; align-items: center; gap: var(--esp-2); font-size: 0.85rem; }
+  .noeud-bascule { width: 2.2rem; min-height: 2.2rem; flex: none; }
+  .noeud-bascule .icone { transition: transform 150ms ease-out; }
+  .noeud.est-replie > .noeud-entete .noeud-bascule .icone { transform: rotate(-90deg); }
+  /* !important : la classe .table est aussi un utilitaire Tailwind (couche utilities, prioritaire). */
+  .noeud.est-replie > :not(.noeud-entete) { display: none !important; }
+  .hors-recherche { display: none !important; }
+  tr.dans-recherche > td { background: rgb(255 196 0 / 0.16); }
+  .cellule-quantite { min-width: 7.5rem; }
+  .quantite-en-ligne { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.35rem; }
+  .champ-quantite {
+    width: 4.6rem; min-height: 2.4rem; padding: 0.2rem 0.5rem; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums;
+    border: 1px solid transparent; border-radius: var(--rayon-s); background: rgb(127 127 127 / 0.08); color: inherit;
+  }
+  .champ-quantite:hover { border-color: var(--champ-bord); }
+  .champ-quantite:focus { border-color: var(--color-brand-600); background: var(--champ-fond); }
+  .quantite-statut { font-size: 0.75rem; font-weight: 700; color: var(--color-etat-ok); }
+  .quantite-statut--erreur { color: var(--color-etat-alerte); flex-basis: 100%; text-align: right; }
+  .cellule-quantite--ok .champ-quantite { border-color: var(--color-etat-ok); background: var(--ok-doux); animation: flash-ok 1.6s ease-out; }
+  .cellule-quantite--erreur .champ-quantite { border-color: var(--color-etat-alerte); }
+  @keyframes flash-ok { from { box-shadow: 0 0 0 4px rgb(21 128 61 / 0.35); } to { box-shadow: 0 0 0 0 rgb(21 128 61 / 0); } }
+  .quantite-non-dote { font-size: 0.75rem; }
+  .poignee { width: 1.5rem; cursor: grab; color: var(--texte-doux); text-align: center; user-select: none; letter-spacing: -0.15em; }
+  tr[draggable="true"].en-deplacement { opacity: 0.5; }
+  tr.ligne-enregistree > td { background: var(--ok-doux); transition: background-color 0.4s; }
+  tr.ligne-erreur > td { background: var(--alerte-doux); }
+}
+@layer components {
+  .armement-types { margin-bottom: var(--esp-4); }
+  .liste-types-armement { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin-top: var(--esp-2); }
+}
+@layer components {
+  .noeud-entete { flex-wrap: wrap; row-gap: var(--esp-2); }
+  .arborescence .table.attendus td, .arborescence .table.attendus th { padding-block: 0.4rem; }
+  .arborescence .actions-ligne { white-space: nowrap; }
+  @media (max-width: 47.99rem) {
+    /* Mobile : la quantité et la fiche de la ligne d'abord ; l'ordre se règle depuis un grand écran. */
+    .arborescence .col-controles, .arborescence .ordre-clavier, .arborescence .poignee { display: none; }
+    .arborescence .table.attendus { table-layout: auto; width: 100%; }
+    .arborescence .cellule-quantite { min-width: 0; }
+    .noeud-entete .noeud-outils { margin-left: auto; }
+    .arbre .arbre { padding-left: var(--esp-2); }
+  }
+}
+@layer components {
+  @media (max-width: 47.99rem) {
+    /* Chevron et nom de l'emplacement sur la même ligne ; partie, compte et outils dessous. */
+    .noeud-entete .noeud-titre { flex: 1 1 calc(100% - 3rem); min-width: 0; }
+  }
+}
+@layer components {
+  .noeud-panneau select { max-width: 100%; min-width: 0; }
+  @media (max-width: 47.99rem) {
+    .noeud-panneau { max-width: 100%; }
+    .noeud-panneau .formulaire-en-ligne { flex-wrap: wrap; }
+    .noeud-panneau .formulaire-en-ligne label { flex-basis: 100%; }
+    .noeud-panneau .formulaire-en-ligne input, .noeud-panneau .formulaire-en-ligne select { flex: 1 1 10rem; min-width: 0; width: auto; }
+  }
+}
+@layer components {
+  /* Rien dans un nœud ne doit imposer sa largeur minimale à la page (listes longues, panneau d'outils). */
+  .noeud { grid-template-columns: minmax(0, 1fr); }
+  .noeud-entete > * { min-width: 0; }
+  .noeud-outils[open] { flex-basis: 100%; max-width: 100%; }
+}
+@layer components {
+  .noeud-panneau { grid-template-columns: minmax(0, 1fr); }
+  .noeud-panneau .formulaire-en-ligne > * { min-width: 0; }
 }

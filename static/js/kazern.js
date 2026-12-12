@@ -106,6 +106,28 @@
     }, true);
   });
 
+  /* Une bulle affichée reste dans l'écran : décalée si elle déborde à gauche ou à droite. */
+  function recadrerInfobulle(bulle) {
+    var texte = bulle.querySelector(".infobulle-texte");
+    if (!texte) return;
+    texte.style.transform = "";
+    window.requestAnimationFrame(function () {
+      var r = texte.getBoundingClientRect();
+      if (!r.width) return;
+      var marge = 8, decalage = 0;
+      var largeur = document.documentElement.clientWidth;
+      if (r.right > largeur - marge) decalage = largeur - marge - r.right;
+      if (r.left + decalage < marge) decalage = marge - r.left;
+      if (decalage) texte.style.transform = "translateX(calc(-50% + " + Math.round(decalage) + "px))";
+    });
+  }
+  ["mouseover", "focusin", "click"].forEach(function (type) {
+    document.addEventListener(type, function (evenement) {
+      var bulle = evenement.target.closest ? evenement.target.closest("[data-infobulle]") : null;
+      if (bulle) recadrerInfobulle(bulle);
+    }, true);
+  });
+
   /* Bandeau hors ligne (spec 19.2). */
   var bandeau = document.querySelector("[data-bandeau-hors-ligne]");
   function majReseau() {

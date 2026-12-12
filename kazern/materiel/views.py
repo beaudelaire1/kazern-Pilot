@@ -15,6 +15,7 @@ from kazern.comptes.perimetre import a_role, cis_accessibles
 from kazern.core.vues import choisir_cis, exiger, refuser
 
 from . import forms, services
+from .arborescence import ROLES_ARBORESCENCE
 from .models import Anomalie, EcheanceEngin, Emplacement, Engin, MaterielSerialise, Mouvement, StatutEngin
 
 ROLES_DISPONIBILITE = (Role.CHEF_GARDE, Role.REFERENT_MATERIEL, Role.CHEF_CENTRE, Role.ADMINISTRATEUR)
@@ -67,6 +68,10 @@ def parc(request):
     contexte = _contexte_onglets(request, cis) | {
         "centres": centres,
         "cartes": cartes,
+        # Armement type des engins du centre (P10.3) : accès direct pour qui peut le modifier.
+        "types_armement": sorted({e.type for e in engins}, key=lambda t: t.code)
+        if a_role(request.user, ROLES_ARBORESCENCE, cis.pk)
+        else [],
         "compte": {
             "en_service": sum(e.statut == StatutEngin.EN_SERVICE for e in engins),
             "hors_service": sum(e.statut != StatutEngin.EN_SERVICE for e in engins),

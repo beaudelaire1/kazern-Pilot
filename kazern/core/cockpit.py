@@ -107,6 +107,12 @@ def actions(cis) -> list[Action]:
     return [
         Action("Statistiques", "statistiques", _url("statistiques:index", cis=cis), "Effectifs, activité, taux"),
         Action("Planning du mois", "calendrier", _url("planning:calendrier", cis=cis), "Relire et publier"),
+        Action(
+            "Armement des engins",
+            "boite",
+            _url("materiel:parc", cis=cis) + "#armement-types",
+            "Matériel attendu, quantités, fiches",
+        ),
         Action("POJ", "poj", _url("parametrage:liste", "poj", cis=cis), "Effectifs minimaux par type d'engin"),
         Action(
             "Désigner un chef", "identite", _url("parametrage:liste", "chefs", cis=cis), "Chefs de garde et d'agrès"

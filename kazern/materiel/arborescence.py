@@ -16,7 +16,7 @@ from io import BytesIO
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from kazern.audit.models import EvenementAudit
@@ -316,6 +316,81 @@ def deplacer_attendu(attendu: MaterielAttendu, sens: int, par) -> None:
     courant = next(v for v in voisins if v.pk == attendu.pk)
     if _echanger(voisins, courant, sens):
         _journal(par, attendu, deplacement=sens)
+
+
+@transaction.atomic
+def changer_quantite(attendu: MaterielAttendu, quantite, par) -> MaterielAttendu:
+    """Quantité attendue modifiée en ligne (P10.3) : journal avec la valeur avant et après."""
+    if attendu.nature == MaterielAttendu.Nature.CONTROLE:
+        raise ValidationError("Un point de contrôle n'a pas de quantité.")
+    nouvelle = _entier(quantite, "Quantité", minimum=0, maximum=9999)
+    if nouvelle is None:
+        raise ValidationError("Indiquez une quantité (0 : non doté).")
+    avant = attendu.quantite
+    if nouvelle != avant:
+        attendu.quantite = nouvelle
+        attendu.save(update_fields=["quantite"])
+        journaliser(
+            EvenementAudit.Action.MODIFICATION,
+            acteur=par,
+            objet=attendu,
+            avant={"quantite": avant},
+            apres={"quantite": nouvelle, "libelle": attendu.nom},
+        )
+    return attendu
+
+
+@transaction.atomic
+def ordonner_attendus(compartiment: Compartiment, identifiants: list[int], par) -> None:
+    """Nouvel ordre des lignes d'un emplacement, après un glisser-déposer (P10.3)."""
+    lignes = {a.pk: a for a in compartiment.attendus.select_for_update().filter(actif=True)}
+    if set(identifiants) != set(lignes):
+        raise ValidationError("L'ordre reçu ne correspond pas aux lignes de l'emplacement : rechargez la page.")
+    for rang, pk in enumerate(identifiants, start=1):
+        if lignes[pk].ordre != rang:
+            lignes[pk].ordre = rang
+            lignes[pk].save(update_fields=["ordre"])
+    _journal(par, compartiment, ordre=identifiants)
+
+
+def journal(proprietaire, limite: int = 30) -> list[dict]:
+    """Dernières modifications de l'arborescence : qui, quand, quoi, avant et après (2 requêtes)."""
+    filtre = _filtre(proprietaire)
+    compartiments = {
+        str(pk): libelle for pk, libelle in Compartiment.objects.filter(**filtre).values_list("pk", "libelle")
+    }
+    attendus = {
+        str(pk): (libelle or article or "", comp)
+        for pk, libelle, article, comp in MaterielAttendu.objects.filter(
+            **{f"compartiment__{k}": v for k, v in filtre.items()}
+        ).values_list("pk", "libelle", "article__libelle", "compartiment__libelle")
+    }
+    evenements = (
+        EvenementAudit.objects.filter(
+            Q(objet_type="materiel.compartiment", objet_id__in=list(compartiments))
+            | Q(objet_type="materiel.materielattendu", objet_id__in=list(attendus))
+        )
+        .select_related("acteur")
+        .order_by("-horodatage")[:limite]
+    )
+    lignes = []
+    for e in evenements:
+        if e.objet_type == "materiel.compartiment":
+            objet = compartiments.get(e.objet_id, "")
+        else:
+            nom, comp = attendus.get(e.objet_id, ("", ""))
+            objet = f"{nom} ({comp})" if comp else nom
+        avant, apres = e.avant or {}, e.apres or {}
+        if "quantite" in avant:
+            quoi = f"Quantité {avant['quantite']} → {apres.get('quantite')}"
+        elif "ordre" in apres:
+            quoi = "Lignes réordonnées"
+        elif "deplacement" in apres:
+            quoi = "Ligne déplacée"
+        else:
+            quoi = e.get_action_display()
+        lignes.append({"quand": e.horodatage, "qui": e.acteur, "objet": objet, "quoi": quoi})
+    return lignes
 
 
 def archiver_attendu(attendu: MaterielAttendu, par) -> None:

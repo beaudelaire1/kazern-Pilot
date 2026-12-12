@@ -22,6 +22,13 @@
   <li class="tuile verre"><p class="tuile-aide">Lots périmant sous 30 jours</p><p class="tuile-valeur">{{ compte.peremptions }}</p>{% if compte.peremptions %}{% etat "attente" "À remplacer" %}{% else %}{% etat "ok" "Aucun" %}{% endif %}</li>
 </ul>
 
+{% if types_armement %}
+<section class="verre carte armement-types" id="armement-types" aria-labelledby="titre-armement-types">
+  <div class="carte-entete"><h3 class="carte-titre" id="titre-armement-types">{% icone "boite" %} Armement par type d'engin</h3>{% infobulle "L'armement type fixe le matériel attendu (emplacements, quantités, contrôles) pour tous les engins du type. Modifiez une quantité, puis appliquez la modification aux engins après revue du différentiel." "Aide : armement par type" %}</div>
+  <ul class="liste-types-armement">{% for t in types_armement %}<li><a class="bouton bouton--discret" href="{% url 'materiel:arborescence' 'type' t.pk %}">{% icone "crayon" %}<span><strong>{{ t.code }}</strong> · {{ t.libelle }}</span></a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
 <div class="grille-engins">
   {% for c in cartes %}
     {% with e=c.engin %}
