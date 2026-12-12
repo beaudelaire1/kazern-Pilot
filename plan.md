@@ -556,3 +556,21 @@ corrigé, le cache porte l'empreinte du contenu (`core/tests/test_socle.py::test
 - T91 : `tus/g1-synchronisation-verifications` (T39) fusionnée sur cette base, 3 fichiers formatés. La vérification de périmètre par fiche ajoutait 10 requêtes la nuit sur `/verifications/` : corrigé par la mémoïsation des CIS accessibles.
 - Preuves (conteneur local, PostgreSQL 16, Python 3.12) : avant fusion T39, 514 verts / 1 ignoré à l'heure réelle et à 00:30, 07:29, 12:00, 23:59, 31/12 23:30, 01/01 00:15 (Cayenne), couverture 92 % ; après fusion T39, 527 verts / 1 ignoré à l'heure réelle et à 00:30 ; `ruff check`, `ruff format --check` et `makemigrations --check` verts. Non poussé à la demande du porteur : la CI GitHub n'a pas encore rejoué ces commits.
 - Statuts : T86–T89 [*] tant que la CI n'a pas confirmé sur `main` ; T90 (protection de branche) à faire par le porteur ; T39/T91 [*] (fusion locale, T40/T41 ouverts).
+
+### Retours du porteur et suite du plan — 12 décembre 2026 (T107–T114, T31, T49, T92, T95, T98, T104–T106)
+
+Fusionné sur `main` (PR #6, 51a5378) : T107–T113 — compétence supérieure qui couvre ses prérequis, motifs de blocage en clair (« Inapte : … », « N'a pas l'UV « … » »), postes modifiables depuis le type d'engin, fiches d'armement chargées par défaut, garde du jour modifiable par le chef de garde (ajout, présent mais indisponible, retrait motivé), disponibilité déclarée après la date limite et le jour même, documents aux gabarits iteag/eebc.
+
+PR #7 (branche `claude/project-thread-4i7gcy`, à fusionner sur accord du porteur) :
+- T114 / RF-38 : « Disponibilités du centre » pour le chef (jour × créneau, filtre par agent).
+- RF-37 (suite) : carte « Libre aujourd'hui en cas de besoin » — la page des disponibilités s'ouvre sur le mois suivant, la garde du jour n'y figurait pas et la plage refusait la date du jour.
+- T31 : `prevoir` recalcule toujours l'éligibilité ; une dérogation de planning ne masque plus une absence, une inaptitude ou une compétence expirée.
+- T49 : kiosque, confirmations rapportées aux affectations (« n demandes non émises », « x/y confirmés »).
+- T92 : inventaire unique `organisation/valeurs_par_defaut.py` (17 valeurs, toutes « non validées »), commande `valeurs_par_defaut`, liste `docs/specs/valeurs-par-defaut.md`.
+- T95 (partie immédiate) : `SMSConsole` masque liens et numéros.
+- T98 : plus de mot de passe de démo dans le dépôt ; `donnees_demo` refusée sans `KAZERN_DEMO`. Pour garder l'ancien mot de passe en local : `KAZERN_DEMO_MOT_DE_PASSE=...` avant de relancer la commande.
+- T104 : corriger, terminer ou annuler absence, titre, engagement, avec motif et historique.
+- T105 : README et note d'alignement en tête de `spec.md`.
+- T106 : aucune entrée de menu ne redirige pour les référents.
+
+Suite bloquée par des décisions métier (V01–V12) : liste et questions dans le document « Kazern Pilot — décisions métier pour terminer le projet ». T66 attend T32 (objectifs POJ à date, V04). T90 (protection de `main`) attend l'accord du porteur.
