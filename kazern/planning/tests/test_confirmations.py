@@ -45,6 +45,8 @@ def test_demande_des_j_moins_5(garde):
 def test_delai_borne_de_j_moins_5_a_j_moins_1(garde, parametre, attendu):
     from datetime import date
 
+    from django.utils import timezone
+
     from kazern.organisation.models import Parametre
 
     cis = garde["cis"]
@@ -55,7 +57,7 @@ def test_delai_borne_de_j_moins_5_a_j_moins_1(garde, parametre, attendu):
         valeur=parametre,
         date_effet=date(2020, 1, 1),
     )
-    assert confirmations.delai_jours(cis, "", date.today()) == attendu
+    assert confirmations.delai_jours(cis, "", timezone.localdate()) == attendu
 
 
 def test_chef_de_garde_demande_une_confirmation_pas_encore_demandee(client, garde, django_capture_on_commit_callbacks):

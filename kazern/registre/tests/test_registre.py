@@ -1,6 +1,6 @@
 """Registre, main courante et rapports d'intervention (spec 7.1, 7.4, 8, 20.2)."""
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 import pytest
 from django.core.exceptions import ValidationError
@@ -93,7 +93,9 @@ def test_horaires_dans_l_ordre(centre):
         _intervention(centre, arrivee=alerte + timedelta(minutes=10), depart=alerte + timedelta(minutes=20))
 
 
-def test_saisie_en_heures_passe_minuit():
+def test_saisie_en_heures_passe_minuit(horloge):
+    # En journée : le retour à 01:05 du lendemain d'hier n'est pas dans le futur.
+    horloge(datetime.combine(timezone.localdate(), time(10, 0)))
     hier = timezone.localtime() - timedelta(days=1)
     formulaire = FormulaireIntervention(
         {

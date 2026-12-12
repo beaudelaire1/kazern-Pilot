@@ -122,10 +122,7 @@ def test_droit_coordonnees_exclut_affectation_non_courante(fabrique, org, decala
         agent.affectations.update(debut=jour + timedelta(days=1))
     assert not selectors.peut_voir_coordonnees(chef, agent)
     assert not selectors.peut_gerer(chef, agent)
-    assert not selectors.annoter_droit_coordonnees(
-        type(agent).objects.filter(pk=agent.pk), chef
-    ).get().voir_coordonnees
-
+    assert not selectors.annoter_droit_coordonnees(type(agent).objects.filter(pk=agent.pk), chef).get().voir_coordonnees
 
 
 def test_service_document_refuse_lecture_hors_perimetre(fabrique, org):

@@ -197,7 +197,6 @@ def test_parc_propose_faire_une_verification_aux_agents(client, centre):
     assert reverse("verifications:choisir_engin") in page
 
 
-
 def test_saisie_ponctuelle_conducteur_non_qualifie_refuse(client, centre):
     compte, _ = centre["agent"](["EQ_SAP"])
     connecter(client, compte)

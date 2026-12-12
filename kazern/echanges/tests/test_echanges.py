@@ -196,7 +196,6 @@ def test_reserve_aux_rh_et_admin(client, org, fabrique):
     assert client.get(reverse("echanges:exporter", args=["personnel"])).status_code == 403
 
 
-
 def test_import_personnel_ne_transfere_pas_un_agent_hors_perimetre(client, fabrique, org):
     rh_a = fabrique.utilisateur(Role.GESTIONNAIRE_RH, cis=org["a"])
     agent_b = fabrique.agent(org["b"], matricule="9876", nom="Initial")

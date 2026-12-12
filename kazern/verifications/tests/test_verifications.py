@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 import pytest
 from django.core.exceptions import ValidationError
@@ -309,7 +309,9 @@ def test_suivi(base):
 # --- Vues ------------------------------------------------------------------------------------
 
 
-def test_synchro_par_http_et_perimetre(client, base, fabrique, org):
+def test_synchro_par_http_et_perimetre(client, base, fabrique, org, horloge):
+    # En pleine garde (relève à 07:30) : la saisie n'est ouverte qu'à l'agent de garde.
+    horloge(datetime.combine(timezone.localdate(), time(10, 0)))
     jour = timezone.localdate()
     _garde_du_jour(base, jour)
     Planification.objects.create(gabarit=base["gabarit"], cis=base["cis"], periodicite=Periodicite.PRISE_DE_GARDE)
@@ -371,7 +373,6 @@ def test_ecrans_cadres(client, base, fabrique):
     # Un agent ne conçoit pas de gabarit.
     connecter(client, base["u_agres"])
     assert client.get(reverse("verifications:gabarits")).status_code == 403
-
 
 
 def test_rejeu_autorise_avant_tout_retour(client, base, fabrique, org):
@@ -447,7 +448,6 @@ def test_conflit_rejeu_et_arbitrage_conservent_la_cle(base, fabrique, org):
     assert Fiche.objects.count() == 2
     assert Conflit.objects.count() == 1
     assert Anomalie.objects.count() == 1
-
 
 
 @pytest.mark.django_db(transaction=True)

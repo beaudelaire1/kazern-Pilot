@@ -284,8 +284,10 @@ def test_qui_est_qui(client, centre, fabrique):
 
 def test_qui_est_qui_hors_centre(client, centre, fabrique):
     connecter(client, fabrique.utilisateur(Role.AGENT, cis=centre["b"]))
-    page = client.get(reverse("personnel:qui_est_qui") + f"?cis={centre['cis'].pk}")
-    assert page.status_code == 200 and page.context["cis"] == centre["b"]  # on reste dans son propre centre
+    # T14 / T88 : un centre explicite hors périmètre est refusé, sans repli silencieux.
+    assert client.get(reverse("personnel:qui_est_qui") + f"?cis={centre['cis'].pk}").status_code == 403
+    page = client.get(reverse("personnel:qui_est_qui"))
+    assert page.status_code == 200 and page.context["cis"] == centre["b"]  # sans paramètre : son propre centre
 
 
 def test_poj_saison_seche(client, centre):

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from django.db.models import Q
+from django.utils import timezone
 
 from kazern.competences.eligibilite import Exigence
 from kazern.core.feries import est_ferie
@@ -236,7 +237,7 @@ def grille_mensuelle(planning, feries_locaux=(), aujourd_hui: date | None = None
         par_jour[c.debut.astimezone(tz).date()].append(CaseCreneau(c, c.nb_pourvus, len(postes), manquants))
     cycles = list(Cycle.objects.filter(cis_id=planning.cis_id, actif=True))
     noms = dict(Equipe.objects.filter(cis_id=planning.cis_id).values_list("id", "nom"))
-    aujourd_hui = aujourd_hui or datetime.now(tz).date()
+    aujourd_hui = aujourd_hui or timezone.now().astimezone(tz).date()
     debut = planning.mois - timedelta(days=planning.mois.weekday())
     semaines, jour = [], debut
     while jour.month == planning.mois.month or jour < planning.mois:
